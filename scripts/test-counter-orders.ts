@@ -379,8 +379,8 @@ async function main() {
   check('retrying the re-bill replays it: no second invoice, payment or promo use', rbAgain.deduplicated && rbAgain.invoiceId === rb.invoiceId && (await uses('FIX')) === 1)
   // a retry of the ORIGINAL attempt still sees the original sale, though the order now links to the
   // re-bill's invoice and the original payment has since been refunded
-  const origRetry = await sell(A, 'cashier', { customerPhone: fixPhone, promoCode: 'FIX', method: 'cash', cashTendered: 500, idempotencyKey: origKey })
-  check('retrying the original sale after refund + void + re-bill replays the ORIGINAL invoice and payment', origRetry.deduplicated && origRetry.invoiceId === orig.invoiceId && origRetry.paymentId === orig.paymentId && origRetry.invoiceNumber === orig.invoiceNumber)
+  const origRetry = await attempt(() => sell(A, 'cashier', { customerPhone: fixPhone, promoCode: 'FIX', method: 'cash', cashTendered: 500, idempotencyKey: origKey }))
+  check('retrying the original sale after refund + void is refused as voided (never shown as a live sale), and creates nothing', !origRetry.ok && /voided/i.test(origRetry.msg) && (await q('select count(*)::int n from invoices where tenant_id=$1 and invoice_number in ($2,$3)', [A.tenantId, orig.invoiceNumber, rb.invoiceNumber]))[0].n === 2)
   check('a second re-bill (new key) is refused while billed', !(await attempt(() => as(A, 'cashier', (tx) => rebill(tx, cctx(A, 'cashier'), { orderId: orig.orderId, method: 'upi', idempotencyKey: `other-key-${Date.now()}` })))).ok)
   check('re-billed order is again a listed counter sale at the new total', (await data.listCounterSales(fakeCtx(A, 'cashier', 'gaming_cafe'), A.branchId, 7)).rows.some((r) => r.orderId === orig.orderId && r.invoiceNumber === rb.invoiceNumber && near(Number(r.total), 94.5)))
 
@@ -418,8 +418,8 @@ async function main() {
   const freeRbAgain = await as(A, 'cashier', (tx) => rebill(tx, cctx(A, 'cashier'), { orderId: sFree.orderId, method: 'upi', promoCode: 'FREE', idempotencyKey: freeKey }))
   check('a free re-bill takes no payment and its retry replays it', near(freeRb.total, 0) && freeRb.paymentId === null && freeRbAgain.deduplicated && freeRbAgain.invoiceId === freeRb.invoiceId)
   await as(A, 'manager', (tx) => counter.voidCounterSaleCore(tx, actor(A, 'manager'), { orderId: sFree.orderId, reason: 'again' }))
-  const freeRbLate = await as(A, 'cashier', (tx) => rebill(tx, cctx(A, 'cashier'), { orderId: sFree.orderId, method: 'upi', promoCode: 'FREE', idempotencyKey: freeKey }))
-  check('...even after that re-bill was itself voided: no second invoice', freeRbLate.deduplicated && freeRbLate.invoiceId === freeRb.invoiceId)
+  const freeRbLate = await attempt(() => as(A, 'cashier', (tx) => rebill(tx, cctx(A, 'cashier'), { orderId: sFree.orderId, method: 'upi', promoCode: 'FREE', idempotencyKey: freeKey })))
+  check('...after that re-bill was itself voided the retry is refused as voided: no second invoice', !freeRbLate.ok && /voided/i.test(freeRbLate.msg))
 
   // a served kitchen ticket must not block correcting a refunded + voided sale
   const sServed = await sell(A, 'cashier', { customerPhone: '9666666666' })
@@ -441,6 +441,65 @@ async function main() {
   const tkAfter = (await q('select status, invoice_id from orders where id=$1', [tk.id]))[0]
   check('regression: takeaway void unchanged (order released to open, invoice link kept, no counter audit)', tkAfter.status === 'open' && tkAfter.invoice_id === tkPaid.invoiceId && (await auditCount('counter_order.invoice_cleared', tk.id, R.tenantId)) === 0)
   check('regression: counter code refuses to touch a takeaway order', !(await attempt(() => as(R, 'manager', (tx) => counter.voidCounterSaleCore(tx, actor(R, 'manager'), { orderId: tk.id, reason: 'x' })))).ok)
+
+  // ── 6f. review fixes (PR #47 review) ───────────────────────────────────────
+  const service = await import('../lib/orders/service')
+  const { resolveOrderDiscounts } = await import('../lib/billing/invoice')
+  const stockNow = async () => Number((await q('select quantity from stock_items where id=$1', [stock.id]))[0].quantity)
+
+  // branch: a branch of ANOTHER tenant is refused, for the sale and the preview, and nothing is written
+  const ordersBeforeBranch = Number((await q('select count(*)::int n from orders where tenant_id=$1', [A.tenantId]))[0].n)
+  const foreignBranch = await attempt(() => sell(A, 'cashier', { branchId: R.branchId, expectedTotal: 210 }))
+  check('a sale filed under another tenant’s branch is refused', !foreignBranch.ok && /branch/i.test(foreignBranch.msg))
+  const foreignPreview = await attempt(() =>
+    as(A, 'cashier', (tx) => counter.previewCounterOrderCore(tx, cctx(A, 'cashier'), { branchId: R.branchId, items: [{ menuItemId: A.fries, qty: 1 }], customerPhone: '9876543210' })),
+  )
+  check('...and so is its preview', !foreignPreview.ok && /branch/i.test(foreignPreview.msg))
+  check('...and no order was written', Number((await q('select count(*)::int n from orders where tenant_id=$1', [A.tenantId]))[0].n) === ordersBeforeBranch)
+
+  // kitchen screens: the phone is never the ticket's contact name
+  const anon = await sell(A, 'cashier', { customerPhone: '9111100001' })
+  const anonRow = (await q('select contact_name, contact_phone from orders where id=$1', [anon.orderId]))[0]
+  check('a sale for a customer with no name has no contact name (the phone is not printed on the ticket)', anonRow.contact_name === null && typeof anonRow.contact_phone === 'string')
+  const named = await sell(A, 'cashier', { customerPhone: '9111100002', customerName: 'Asha' })
+  check('a named customer’s name is the contact name', (await q('select contact_name from orders where id=$1', [named.orderId]))[0].contact_name === 'Asha')
+
+  // generic order actions cannot touch a counter sale (refunded + voided, so it is open)
+  const g = await sell(A, 'cashier', { customerPhone: '9111100003' })
+  await as(A, 'manager', (tx) => counter.voidCounterSaleCore(tx, actor(A, 'manager'), { orderId: g.orderId, reason: 'generic path test' }))
+  const gLine = (await q('select id from order_items where order_id=$1 limit 1', [g.orderId]))[0].id as string
+  const stockBeforeGeneric = await stockNow()
+  const gActor = { tenantId: A.tenantId, membershipId: A.members.kitchen_staff.membershipId }
+  const gEdit = await attempt(() => as(A, 'kitchen_staff', (tx) => service.editOrderItemQuantityCore(tx, gActor, { orderItemId: gLine, newQty: 1 })))
+  const gRemove = await attempt(() => as(A, 'kitchen_staff', (tx) => service.removeOrderItemCore(tx, gActor, { orderItemId: gLine })))
+  const gCancel = await attempt(() => as(A, 'kitchen_staff', (tx) => service.cancelOrderCore(tx, { tenantId: A.tenantId }, g.orderId)))
+  const gCancelCashier = await attempt(() => as(A, 'cashier', (tx) => service.cancelOrderCore(tx, { tenantId: A.tenantId }, g.orderId)))
+  check('generic edit / remove / cancel are refused on a voided counter sale, for any role', [gEdit, gRemove, gCancel, gCancelCashier].every((r) => !r.ok && /counter sale/i.test(r.msg)))
+  check('...order still open, line and stock untouched', (await q('select status from orders where id=$1', [g.orderId]))[0].status === 'open' && (await q('select qty from order_items where id=$1', [gLine]))[0].qty === 2 && near(await stockNow(), stockBeforeGeneric))
+  const gOk = await attempt(() => as(A, 'cashier', (tx) => counter.editCounterOrderLineCore(tx, actor(A, 'cashier'), { orderItemId: gLine, newQty: 1 })))
+  check('the counter path itself still works for the same order', gOk.ok && (await q('select qty from order_items where id=$1', [gLine]))[0].qty === 1 && near(await stockNow(), stockBeforeGeneric + 1))
+  const gLast = await attempt(() => as(A, 'cashier', (tx) => counter.editCounterOrderLineCore(tx, actor(A, 'cashier'), { orderItemId: gLine, newQty: 0 })))
+  check('removing the last line cancels the order, restores its stock and cancels its ticket', gLast.ok && (await q('select status from orders where id=$1', [g.orderId]))[0].status === 'cancelled' && near(await stockNow(), stockBeforeGeneric + 2) && (await q('select status from kots where order_id=$1', [g.orderId]))[0].status === 'cancelled')
+
+  // retries: the same key must be the same request
+  const rk = `counter-same-req-${Date.now()}`
+  const r1 = await sell(A, 'cashier', { customerPhone: '9111100004', idempotencyKey: rk })
+  const rSame = await sell(A, 'cashier', { customerPhone: '9111100004', idempotencyKey: rk, method: 'upi', expectedTotal: r1.total })
+  check('same key, same request: replays the first sale', rSame.deduplicated && rSame.invoiceId === r1.invoiceId)
+  const rCart = await attempt(() => sell(A, 'cashier', { customerPhone: '9111100004', idempotencyKey: rk, items: [{ menuItemId: A.fries, qty: 3 }], expectedTotal: r1.total }))
+  const rPhone = await attempt(() => sell(A, 'cashier', { customerPhone: '9111100005', idempotencyKey: rk, expectedTotal: r1.total }))
+  const rMethod = await attempt(() => sell(A, 'cashier', { customerPhone: '9111100004', idempotencyKey: rk, method: 'card', expectedTotal: r1.total }))
+  check('same key with a different cart, phone or method is refused, not answered with the first sale', [rCart, rPhone, rMethod].every((r) => !r.ok && /different order/i.test(r.msg)))
+  const rbk = `counter-rebill-req-${Date.now()}`
+  const rb1 = await sell(A, 'cashier', { customerPhone: '9111100006' })
+  await as(A, 'manager', (tx) => counter.voidCounterSaleCore(tx, actor(A, 'manager'), { orderId: rb1.orderId, reason: 'rebill key test' }))
+  await as(A, 'cashier', (tx) => rebill(tx, cctx(A, 'cashier'), { orderId: rb1.orderId, method: 'upi', idempotencyKey: rbk }))
+  const rbDiff = await attempt(() => as(A, 'cashier', (tx) => rebill(tx, cctx(A, 'cashier'), { orderId: rb1.orderId, method: 'card', idempotencyKey: rbk, expectedTotal: rb1.total })))
+  check('a re-bill retried with a different method under the same key is refused', !rbDiff.ok && /different order/i.test(rbDiff.msg))
+
+  // a promo that takes nothing off is not applied (no use burned, no promo on the invoice)
+  const zeroPromo = await as(A, 'cashier', (tx) => resolveOrderDiscounts(tx, A.tenantId, null, 0, { promoCode: 'FIX' }))
+  check('a valid code that discounts 0 is not applied', zeroPromo.promoId === null && zeroPromo.promoCode === null && zeroPromo.promoDiscount === 0)
 
   // ── 6e. reports reconcile to invoices and payments (ticket 5) ─────────────
   // A fresh tenant so every figure is exact: three live sales (plain, promo, and one

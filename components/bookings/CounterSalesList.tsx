@@ -39,7 +39,10 @@ export function CounterSalesList({
   isManager: boolean
 }) {
   const [extra, setExtra] = useState<CounterSaleRow[]>([])
-  const [next, setNext] = useState<CounterSalesCursor | null>(initial.next)
+  // undefined until "Load older" has run; until then the server's cursor wins, so a refresh that
+  // brings in more sales (a new sale, a correction) still shows the button.
+  const [loadedNext, setNext] = useState<CounterSalesCursor | null | undefined>(undefined)
+  const next = loadedNext === undefined ? initial.next : loadedNext
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
 
@@ -75,7 +78,7 @@ export function CounterSalesList({
       ) : (
         <>
           {/* phone / small tablet: one card per sale */}
-          <ul className="mt-3 space-y-2 md:hidden">
+          <ul className="mt-3 space-y-2 lg:hidden">
             {sales.map((s) => (
               <li key={s.orderId} className="rounded-lg border border-border bg-card p-3">
                 <div className="flex items-start justify-between gap-3">
@@ -98,9 +101,9 @@ export function CounterSalesList({
             ))}
           </ul>
 
-          {/* md and up: table */}
-          <div className="mt-3 hidden overflow-hidden rounded-lg border border-border md:block">
-            <table className="w-full table-fixed text-sm">
+          {/* lg and up: table (the Actions column needs the room beside the sidebar) */}
+          <div className="mt-3 hidden overflow-x-auto rounded-lg border border-border lg:block">
+            <table className="w-full min-w-[40rem] table-auto text-sm">
               <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 font-semibold">Bill</th>

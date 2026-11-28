@@ -55,7 +55,7 @@ const createInput = z.object({
   cashTendered: z.coerce.number().finite().min(0).max(99_999_999.99).optional(),
   // The total the cashier saw; the sale is refused (and re-priced) if the server's differs.
   expectedTotal: z.coerce.number().finite().min(0).max(99_999_999.99),
-  // 110 so the `counter:` payment-key prefix stays inside the payments column limit.
+  // Keys are short client-generated references; the cap just keeps the audit-row lookup and payment key small.
   idempotencyKey: z.string().trim().min(8).max(110),
   items: z
     .array(
@@ -63,11 +63,12 @@ const createInput = z.object({
         menuItemId: z.string().uuid(),
         qty: z.coerce.number().int().min(1).max(999),
         specialInstructions: z.string().trim().max(300).optional(),
-        modifierOptionIds: z.array(z.string().uuid()).optional(),
+        modifierOptionIds: z.array(z.string().uuid()).max(20).optional(),
         seatNo: z.coerce.number().int().min(1).max(MAX_SEAT_NO).optional(),
       }),
     )
-    .min(1, 'Add at least one item'),
+    .min(1, 'Add at least one item')
+    .max(100, 'A counter sale can have at most 100 lines.'),
 })
 
 /**

@@ -12,13 +12,17 @@
  * KOT sequence numbers roll back together, so there are never half-done sales
  * and never gaps in the numbering.
  *
- * Every rule is enforced here, not in the UI: venue type, plan, role.
+ * Every rule is enforced here, not in the UI: venue type, plan, role, branch. Taking a NEW sale
+ * (create, preview) needs the plan module; corrections of an existing sale (void, edit, re-bill)
+ * deliberately do not, so a plan that lapses cannot strand paid sales — they still need the role,
+ * the non-restaurant venue and the manager gate where the money moves.
  */
 import 'server-only'
+import { createHash } from 'node:crypto'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type * as schema from '@/db/schema'
-import { auditLog, invoices, kots, orderItems, orders, payments, tenants } from '@/db/schema'
+import { auditLog, branches, invoices, kots, orderItems, orders, payments, tenants } from '@/db/schema'
 import { OrderError, createOrderCore, editOrderItemQuantityCore, findOrderByIdempotencyKey, type CreateOrderItemInput } from './service'
 import { recordRefund, refundedForPayment, voidInvoiceRecord } from '@/lib/billing/refunds'
 import { issueInvoiceForOrder } from '@/lib/billing/invoice'
@@ -91,7 +95,17 @@ export class PriceChangedError extends OrderError {
   }
 }
 
-/** Gate shared by every counter-sale entry point. */
+/**
+ * The branch comes from the client (a counter sale has no booking to derive it from), and
+ * orders.branch_id only has a foreign key to branches(id) — so without this a sale could be
+ * filed under another tenant's branch. Every sale and preview checks it belongs to the tenant.
+ */
+async function assertBranchInTenant(tx: Db, tenantId: string, branchId: string): Promise<void> {
+  const [b] = await tx.select({ id: branches.id }).from(branches).where(and(eq(branches.id, branchId), eq(branches.tenantId, tenantId))).limit(1)
+  if (!b) throw new OrderError('Branch not found.')
+}
+
+/** Gate shared by every counter-sale entry point (role, venue type, plan; not the branch — see assertBranchInTenant). */
 async function assertCounterAllowed(tx: Db, ctx: CounterOrderCtx): Promise<void> {
   if (!canManageWalkins(ctx.role)) throw new OrderError('You don’t have permission to take counter sales.')
   const [t] = await tx.select({ industry: tenants.industry }).from(tenants).where(eq(tenants.id, ctx.tenantId)).limit(1)
@@ -106,6 +120,7 @@ async function assertCounterAllowed(tx: Db, ctx: CounterOrderCtx): Promise<void>
  */
 export async function createCounterOrderCore(tx: Db, ctx: CounterOrderCtx, input: CreateCounterOrderInput): Promise<CounterOrderResult> {
   await assertCounterAllowed(tx, ctx)
+  await assertBranchInTenant(tx, ctx.tenantId, input.branchId)
 
   if (!(POS_PAYMENT_METHODS as readonly string[]).includes(input.method)) throw new OrderError('Choose cash, card or UPI.')
   if (input.items.length === 0) throw new OrderError('Add at least one item.')
@@ -118,8 +133,12 @@ export async function createCounterOrderCore(tx: Db, ctx: CounterOrderCtx, input
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`counter-order:${ctx.tenantId}:${key}`}, 0))`)
   // The retry is answered from what was recorded against this attempt's key, never
   // from the order's live invoice link, which a later void / re-bill may have moved.
+  const hash = payloadHash(input)
   const attempt = await findAttempt(tx, ctx.tenantId, `counter:${key}`)
-  if (attempt) return replaySale(tx, ctx.tenantId, attempt)
+  if (attempt) {
+    assertSameRequest(attempt, hash)
+    return replaySale(tx, ctx.tenantId, attempt)
+  }
   if (await findOrderByIdempotencyKey(tx, ctx.tenantId, key)) throw new OrderError(DIFFERENT_ORDER)
 
   const { created, customer, issued } = await buildSale(tx, ctx, input, key)
@@ -133,6 +152,7 @@ export async function createCounterOrderCore(tx: Db, ctx: CounterOrderCtx, input
     cashTendered: input.cashTendered,
     expectedTotal: input.expectedTotal,
     payKey: `counter:${key}`,
+    payloadHash: hash,
     auditAction: 'counter_order.created',
   })
   const d = issued.discounts!
@@ -181,6 +201,8 @@ async function closeSale(
     expectedTotal: number
     /** Also the attempt key the audit row is filed under, so a retry can find this result. */
     payKey: string
+    /** Fingerprint of the request, filed on the audit row so a retry can be checked against it. */
+    payloadHash: string
     auditAction: 'counter_order.created' | 'counter_order.rebilled'
   },
 ): Promise<{ paymentId: string | null; cashTendered: number | null; changeDue: number | null }> {
@@ -229,6 +251,7 @@ async function closeSale(
     before: {},
     after: {
       attempt_key: a.payKey,
+      payload_hash: a.payloadHash,
       order_number: a.orderNumber,
       kot_number: a.kotNumber,
       invoice_id: issued.invoiceId,
@@ -251,6 +274,43 @@ async function closeSale(
 }
 
 const DIFFERENT_ORDER = 'That retry reference was already used for a different order.'
+const VOIDED_SALE = 'That sale was voided afterwards, so it is no longer a live sale. Check Counter sales.'
+
+/** JSON with object keys sorted, so the same payload always hashes the same. */
+function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${stable(o[k])}`).join(',')}}`
+  }
+  return JSON.stringify(v ?? null)
+}
+
+/**
+ * Fingerprint of what a sale was asked to be (branch, cart, customer phone, method, promo — not
+ * the cash handed over or the total, which a legitimate retry may restate). Stored on the attempt's
+ * audit row so a retry reusing the key with a DIFFERENT cart is refused instead of being answered
+ * with the first sale (the cashier would see a success for something that is not on screen).
+ */
+function payloadHash(input: Pick<CreateCounterOrderInput, 'branchId' | 'items' | 'customerPhone' | 'method' | 'promoCode'>): string {
+  return createHash('sha256')
+    .update(
+      stable({
+        branchId: input.branchId,
+        items: input.items.map((i) => ({ ...i, modifierOptionIds: i.modifierOptionIds ? [...i.modifierOptionIds].sort() : undefined })),
+        phone: input.customerPhone.replace(/\D/g, ''),
+        method: input.method,
+        promo: normalizePromoCode(input.promoCode) ?? null,
+      }),
+    )
+    .digest('hex')
+}
+
+/** A retry must be the same request as the attempt it replays; older rows without a fingerprint are accepted. */
+function assertSameRequest(attempt: { after: unknown }, hash: string): void {
+  const stored = ((attempt.after ?? {}) as Record<string, unknown>).payload_hash
+  if (typeof stored === 'string' && stored !== hash) throw new OrderError(DIFFERENT_ORDER)
+}
 const ATTEMPT_ACTIONS = ['counter_order.created', 'counter_order.rebilled']
 
 /** The audit row closeSale filed under an attempt key, if that attempt committed. */
@@ -279,7 +339,7 @@ async function replaySale(tx: Db, tenantId: string, attempt: { entityId: string 
     .where(and(eq(orders.id, attempt.entityId), eq(orders.tenantId, tenantId)))
     .limit(1)
   const [inv] = await tx
-    .select({ number: invoices.invoiceNumber, total: invoices.total })
+    .select({ number: invoices.invoiceNumber, total: invoices.total, status: invoices.status })
     .from(invoices)
     .where(and(eq(invoices.id, invoiceId), eq(invoices.tenantId, tenantId)))
     .limit(1)
@@ -292,6 +352,9 @@ async function replaySale(tx: Db, tenantId: string, attempt: { entityId: string 
         .limit(1)
     : []
   if (!o || !o.customerId || !inv || (after.payment_id && !pay)) throw new OrderError('That sale is incomplete — contact support.')
+  // The retry is answered from what the attempt recorded, but a bill that has since been voided
+  // must not come back looking like a live sale (the receipt would be reprinted for it).
+  if (inv.status === 'void') throw new OrderError(VOIDED_SALE)
 
   return {
     orderId: o.id,
@@ -327,7 +390,9 @@ async function buildSale(tx: Db, ctx: CounterOrderCtx, input: Pick<CreateCounter
       customerId: customer.id,
       idempotencyKey: key ?? undefined,
       items: input.items,
-      typed: { orderType: 'counter', contactName: customer.name?.trim() || customer.phone, contactPhone: customer.phone },
+      // The name only, never the phone: contact_name is printed on the KOT and shown on every
+      // kitchen screen. contactPhone stays on the order row for staff-side screens.
+      typed: { orderType: 'counter', contactName: customer.name?.trim() ?? '', contactPhone: customer.phone },
     },
   )
   // The customer is the one the SERVER just resolved from the phone — membership
@@ -370,6 +435,7 @@ export async function previewCounterOrderCore(
   input: Pick<CreateCounterOrderInput, 'branchId' | 'items' | 'customerPhone' | 'promoCode'>,
 ): Promise<never> {
   await assertCounterAllowed(tx, ctx)
+  await assertBranchInTenant(tx, ctx.tenantId, input.branchId)
   if (input.items.length === 0) throw new OrderError('Add at least one item.')
   if (!isValidPhone(input.customerPhone)) throw new OrderError('Enter a valid 10-digit customer phone number.')
   const { issued } = await buildSale(tx, ctx, input, null)
@@ -481,9 +547,11 @@ export async function rebillCounterOrderCore(tx: Db, ctx: CounterOrderCtx, input
 
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`counter-rebill:${ctx.tenantId}:${key}`}, 0))`)
   // A retry of this very re-bill, paid or free: answered from the attempt's own record.
+  const hash = createHash('sha256').update(stable({ orderId: input.orderId, method: input.method, promo: normalizePromoCode(input.promoCode) ?? null })).digest('hex')
   const attempt = await findAttempt(tx, ctx.tenantId, `counter-rebill:${key}`)
   if (attempt) {
     if (attempt.entityId !== input.orderId) throw new OrderError(DIFFERENT_ORDER)
+    assertSameRequest(attempt, hash)
     return replaySale(tx, ctx.tenantId, attempt)
   }
 
@@ -507,6 +575,7 @@ export async function rebillCounterOrderCore(tx: Db, ctx: CounterOrderCtx, input
     cashTendered: input.cashTendered,
     expectedTotal: input.expectedTotal,
     payKey: `counter-rebill:${key}`,
+    payloadHash: hash,
     auditAction: 'counter_order.rebilled',
   })
   const d = issued.discounts!
@@ -584,7 +653,7 @@ export async function editCounterOrderLineCore(
   // is the only way back to billing, so a served ticket must not block it. The edit is
   // allowed past the served guard and recorded as such.
   const [ticket] = await tx.select({ status: kots.status }).from(kots).where(and(eq(kots.orderId, o.id), eq(kots.tenantId, actor.tenantId))).limit(1)
-  const result = await editOrderItemQuantityCore(tx, { tenantId: actor.tenantId, membershipId: actor.membershipId }, { ...input, allowServed: true })
+  const result = await editOrderItemQuantityCore(tx, { tenantId: actor.tenantId, membershipId: actor.membershipId }, { ...input, allowServed: true, allowCounter: true })
   if (ticket?.status === 'served') {
     await tx.insert(auditLog).values({
       tenantId: actor.tenantId,

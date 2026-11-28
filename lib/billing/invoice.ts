@@ -1552,9 +1552,13 @@ export async function resolveOrderDiscounts(
   if (code) {
     const promo = await validatePromo(tx, tenantId, code, afterMembership)
     if (!promo.ok) throw new BillingError(promo.reason)
-    promoId = promo.promoId
-    promoCode = promo.code
-    promoDiscount = promo.discount
+    // A valid code that takes nothing off this bill (membership already cleared it, or a free
+    // item) is simply not applied: no use is burned and the invoice carries no promo.
+    if (promo.discount > 0) {
+      promoId = promo.promoId
+      promoCode = promo.code
+      promoDiscount = promo.discount
+    }
   }
   return { membership, membershipDiscount, promoId, promoCode, promoDiscount }
 }

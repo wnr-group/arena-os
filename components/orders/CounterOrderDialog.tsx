@@ -120,9 +120,15 @@ export function CounterOrderDialog({
 
   const total = preview?.total ?? null
   const tenderedNum = Number(tendered)
-  const cashShort = method === 'cash' && total !== null && total > 0 && !(tendered.trim() !== '' && tenderedNum + 0.001 >= total)
-  const change = method === 'cash' && total !== null && tendered.trim() !== '' && tenderedNum >= total ? tenderedNum - total : null
+  // Whole paise on both sides, the same comparison the server makes after rounding to 2 places,
+  // so the button and the "less than the bill" line never disagree.
+  const tenderedPaise = Math.round(tenderedNum * 100)
+  const totalPaise = total === null ? null : Math.round(total * 100)
+  const cashShort = method === 'cash' && totalPaise !== null && totalPaise > 0 && !(tendered.trim() !== '' && Number.isFinite(tenderedNum) && tenderedPaise >= totalPaise)
+  const change = method === 'cash' && totalPaise !== null && tendered.trim() !== '' && Number.isFinite(tenderedNum) && tenderedPaise >= totalPaise ? (tenderedPaise - totalPaise) / 100 : null
 
+  // Shown as soon as there is a cart (not only after blur): the Pay button is dead without a phone, so say why.
+  const showPhoneMessage = phoneTouched || lines.length > 0
   const phoneMessage = !phone.trim() ? 'Enter the customer’s phone number.' : !phoneOk ? 'Enter a valid 10-digit phone number.' : null
 
   const submitDisabled = !phoneOk || pricing || preview === null || previewError !== null || cashShort
@@ -145,9 +151,9 @@ export function CounterOrderDialog({
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
           onBlur={() => setPhoneTouched(true)}
-          aria-invalid={phoneTouched && phoneMessage !== null}
+          aria-invalid={showPhoneMessage && phoneMessage !== null}
         />
-        {phoneTouched && phoneMessage && <p className="mt-1 text-sm text-destructive">{phoneMessage}</p>}
+        {showPhoneMessage && phoneMessage && <p className="mt-1 text-sm text-destructive">{phoneMessage}</p>}
       </div>
       <div>
         <label className={label} htmlFor="counter-name">
