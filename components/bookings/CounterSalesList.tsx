@@ -39,9 +39,19 @@ export function CounterSalesList({
   isManager: boolean
 }) {
   const [extra, setExtra] = useState<CounterSaleRow[]>([])
+  // The server page and the loaded-older rows must stay contiguous. When a refresh changes the
+  // page's head or its cursor (a new sale arrived, the last row slid past the page edge), drop
+  // the older rows we loaded and let "Load older" start again from the new cursor.
+  const pageSig = `${initial.rows[0]?.orderId ?? ''}|${initial.next ? JSON.stringify(initial.next) : ''}`
+  const [seenSig, setSeenSig] = useState(pageSig)
   // undefined until "Load older" has run; until then the server's cursor wins, so a refresh that
   // brings in more sales (a new sale, a correction) still shows the button.
   const [loadedNext, setNext] = useState<CounterSalesCursor | null | undefined>(undefined)
+  if (seenSig !== pageSig) {
+    setSeenSig(pageSig)
+    setExtra([])
+    setNext(undefined)
+  }
   const next = loadedNext === undefined ? initial.next : loadedNext
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()

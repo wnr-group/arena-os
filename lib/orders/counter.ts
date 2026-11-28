@@ -273,7 +273,7 @@ async function closeSale(
   return { paymentId, cashTendered, changeDue }
 }
 
-const DIFFERENT_ORDER = 'That retry reference was already used for a different order.'
+const DIFFERENT_ORDER = 'That retry reference was already used for a different order. A sale may already have been taken, so check Counter sales before ringing it up again.'
 const VOIDED_SALE = 'That sale was voided afterwards, so it is no longer a live sale. Check Counter sales.'
 
 /** JSON with object keys sorted, so the same payload always hashes the same. */
