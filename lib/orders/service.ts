@@ -104,7 +104,7 @@ export type CreateOrderInput = {
    * callers (lib/orders/typed.ts); the DB's CHECK constraints are the backstop.
    */
   typed?: {
-    orderType: 'takeaway' | 'delivery'
+    orderType: 'takeaway' | 'delivery' | 'counter'
     contactName: string
     contactPhone?: string | null
     pickupAt?: Date | null
@@ -408,7 +408,7 @@ export async function createOrderCore(
       idempotencyKey: input.idempotencyKey ?? null,
       ...(input.typed && {
         orderType: input.typed.orderType,
-        contactName: input.typed.contactName.trim(),
+        contactName: input.typed.contactName.trim() || null,
         contactPhone: input.typed.contactPhone?.trim() || null,
         pickupAt: input.typed.pickupAt ?? null,
         deliveryAddress: input.typed.orderType === 'delivery' ? (input.typed.deliveryAddress?.trim() ?? null) : null,
@@ -589,12 +589,16 @@ export async function cancelOrderCore(
   orderId: string,
 ): Promise<void> {
   const [order] = await tx
-    .select({ status: orders.status })
+    .select({ status: orders.status, orderType: orders.orderType })
     .from(orders)
     .where(and(eq(orders.id, orderId), eq(orders.tenantId, ctx.tenantId)))
     .for('update')
     .limit(1)
   if (!order) throw new OrderError('Order not found.')
+  // A counter sale is paid for up front and has stock deducted at the sale, so it is
+  // never cancelled from here (that would skip the stock restore and the manager-only
+  // refund + void). Its only way out is Counter sales: refund, void, then remove the lines.
+  if (order.orderType === 'counter') throw new OrderError('A counter sale is corrected from Counter sales.')
   if (order.status === 'cancelled') throw new OrderError('This order is already cancelled.')
   if (order.status === 'billed') {
     throw new OrderError('This order has already been billed and cannot be cancelled.')
@@ -790,7 +794,7 @@ async function writeAudit(
  * FOR UPDATE on both reads: a concurrent bill being raised on the same
  * booking blocks against this exact row instead of racing it.
  */
-async function lockActiveOrderItem(tx: Db, tenantId: string, orderItemId: string) {
+async function lockActiveOrderItem(tx: Db, tenantId: string, orderItemId: string, opts: { allowCounter?: boolean } = {}) {
   const [row] = await tx
     .select({
       itemId: orderItems.id,
@@ -801,6 +805,7 @@ async function lockActiveOrderItem(tx: Db, tenantId: string, orderItemId: string
       voidStatus: orderItems.voidStatus,
       orderId: orders.id,
       orderStatus: orders.status,
+      orderType: orders.orderType,
       bookingId: orders.bookingId,
     })
     .from(orderItems)
@@ -810,6 +815,9 @@ async function lockActiveOrderItem(tx: Db, tenantId: string, orderItemId: string
     .limit(1)
 
   if (!row) throw new OrderError('Order item not found.')
+  // Counter sales are corrected only through lib/orders/counter.ts, which has its own role
+  // gate and billed/served rules; every other caller (generic edit/remove, void/comp) is refused.
+  if (row.orderType === 'counter' && !opts.allowCounter) throw new OrderError('A counter sale is corrected from Counter sales.')
   if (row.voidStatus !== 'active') {
     throw new OrderError(`This item has already been ${row.voidStatus}.`)
   }
@@ -964,8 +972,17 @@ async function applyVoidDecision(
   return { orderId: row.orderId, bookingId: row.bookingId, kotReady }
 }
 
-export type EditOrderItemQuantityInput = { orderItemId: string; newQty: number }
-export type RemoveOrderItemInput = { orderItemId: string }
+/**
+ * `allowServed` skips the served-ticket guard. Only a caller that has already put the
+ * correction on the record may set it — counter sales do, after a refund + void with a
+ * reason, when the order is unbilled and the only way back to billing is this edit.
+ */
+/**
+ * `allowCounter` lets the edit act on a counter sale (M41). Only lib/orders/counter.ts sets it, after
+ * its own role and unbilled checks; the server actions' schemas never carry it.
+ */
+export type EditOrderItemQuantityInput = { orderItemId: string; newQty: number; allowServed?: boolean; allowCounter?: boolean }
+export type RemoveOrderItemInput = { orderItemId: string; allowServed?: boolean; allowCounter?: boolean }
 export type OrderLineCorrectionResult = {
   orderId: string
   bookingId: string | null
@@ -1004,11 +1021,11 @@ export async function editOrderItemQuantityCore(
     throw new OrderError('Enter a whole number, 0 or more.')
   }
   if (input.newQty === 0) {
-    return removeOrderItemCore(tx, actor, { orderItemId: input.orderItemId })
+    return removeOrderItemCore(tx, actor, { orderItemId: input.orderItemId, allowServed: input.allowServed, allowCounter: input.allowCounter })
   }
 
-  const row = await lockActiveOrderItem(tx, actor.tenantId, input.orderItemId)
-  await assertKotNotServed(tx, actor.tenantId, row.orderId)
+  const row = await lockActiveOrderItem(tx, actor.tenantId, input.orderItemId, { allowCounter: input.allowCounter })
+  if (!input.allowServed) await assertKotNotServed(tx, actor.tenantId, row.orderId)
   const newLineTotal = (Number(row.unitPrice) * input.newQty).toFixed(2)
 
   await tx
@@ -1041,8 +1058,8 @@ export async function removeOrderItemCore(
   actor: AuditActor,
   input: RemoveOrderItemInput,
 ): Promise<OrderLineCorrectionResult> {
-  const row = await lockActiveOrderItem(tx, actor.tenantId, input.orderItemId)
-  await assertKotNotServed(tx, actor.tenantId, row.orderId)
+  const row = await lockActiveOrderItem(tx, actor.tenantId, input.orderItemId, { allowCounter: input.allowCounter })
+  if (!input.allowServed) await assertKotNotServed(tx, actor.tenantId, row.orderId)
 
   await tx.delete(orderItems).where(and(eq(orderItems.id, row.itemId), eq(orderItems.tenantId, actor.tenantId)))
   // The line's usage snapshot went with it, so what it consumed is restored.
