@@ -8,8 +8,8 @@
  *      the audit row's priorMonthEntry matches in each case
  *   4. idempotency-key dedup near the 45-day boundary
  *   5. overlap (migration 0121) unaffected at 30-40 days back
- *   6. reports: a newly backdated entry is counted once, on the day the money
- *      was taken, and a retry never double counts
+ *   6. reports: a newly backdated entry is counted once, on its SESSION day (not
+ *      the day it was typed in), and a retry never double counts
  *
  *   npx tsx --import ./scripts/server-only-hook.mjs --import ./scripts/next-runtime-hook.mjs scripts/test-backdated-window-qa.ts
  */
@@ -298,14 +298,34 @@ async function main() {
     check('the entry appears once in a range spanning it: net = ₹200', after.revenueTotals.net === 200, after.revenueTotals.net)
     check('…as booking revenue', after.revenueTotals.bookingRevenue === 200, after.revenueTotals.bookingRevenue)
     const paidDays = after.days.filter((x) => x.net > 0)
-    check('…on the day the money was taken (today), not the session date', paidDays.length === 1 && paidDays[0].day === today, paidDays.map((x) => x.day))
+    check('…on the SESSION day, not the day it was entered', paidDays.length === 1 && paidDays[0].day === d, paidDays.map((x) => x.day))
     check('…the day rows sum back to the total', Math.round(after.days.reduce((s, x) => s + x.net, 0) * 100) / 100 === after.revenueTotals.net)
     check(
       '…channel split sums to the total (existing invariant)',
       Math.round((after.channelTotals.walkin.net + after.channelTotals.reserved.net) * 100) / 100 === after.revenueTotals.net,
     )
     const sessionDayOnly = await getRevenueDashboard(reportCtx, { range: { start: d, end: d } })
-    check('a range covering only the session date shows no revenue (no accrual to the session day)', sessionDayOnly.revenueTotals.net === 0, sessionDayOnly.revenueTotals.net)
+    check('a range covering only the session date shows the sale: ₹200', sessionDayOnly.revenueTotals.net === 200, sessionDayOnly.revenueTotals.net)
+    const todayOnly = await getRevenueDashboard(reportCtx, { range: { start: today, end: today } })
+    check('today (the day it was typed in) shows nothing for it', todayOnly.revenueTotals.net === 0, todayOnly.revenueTotals.net)
+
+    // Profit & Loss reads the same basis: the sale is revenue on the session day, not today.
+    const { getPnlReport } = await import('../lib/reports/pnl')
+    const pnlSession = await getPnlReport(reportCtx, { start: d, end: d })
+    const pnlToday = await getPnlReport(reportCtx, { start: today, end: today })
+    check('P&L: the session day carries the ₹200 revenue', pnlSession.revenue.net === 200, pnlSession.revenue.net)
+    check('P&L: today carries none of it', pnlToday.revenue.net === 0, pnlToday.revenue.net)
+
+    // A refund is its own movement on the day it happens: it never rewrites the session day.
+    const { recordRefund } = await import('../lib/billing/refunds')
+    const payId = (await owner.query<{ id: string }>(`select p.id from payments p where p.tenant_id=$1 order by p.created_at limit 1`, [tenantId])).rows[0].id
+    await withUser(u.rows[0].id, (tx) => recordRefund(tx, { tenantId, membershipId: m.rows[0].id }, { paymentId: payId, amount: 50, reason: 'qa partial refund' }))
+    const afterRefundSession = await getRevenueDashboard(reportCtx, { range: { start: d, end: d } })
+    const afterRefundToday = await getRevenueDashboard(reportCtx, { range: { start: today, end: today } })
+    const afterRefundAll = await getRevenueDashboard(reportCtx, { range: wide })
+    check('refund: the session day still shows the full ₹200 it earned', afterRefundSession.revenueTotals.net === 200, afterRefundSession.revenueTotals.net)
+    check('refund: the ₹50 comes out on the day it was refunded (today)', afterRefundToday.revenueTotals.net === -50, afterRefundToday.revenueTotals.net)
+    check('refund: the whole range nets to ₹150', afterRefundAll.revenueTotals.net === 150, afterRefundAll.revenueTotals.net)
   }
 
   await wipe()

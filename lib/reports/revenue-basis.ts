@@ -40,6 +40,17 @@ import { sql, type SQL } from 'drizzle-orm'
  * `captured` (the earlier rule) silently erased a fully-refunded sale from the
  * day it was made, and never subtracted a partial refund at all.
  *
+ * ONE EXCEPTION — A PAST-BOOKING ENTRY (bookings.backdated, M28). The point of
+ * "Record past booking" is to put a sale that was forgotten back where it
+ * belongs, so its payment is dated by the DAY OF THE SESSION (the local date
+ * the booking starts, the day it shows on the bookings timeline), not the day
+ * staff typed it in. Only the report date moves: payments.created_at keeps the
+ * real time (the audit trail and the till reconciliation), the invoice keeps
+ * today's date and number (GST paperwork is never backdated), and a REFUND of
+ * such a sale still lands on the day the refund happened. The session day is
+ * clamped with least(…, p.created_at) so a payment can never be dated after it
+ * was taken.
+ *
  * Pending and failed tenders never reached the till and are not money in.
  *
  * ── VOIDS ───────────────────────────────────────────────────────────────────
@@ -181,7 +192,13 @@ export function cashMovements(
   const branchFilter = branchId ? sql`and i.branch_id = ${branchId}` : sql``
   const channelExpr = sql`coalesce(bk.channel, 'reserved')`
   const channelFilter = channel ? sql`and ${channelExpr} = ${channel}` : sql``
-  const paymentLocalDay = sql`((p.created_at at time zone coalesce(b.timezone, t.timezone))::date)`
+  // A past-booking entry counts on its session day (see the header); everything else on the day
+  // the payment was taken. The subquery runs only for backdated bookings (case short-circuits).
+  const paymentLocalDay = sql`(((case when bk.backdated
+      then least(
+        coalesce((select min(bs.starts_at) from public.booking_slots bs where bs.booking_id = bk.id and bs.tenant_id = bk.tenant_id), p.created_at),
+        p.created_at)
+      else p.created_at end) at time zone coalesce(b.timezone, t.timezone))::date)`
   const refundLocalDay = sql`((r.created_at at time zone coalesce(b.timezone, t.timezone))::date)`
   return sql`(
     select

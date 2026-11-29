@@ -8,7 +8,9 @@
  * weekend/holiday/happy-hour/per-head off each slot's own startsAt),
  * numbering, GST and payments are the untouched shared primitives. The
  * invoice is stamped with the real "now" by issueInvoiceForBooking — the
- * paperwork is never backdated, only the session.
+ * paperwork is never backdated, only the session. The revenue reports, though,
+ * count the sale on the SESSION day (lib/reports/revenue-basis.ts): the whole
+ * point of the entry is to put a forgotten sale back where it happened.
  */
 import 'server-only'
 import { and, eq, inArray, sql } from 'drizzle-orm'
