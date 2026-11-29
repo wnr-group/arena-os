@@ -253,6 +253,11 @@ export function BackdatedBookingForm({
         completed, billed and paid in one step, and marked as entered late. It may overlap other bookings, and you can
         change the charge.
       </p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        The sale counts in your revenue reports on the day of the session, so reports for that earlier day (or month)
+        will change. The invoice itself is dated today, so for GST it falls in today&apos;s period. The cash is recorded
+        as taken today, and a refund of this sale counts on the day it is refunded.
+      </p>
 
       <div className="mt-6 space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
