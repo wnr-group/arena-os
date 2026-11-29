@@ -49,7 +49,13 @@ import { sql, type SQL } from 'drizzle-orm'
  * today's date and number (GST paperwork is never backdated), and a REFUND of
  * such a sale still lands on the day the refund happened. The session day is
  * clamped with least(…, p.created_at) so a payment can never be dated after it
- * was taken.
+ * was taken. "The session day" is the booking's first ACTIVE slot, the same
+ * rule lib/reports/bookings.ts uses to date a booking, so the two never disagree.
+ *
+ * The cost of this exception: a past day (and so a past month's P&L) can GROW
+ * after the fact when staff back-fill it, which the rule above otherwise rules
+ * out. The Record past booking form tells staff so. Staff cash attribution
+ * (lib/reports/employees.ts) and tips stay on the real time the money was taken.
  *
  * Pending and failed tenders never reached the till and are not money in.
  *
@@ -196,7 +202,7 @@ export function cashMovements(
   // the payment was taken. The subquery runs only for backdated bookings (case short-circuits).
   const paymentLocalDay = sql`(((case when bk.backdated
       then least(
-        coalesce((select min(bs.starts_at) from public.booking_slots bs where bs.booking_id = bk.id and bs.tenant_id = bk.tenant_id), p.created_at),
+        coalesce((select min(bs.starts_at) from public.booking_slots bs where bs.booking_id = bk.id and bs.tenant_id = bk.tenant_id and bs.active), p.created_at),
         p.created_at)
       else p.created_at end) at time zone coalesce(b.timezone, t.timezone))::date)`
   const refundLocalDay = sql`((r.created_at at time zone coalesce(b.timezone, t.timezone))::date)`
