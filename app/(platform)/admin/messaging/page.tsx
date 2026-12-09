@@ -1,23 +1,38 @@
 import Link from 'next/link'
-import { AlertTriangle, ArrowUpRight, Coins, MessageSquare } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, Coins, MessageSquare, Search } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
+import { SearchInput } from '@/components/platform/ui/SearchInput'
+import { Pagination } from '@/components/platform/ui/Pagination'
 import { EmptyState, PageHeader, SectionCard, StatCard, StatusBadge, table } from '@/components/platform/ui/primitives'
 import { getCurrentUser } from '@/lib/auth/session'
 import { listMessagingOverview } from '@/lib/messaging/admin-data'
 
-export default async function MessagingOverviewPage() {
+const PAGE_SIZE = 25
+
+export default async function MessagingOverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string; q?: string }>
+}) {
   // The layout renders the "platform admins only" screen; return early so no
   // cross-tenant data is fetched for a non-admin. listMessagingOverview() also
   // enforces requirePlatformAdmin() itself.
   const user = await getCurrentUser()
   if (!user?.isPlatformAdmin) return null
 
+  const { page: pageParam, q: qParam } = await searchParams
+  const q = (qParam ?? '').trim()
   const rows = await listMessagingOverview()
   // Low balances first, so they are easy to spot.
   const sorted = [...rows].sort((a, b) => {
     const low = (r: (typeof rows)[number]) => (r.platformEnabled && r.balance < r.threshold ? 0 : 1)
     return low(a) - low(b) || a.balance - b.balance
   })
+
+  const filtered = q ? sorted.filter((r) => r.name.toLowerCase().includes(q.toLowerCase())) : sorted
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const page = Math.min(Math.max(1, Math.floor(Number(pageParam)) || 1), pageCount)
+  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
   const enabled = rows.filter((r) => r.platformEnabled).length
   const lowCount = rows.filter((r) => r.platformEnabled && r.balance < r.threshold).length
@@ -42,9 +57,15 @@ export default async function MessagingOverviewPage() {
         <StatCard label="Credits held" value={totalCredits.toLocaleString('en-IN')} hint="Across all businesses" icon={Coins} tone="neutral" />
       </div>
 
+      <div className="mb-4 flex">
+        <SearchInput placeholder="Search businesses" />
+      </div>
+
       <SectionCard>
         {rows.length === 0 ? (
           <EmptyState icon={MessageSquare} title="No businesses yet" description="Messaging appears here once a company exists." />
+        ) : filtered.length === 0 ? (
+          <EmptyState icon={Search} title="No matching businesses" description={`Nothing matches “${q}”.`} />
         ) : (
           <div className={table.wrap}>
             <table className={table.root}>
@@ -60,7 +81,7 @@ export default async function MessagingOverviewPage() {
                 </tr>
               </thead>
               <tbody>
-                {sorted.map((r) => {
+                {pageRows.map((r) => {
                   const low = r.platformEnabled && r.balance < r.threshold
                   return (
                     <tr key={r.tenantId} className={table.row}>
@@ -94,6 +115,7 @@ export default async function MessagingOverviewPage() {
             </table>
           </div>
         )}
+        <Pagination basePath="/admin/messaging" page={page} pageSize={PAGE_SIZE} total={filtered.length} query={q ? { q } : undefined} />
       </SectionCard>
     </div>
   )
