@@ -3964,3 +3964,86 @@ export const googleBusinessCredentialsRelations = relations(googleBusinessCreden
 export const googleReviewsRelations = relations(googleReviews, ({ one }) => ({
   tenant: one(tenants, { fields: [googleReviews.tenantId], references: [tenants.id] }),
 }))
+
+// ── messaging credits (migration 0186, M42) ──────────────────────────────────
+// Booking confirmation / cancellation messages are prepaid in credits
+// (WhatsApp 1, SMS 2). `arena_app` may read all three tables and write only
+// `owner_enabled` + `low_balance_threshold`; credits and `platform_enabled`
+// move solely on the owner connection, through the messaging_* SQL functions
+// (lib/messaging/credits.ts). Never UPDATE credit_balance directly.
+export const messagingSettings = pgTable('messaging_settings', {
+  tenantId: uuid('tenant_id')
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  /** Platform admin only. Sending needs this AND ownerEnabled. */
+  platformEnabled: boolean('platform_enabled').notNull().default(false),
+  ownerEnabled: boolean('owner_enabled').notNull().default(false),
+  lowBalanceThreshold: integer('low_balance_threshold').notNull().default(100),
+  /** The live balance. CHECK >= 0 in the database. */
+  creditBalance: integer('credit_balance').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+// One row per booking + event + channel (the idempotency key). Not
+// `notifications`: that table is the order-ready outbox and its channel enum
+// only has 'sms' — see the header of migration 0186.
+export const messageLog = pgTable(
+  'message_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    bookingId: uuid('booking_id').references(() => bookings.id, { onDelete: 'set null' }),
+    /** 'confirmed' | 'cancelled' */
+    event: text('event').notNull(),
+    /** 'whatsapp' | 'sms' */
+    channel: text('channel').notNull(),
+    /** 'queued' | 'sent' | 'delivered' | 'failed' | 'skipped' */
+    status: text('status').notNull().default('queued'),
+    skipReason: text('skip_reason'),
+    creditsCharged: integer('credits_charged').notNull().default(0),
+    recipientPhone: text('recipient_phone'),
+    providerMessageId: text('provider_message_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('uq_message_log_once')
+      .on(t.bookingId, t.event, t.channel)
+      .where(sql`${t.bookingId} is not null`),
+    index('idx_message_log_tenant').on(t.tenantId, t.createdAt.desc()),
+    index('idx_message_log_provider_id')
+      .on(t.providerMessageId)
+      .where(sql`${t.providerMessageId} is not null`),
+  ],
+)
+
+// Append-only (an UPDATE trigger refuses edits; arena_app has SELECT only).
+export const messagingCreditLedger = pgTable(
+  'messaging_credit_ledger',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    /** 'top_up' | 'adjustment' | 'reserve' | 'release' */
+    kind: text('kind').notNull(),
+    /** Signed: top_up +, reserve -, release +, adjustment either. */
+    credits: integer('credits').notNull(),
+    /** Top-ups only: rupees received for these credits. */
+    rupeesReceived: numeric('rupees_received', { precision: 12, scale: 2 }),
+    balanceAfter: integer('balance_after').notNull(),
+    /** 'platform_admin' | 'system' */
+    actorKind: text('actor_kind').notNull(),
+    actorUserId: uuid('actor_user_id'),
+    actorEmail: text('actor_email'),
+    note: text('note'),
+    messageLogId: uuid('message_log_id').references(() => messageLog.id),
+    reversesId: uuid('reverses_id').references((): AnyPgColumn => messagingCreditLedger.id),
+    idempotencyKey: text('idempotency_key'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_ledger_tenant').on(t.tenantId, t.createdAt.desc())],
+)
