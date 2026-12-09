@@ -5,6 +5,7 @@ import { ArenaLogo } from '@/components/ui/ArenaLogo'
 import { PlatformShell, SIDEBAR_COOKIE } from '@/components/platform/shell/PlatformShell'
 import { getCurrentUser } from '@/lib/auth/session'
 import { signOut } from '@/lib/actions/auth'
+import { publicSiteFont } from '@/lib/fonts'
 
 export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser()
@@ -12,7 +13,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
 
   if (!user.isPlatformAdmin) {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-muted px-6 font-sans">
+      <main className={`flex min-h-dvh items-center justify-center bg-muted px-6 ${publicSiteFont.className}`}>
         <div className="w-full max-w-md rounded-2xl border bg-card p-8 text-center shadow-sm">
           <ArenaLogo className="mx-auto h-10 w-auto" />
           <span className="mx-auto mt-6 flex size-12 items-center justify-center rounded-2xl bg-warning-bg text-warning">
