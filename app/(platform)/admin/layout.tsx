@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
+import { cookies } from 'next/headers'
+import { ShieldAlert } from 'lucide-react'
 import { ArenaLogo } from '@/components/ui/ArenaLogo'
-import { ArenaWordmark } from '@/components/marketing/ui/ArenaWordmark'
+import { PlatformShell, SIDEBAR_COOKIE } from '@/components/platform/shell/PlatformShell'
 import { getCurrentUser } from '@/lib/auth/session'
 import { signOut } from '@/lib/actions/auth'
 
@@ -11,14 +12,19 @@ export default async function PlatformLayout({ children }: { children: React.Rea
 
   if (!user.isPlatformAdmin) {
     return (
-      <main className="flex min-h-screen items-center justify-center px-6">
-        <div className="max-w-md text-center">
-          <h1 className="text-xl font-semibold">Platform administrators only</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            You are signed in as {user.email}, which is not a platform admin account.
+      <main className="flex min-h-dvh items-center justify-center bg-muted px-6 font-sans">
+        <div className="w-full max-w-md rounded-2xl border bg-card p-8 text-center shadow-sm">
+          <ArenaLogo className="mx-auto h-10 w-auto" />
+          <span className="mx-auto mt-6 flex size-12 items-center justify-center rounded-2xl bg-warning-bg text-warning">
+            <ShieldAlert size={22} aria-hidden />
+          </span>
+          <h1 className="mt-4 text-xl font-extrabold tracking-[-0.02em]">Platform administrators only</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            You are signed in as <span className="font-medium text-foreground">{user.email}</span>, which is not a
+            platform admin account.
           </p>
           <form action={signOut} className="mt-6">
-            <button className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted">
+            <button className="rounded-lg border bg-card px-4 py-2 text-sm font-semibold transition-colors hover:bg-muted">
               Sign out
             </button>
           </form>
@@ -27,42 +33,11 @@ export default async function PlatformLayout({ children }: { children: React.Rea
     )
   }
 
+  const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === '1'
+
   return (
-    <div className="min-h-screen">
-      <header className="border-b">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
-          <Link href="/admin" className="group flex min-w-0 items-center gap-2.5">
-            <ArenaLogo className="h-9 w-auto shrink-0" />
-            <ArenaWordmark />
-            <span className="text-sm font-semibold text-muted-foreground">· Platform Admin</span>
-          </Link>
-          <div className="flex items-center gap-4 text-sm">
-            <Link href="/admin" className="text-muted-foreground transition-colors hover:text-foreground">
-              Companies
-            </Link>
-            <Link href="/admin/plans" className="text-muted-foreground transition-colors hover:text-foreground">
-              Plans
-            </Link>
-            {/* Two distinct surfaces, deliberately named apart: "Revenue" is
-                the money (AROS-114), "Billing" is the platform's own Razorpay
-                account and GST letterhead (M16 #3/#4). */}
-            <Link href="/admin/revenue" className="text-muted-foreground transition-colors hover:text-foreground">
-              Revenue
-            </Link>
-            <Link href="/admin/billing" className="text-muted-foreground transition-colors hover:text-foreground">
-              Billing
-            </Link>
-            <Link href="/admin/messaging" className="text-muted-foreground transition-colors hover:text-foreground">
-              Messaging
-            </Link>
-            <span className="text-muted-foreground">{user.email}</span>
-            <form action={signOut}>
-              <button className="rounded-md border px-3 py-1.5 hover:bg-muted">Sign out</button>
-            </form>
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
-    </div>
+    <PlatformShell email={user.email} defaultCollapsed={collapsed} signOutAction={signOut}>
+      {children}
+    </PlatformShell>
   )
 }

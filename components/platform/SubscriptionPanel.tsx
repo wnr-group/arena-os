@@ -27,13 +27,13 @@ type Subscription = {
 } | null
 
 const STATUS_STYLE: Record<string, string> = {
-  active: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+  active: 'bg-emerald-500/15 text-success',
   trialing: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
-  past_due: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+  past_due: 'bg-amber-500/15 text-warning',
 }
 
 const select =
-  'rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
+  'rounded-md border bg-background px-3 py-2 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring'
 
 export function SubscriptionPanel({
   tenantId,
@@ -53,13 +53,13 @@ export function SubscriptionPanel({
   const lapsed = subscription !== null && subscription.currentPeriodEnd.getTime() <= Date.now()
 
   return (
-    <section className="mt-8 rounded-lg border">
-      <h2 className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold">
+    <section className="mt-8 rounded-2xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+      <h2 className="flex items-center gap-2 border-b px-5 py-3.5 text-sm font-bold tracking-tight">
         <CreditCard size={15} className="text-primary" />
         Subscription
       </h2>
 
-      <div className="p-4">
+      <div className="p-5">
         {subscription === null ? (
           <p className="text-sm text-muted-foreground">
             No subscription. This company is not on a plan.
@@ -133,7 +133,7 @@ export function SubscriptionPanel({
                   else router.refresh()
                 })
               }}
-              className="rounded-md border px-3 py-2 text-sm font-medium transition hover:bg-muted disabled:opacity-40"
+              className="rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-40"
             >
               {pending ? 'Assigning…' : subscription ? 'Change plan' : 'Assign plan'}
             </button>

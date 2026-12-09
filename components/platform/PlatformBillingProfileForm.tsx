@@ -22,7 +22,7 @@ import { savePlatformBillingProfile } from '@/lib/actions/platform-gateway'
  */
 
 const input =
-  'w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring disabled:opacity-60'
+  'w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring disabled:opacity-60'
 const label = 'text-xs font-medium text-muted-foreground'
 
 export type PlatformBillingProfile = {
@@ -63,13 +63,13 @@ export function PlatformBillingProfileForm({ profile }: { profile: PlatformBilli
   }
 
   return (
-    <section className="mt-6 rounded-lg border">
-      <h2 className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold">
+    <section className="mt-6 rounded-2xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+      <h2 className="flex items-center gap-2 border-b px-5 py-3.5 text-sm font-bold tracking-tight">
         <FileText size={15} className="text-primary" />
         Invoice letterhead
       </h2>
 
-      <div className="space-y-4 p-4">
+      <div className="space-y-4 p-5">
         <p className="text-xs text-muted-foreground">
           Printed on the GST invoices Arena OS issues to businesses. Changing these affects{' '}
           <strong>future</strong> invoices only — every invoice already raised carries its own
@@ -181,14 +181,14 @@ export function PlatformBillingProfileForm({ profile }: { profile: PlatformBilli
 
         {error && (
           <p
-            className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
             role="alert"
           >
             {error}
           </p>
         )}
         {saved && !error && (
-          <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-400">
+          <p className="rounded-lg border border-success/30 bg-success-bg px-3 py-2 text-sm text-success">
             Saved.
           </p>
         )}
@@ -197,7 +197,7 @@ export function PlatformBillingProfileForm({ profile }: { profile: PlatformBilli
           type="button"
           disabled={pending}
           onClick={submit}
-          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition hover:bg-primary-hover disabled:opacity-50"
         >
           {pending ? 'Saving…' : 'Save letterhead'}
         </button>

@@ -1,4 +1,7 @@
 import Link from 'next/link'
+import { AlertTriangle, ArrowUpRight, Coins, MessageSquare } from 'lucide-react'
+import { cn } from '@/lib/utils/cn'
+import { EmptyState, PageHeader, SectionCard, StatCard, StatusBadge, table } from '@/components/platform/ui/primitives'
 import { getCurrentUser } from '@/lib/auth/session'
 import { listMessagingOverview } from '@/lib/messaging/admin-data'
 
@@ -16,49 +19,82 @@ export default async function MessagingOverviewPage() {
     return low(a) - low(b) || a.balance - b.balance
   })
 
+  const enabled = rows.filter((r) => r.platformEnabled).length
+  const lowCount = rows.filter((r) => r.platformEnabled && r.balance < r.threshold).length
+  const totalCredits = rows.reduce((n, r) => n + r.balance, 0)
+
   return (
     <div>
-      <h1 className="text-2xl font-semibold">Messaging credits</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Balance and status per business. Businesses below their warning level are listed first.
-      </p>
+      <PageHeader
+        title="Messaging credits"
+        description="Balance and status per business. Businesses below their warning level are listed first."
+      />
 
-      <div className="mt-6 overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
-          <thead className="border-b bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <tr>
-              <th className="px-4 py-3 font-medium">Company</th>
-              <th className="px-4 py-3 font-medium">Messaging</th>
-              <th className="px-4 py-3 font-medium">Owner switch</th>
-              <th className="px-4 py-3 text-right font-medium">Balance</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((r) => {
-              const low = r.platformEnabled && r.balance < r.threshold
-              return (
-                <tr key={r.tenantId} className="border-b last:border-0 hover:bg-muted/30">
-                  <td className="px-4 py-3 font-medium">{r.name}</td>
-                  <td className="px-4 py-3">{r.platformEnabled ? 'Enabled' : 'Disabled'}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{r.ownerEnabled ? 'On' : 'Off'}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">
-                    <span className={low ? 'font-semibold text-amber-600 dark:text-amber-400' : ''}>
-                      {r.balance}
-                    </span>
-                    {low && <span className="ml-2 text-xs text-amber-600 dark:text-amber-400">low</span>}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Link href={`/admin/companies/${r.tenantId}`} className="font-medium text-primary hover:underline">
-                      Manage
-                    </Link>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        <StatCard label="Messaging enabled" value={`${enabled} / ${rows.length}`} hint="Businesses switched on" icon={MessageSquare} />
+        <StatCard
+          label="Low balance"
+          value={lowCount}
+          hint={lowCount ? 'Need a top-up soon' : 'All balances healthy'}
+          icon={AlertTriangle}
+          tone={lowCount ? 'warning' : 'success'}
+        />
+        <StatCard label="Credits held" value={totalCredits.toLocaleString('en-IN')} hint="Across all businesses" icon={Coins} tone="neutral" />
       </div>
+
+      <SectionCard>
+        {rows.length === 0 ? (
+          <EmptyState icon={MessageSquare} title="No businesses yet" description="Messaging appears here once a company exists." />
+        ) : (
+          <div className={table.wrap}>
+            <table className={table.root}>
+              <thead className={table.head}>
+                <tr>
+                  <th className={table.th}>Company</th>
+                  <th className={table.th}>Messaging</th>
+                  <th className={table.th}>Owner switch</th>
+                  <th className={cn(table.th, 'text-right')}>Balance</th>
+                  <th className={table.th}>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((r) => {
+                  const low = r.platformEnabled && r.balance < r.threshold
+                  return (
+                    <tr key={r.tenantId} className={table.row}>
+                      <td className={cn(table.td, 'font-semibold')}>{r.name}</td>
+                      <td className={table.td}>
+                        <StatusBadge status={r.platformEnabled ? 'enabled' : 'disabled'} label={r.platformEnabled ? 'Enabled' : 'Disabled'} />
+                      </td>
+                      <td className={table.td}>
+                        <StatusBadge status={r.ownerEnabled ? 'on' : 'off'} label={r.ownerEnabled ? 'On' : 'Off'} />
+                      </td>
+                      <td className={cn(table.td, 'text-right tabular-nums')}>
+                        <span className={low ? 'font-bold text-warning' : 'font-medium'}>{r.balance}</span>
+                        {low && (
+                          <span className="ml-2 align-middle">
+                            <StatusBadge status="low" label="Low" />
+                          </span>
+                        )}
+                      </td>
+                      <td className={cn(table.td, 'text-right')}>
+                        <Link
+                          href={`/admin/companies/${r.tenantId}`}
+                          className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors hover:border-primary/40 hover:bg-accent hover:text-accent-foreground"
+                        >
+                          Manage <ArrowUpRight size={13} aria-hidden />
+                        </Link>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SectionCard>
     </div>
   )
 }

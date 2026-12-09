@@ -73,9 +73,9 @@ type TenantRow = {
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  active: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+  active: 'bg-emerald-500/15 text-success',
   trialing: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
-  past_due: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+  past_due: 'bg-amber-500/15 text-warning',
   suspended: 'bg-destructive/10 text-destructive',
   cancelled: 'bg-muted text-muted-foreground',
 }
@@ -187,7 +187,7 @@ export function BillingDashboard({
           does NOT fix it (the explicit track takes the free space and the two
           implicit ones collapse to ~44px). */}
       <div className="mt-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <div className="rounded-lg border bg-card p-5 col-span-1 sm:col-span-3">
+        <div className="rounded-2xl border bg-card p-5 col-span-1 sm:col-span-3">
           <p className="text-xs font-medium text-muted-foreground">Monthly recurring revenue</p>
           <p className="mt-1 text-4xl font-semibold tabular-nums tracking-tight">
             {headline ? money(currency, headline.mrr) : '—'}
@@ -228,7 +228,7 @@ export function BillingDashboard({
       {/* A platform billing several currencies cannot have ONE headline MRR.
           Said out loud rather than silently summing incompatible money. */}
       {mrr.length > 1 && (
-        <p className="mt-3 flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
+        <p className="mt-3 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-warning">
           <AlertTriangle size={14} className="shrink-0" />
           Plans are priced in {mrr.length} currencies. The tiles show{' '}
           {currency} only — currencies are never summed together.{' '}
@@ -243,7 +243,7 @@ export function BillingDashboard({
       )}
 
       {headline && headline.lapsedActiveCount > 0 && (
-        <p className="mt-3 flex items-center gap-2 rounded-md border px-3 py-2 text-sm text-muted-foreground">
+        <p className="mt-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-muted-foreground">
           <AlertTriangle size={14} className="shrink-0" />
           {headline.lapsedActiveCount} subscription
           {headline.lapsedActiveCount === 1 ? ' is' : 's are'} marked active but past their period
@@ -252,7 +252,7 @@ export function BillingDashboard({
       )}
 
       {/* ── revenue over time ─────────────────────────────────────────── */}
-      <section className="mt-8 rounded-lg border">
+      <section className="mt-8 rounded-2xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <TrendingUp size={15} className="text-primary" />
@@ -404,8 +404,8 @@ export function BillingDashboard({
           a number anybody notices. Each row also names what the state MEANS —
           the six labels were bare, and "No plan" in particular reads as an
           error rather than as the lapsed-or-never-subscribed bucket it is. */}
-      <section className="mt-8 rounded-lg border">
-        <h2 className="border-b px-4 py-3 text-sm font-semibold">Subscription mix</h2>
+      <section className="mt-8 rounded-2xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+        <h2 className="border-b px-5 py-3.5 text-sm font-bold tracking-tight">Subscription mix</h2>
         <div className="divide-y">
           {[
             { label: 'Trial', value: mix.trialing, hint: 'Not yet paying — excluded from MRR', tone: '' },
@@ -414,7 +414,7 @@ export function BillingDashboard({
               label: 'Past due',
               value: mix.pastDue,
               hint: 'Charge failed; still working, inside grace',
-              tone: mix.pastDue > 0 ? 'text-amber-700 dark:text-amber-400' : '',
+              tone: mix.pastDue > 0 ? 'text-warning' : '',
             },
             {
               label: 'Suspended',
@@ -449,8 +449,8 @@ export function BillingDashboard({
       </section>
 
       {/* ── tenants ───────────────────────────────────────────────────── */}
-      <section className="mt-8 rounded-lg border">
-        <h2 className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 text-sm font-semibold">
+      <section className="mt-8 rounded-2xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+        <h2 className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5 text-sm font-bold tracking-tight">
           Companies
           <span className="text-xs font-normal tabular-nums text-muted-foreground">
             {tenantsTruncated
@@ -460,14 +460,14 @@ export function BillingDashboard({
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="border-b text-left text-xs text-muted-foreground">
+            <thead className="border-b bg-muted/60 text-left text-[0.7rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
               <tr>
-                <th className="px-4 py-2 font-medium">Company</th>
-                <th className="px-4 py-2 font-medium">Plan</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-                <th className="px-4 py-2 text-right font-medium">MRR</th>
-                <th className="px-4 py-2 font-medium">Period end</th>
-                <th className="px-4 py-2 font-medium" />
+                <th className="px-5 py-3 font-bold">Company</th>
+                <th className="px-5 py-3 font-bold">Plan</th>
+                <th className="px-5 py-3 font-bold">Status</th>
+                <th className="px-5 py-3 text-right font-bold">MRR</th>
+                <th className="px-5 py-3 font-bold">Period end</th>
+                <th className="px-5 py-3 font-bold" />
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -501,7 +501,7 @@ export function BillingDashboard({
                   <td className="px-4 py-2 text-right">
                     <Link
                       href={`/admin/revenue/${t.tenantId}`}
-                      className="rounded-md border px-2 py-1 text-xs hover:bg-muted"
+                      className="rounded-lg border px-2 py-1 text-xs hover:bg-muted"
                     >
                       Manage
                     </Link>
@@ -565,7 +565,7 @@ function Filters({
   const field = 'rounded-lg border bg-background px-3 py-1.5 text-sm'
 
   return (
-    <form onSubmit={apply} className="mt-6 flex flex-wrap items-end gap-3 rounded-lg border p-4">
+    <form onSubmit={apply} className="mt-6 flex flex-wrap items-end gap-3 rounded-2xl border p-4 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
       <div className="flex flex-col gap-1">
         <label htmlFor="pb-from" className="text-xs font-medium text-muted-foreground">From</label>
         <input id="pb-from" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className={field} />
@@ -604,7 +604,7 @@ function Filters({
           </select>
         </div>
       )}
-      <button type="submit" disabled={pending} className="rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-muted disabled:opacity-50">
+      <button type="submit" disabled={pending} className="rounded-2xl border px-3 py-1.5 text-sm font-medium hover:bg-muted disabled:opacity-50 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
         {pending ? 'Loading…' : 'Apply'}
       </button>
     </form>

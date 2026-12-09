@@ -25,7 +25,7 @@ type Tenant = {
 }
 type Member = { id: string; role: string; status: string; fullName: string | null; email: string }
 
-const input = 'w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
+const input = 'w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring'
 const label = 'text-xs font-medium text-muted-foreground'
 const INDUSTRIES = [
   ['gaming_cafe', 'Gaming Cafe'],
@@ -76,7 +76,7 @@ export function CompanyManager({
 
       <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">{tenant.name}</h1>
+          <h1 className="text-[1.65rem] font-extrabold leading-tight tracking-[-0.03em]">{tenant.name}</h1>
           <a
             href={`http://${tenant.slug}.${domain}`}
             target="_blank"
@@ -111,7 +111,7 @@ export function CompanyManager({
       </div>
 
       {error && (
-        <p className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {error}
         </p>
       )}
@@ -121,11 +121,11 @@ export function CompanyManager({
 
       {/* members */}
       <section className="mt-10">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        <h2 className="text-[0.7rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
           Owners &amp; staff
         </h2>
-        <div className="mt-3 overflow-hidden rounded-lg border">
-          <table className="w-full text-base">
+        <div className="mt-3 overflow-hidden rounded-2xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+          <table className="w-full text-sm">
             <tbody>
               {members.map((m) => (
                 <tr key={m.id} className="border-b last:border-0">
@@ -181,7 +181,7 @@ export function CompanyManager({
               },
             })
           }}
-          className="mt-3 rounded-md border border-destructive/40 px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+          className="mt-3 rounded-lg border border-destructive/40 px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
         >
           Delete company
         </button>
@@ -206,8 +206,8 @@ function CompanyDetails({
   const [saving, setSaving] = useState(false)
 
   return (
-    <section className="mt-8 rounded-lg border p-4">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Details</h2>
+    <section className="mt-8 rounded-2xl border p-4 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+      <h2 className="text-[0.7rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Details</h2>
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="col-span-2">
           <label className={label}>Name</label>
@@ -248,7 +248,7 @@ function CompanyDetails({
             () => setSaving(false),
           )
         }}
-        className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+        className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition hover:bg-primary-hover disabled:opacity-50"
       >
         {saving && <Loader2 size={14} className="animate-spin" />}
         Save details
@@ -273,7 +273,7 @@ function AddMemberForm({
   const [adding, setAdding] = useState(false)
 
   return (
-    <div className="mt-3 rounded-md border border-dashed p-3">
+    <div className="mt-3 rounded-lg border border-dashed p-3">
       <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <UserPlus size={14} /> Add owner or staff
       </p>
@@ -302,7 +302,7 @@ function AddMemberForm({
               () => setAdding(false),
             )
           }}
-          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition hover:bg-primary-hover disabled:opacity-50"
         >
           {adding && <Loader2 size={14} className="animate-spin" />}
           Add

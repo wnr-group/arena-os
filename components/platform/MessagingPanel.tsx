@@ -38,7 +38,7 @@ const KIND_LABEL: Record<string, string> = {
   release: 'Refunded',
 }
 
-const input = 'rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
+const input = 'rounded-md border bg-background px-3 py-2 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring'
 const button =
   'rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50'
 
@@ -90,8 +90,8 @@ export function MessagingPanel({
   }
 
   return (
-    <section className="mt-8 rounded-lg border">
-      <h2 className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold">
+    <section className="mt-8 rounded-2xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+      <h2 className="flex items-center gap-2 border-b px-5 py-3.5 text-sm font-bold tracking-tight">
         <MessageSquare size={15} className="text-primary" />
         Booking messages
       </h2>
@@ -184,7 +184,7 @@ export function MessagingPanel({
 
         <div aria-live="polite" className="min-h-5 text-sm">
           {error && <p role="alert" className="text-destructive">{error}</p>}
-          {!error && notice && <p className="text-emerald-600 dark:text-emerald-400">{notice}</p>}
+          {!error && notice && <p className="text-success">{notice}</p>}
         </div>
 
         <div>
@@ -192,7 +192,7 @@ export function MessagingPanel({
             <h3 className="mr-auto text-sm font-semibold">Usage</h3>
             <input type="date" name="from" defaultValue={range.from} className={input} aria-label="From" />
             <input type="date" name="to" defaultValue={range.to} className={input} aria-label="To" />
-            <button className="rounded-md border px-3 py-2 text-sm hover:bg-muted">Show</button>
+            <button className="rounded-lg border px-3 py-2 text-sm hover:bg-muted">Show</button>
           </form>
           <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
             {[
@@ -201,7 +201,7 @@ export function MessagingPanel({
               ['Skipped', usage.skipped],
               ['Credits charged', usage.credits],
             ].map(([label, n]) => (
-              <div key={label} className="rounded-md border p-3">
+              <div key={label} className="rounded-lg border p-3">
                 <dt className="text-muted-foreground">{label}</dt>
                 <dd className="text-xl font-semibold tabular-nums">{n}</dd>
               </div>
@@ -214,16 +214,16 @@ export function MessagingPanel({
           {ledger.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">No credit activity yet.</p>
           ) : (
-            <div className="mt-2 overflow-x-auto rounded-md border">
+            <div className="mt-2 overflow-x-auto rounded-lg border">
               <table className="w-full text-sm">
-                <thead className="border-b bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <thead className="border-b bg-muted/60 text-left text-[0.7rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
                   <tr>
-                    <th className="px-3 py-2 font-medium">When</th>
-                    <th className="px-3 py-2 font-medium">What</th>
-                    <th className="px-3 py-2 text-right font-medium">Credits</th>
-                    <th className="px-3 py-2 text-right font-medium">₹ received</th>
-                    <th className="px-3 py-2 text-right font-medium">Balance</th>
-                    <th className="px-3 py-2 font-medium">By · note</th>
+                    <th className="px-4 py-3 font-bold">When</th>
+                    <th className="px-4 py-3 font-bold">What</th>
+                    <th className="px-4 py-3 text-right font-bold">Credits</th>
+                    <th className="px-4 py-3 text-right font-bold">₹ received</th>
+                    <th className="px-4 py-3 text-right font-bold">Balance</th>
+                    <th className="px-4 py-3 font-bold">By · note</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -1,10 +1,11 @@
-import Link from 'next/link'
-import { Building2 } from 'lucide-react'
+import { Building2, CheckCircle2, Hourglass, Users } from 'lucide-react'
 import { listCompanies } from '@/lib/platform/data'
 import { listPlans } from '@/lib/platform/plans/data'
 import { getCurrentUser } from '@/lib/auth/session'
 import { rootDomain } from '@/lib/tenant/subdomain'
 import { CreateCompanyButton } from '@/components/platform/CreateCompanyButton'
+import { CompaniesTable, type CompanyRow } from '@/components/platform/CompaniesTable'
+import { PageHeader, StatCard } from '@/components/platform/ui/primitives'
 
 const INDUSTRY_LABELS: Record<string, string> = {
   gaming_cafe: 'Gaming Cafe',
@@ -12,14 +13,8 @@ const INDUSTRY_LABELS: Record<string, string> = {
   podcast_studio: 'Podcast Studio',
   dance_studio: 'Dance Studio',
   vr_centre: 'VR Centre',
+  restaurant: 'Restaurant',
   other: 'Business',
-}
-
-const STATUS_STYLE: Record<string, string> = {
-  active: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-  trial: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
-  suspended: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
-  cancelled: 'bg-zinc-500/15 text-zinc-500',
 }
 
 export default async function AdminHome() {
@@ -45,68 +40,34 @@ export default async function AdminHome() {
       currency: p.currency,
     }))
 
+  const rows: CompanyRow[] = companies.map((c) => ({
+    id: c.id,
+    name: c.name,
+    slug: c.slug,
+    industry: c.industry,
+    status: c.status,
+    memberCount: Number(c.memberCount),
+    createdAt: c.createdAt.toISOString(),
+  }))
+  const count = (status: string) => rows.filter((r) => r.status === status).length
+  const members = rows.reduce((n, r) => n + r.memberCount, 0)
+
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Companies</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {companies.length} onboarded · each isolated by subdomain and RLS.
-          </p>
-        </div>
-        <CreateCompanyButton plans={plans} />
+      <PageHeader
+        title="Companies"
+        description="Every business on Arena OS, each isolated by subdomain and row-level security."
+        actions={<CreateCompanyButton plans={plans} />}
+      />
+
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Companies" value={rows.length} hint="Onboarded in total" icon={Building2} />
+        <StatCard label="Active" value={count('active')} hint="Paying and live" icon={CheckCircle2} tone="success" />
+        <StatCard label="On trial" value={count('trial')} hint="Not yet converted" icon={Hourglass} tone="primary" />
+        <StatCard label="Team members" value={members} hint="Across all companies" icon={Users} tone="neutral" />
       </div>
 
-      <div className="mt-6 overflow-hidden rounded-lg border">
-        {companies.length === 0 ? (
-          <div className="p-10 text-center text-sm text-muted-foreground">
-            No companies yet. Create the first one.
-          </div>
-        ) : (
-          <table className="w-full text-base">
-            <thead className="border-b bg-muted/50 text-left text-sm uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">Company</th>
-                <th className="px-4 py-3 font-medium">Industry</th>
-                <th className="px-4 py-3 font-medium">Members</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {companies.map((c) => (
-                <tr key={c.id} className="border-b last:border-0 hover:bg-muted/30">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <Building2 size={16} className="shrink-0 text-muted-foreground" />
-                      <div>
-                        <p className="font-medium">{c.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {c.slug}.{domain}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {INDUSTRY_LABELS[c.industry] ?? c.industry}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">{Number(c.memberCount)}</td>
-                  <td className="px-4 py-3">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[c.status] ?? ''}`}>
-                      {c.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Link href={`/admin/companies/${c.id}`} className="font-medium text-primary hover:underline">
-                      Manage
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <CompaniesTable rows={rows} domain={domain} industryLabels={INDUSTRY_LABELS} />
     </div>
   )
 }
