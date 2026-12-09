@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { isOwner } from '@/lib/auth/roles'
@@ -22,11 +23,10 @@ export default async function SalaryStructuresSettingsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Salary Structures</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Set each employee&rsquo;s base pay, allowances and deductions — the foundation payroll runs will compute from. Owner
-        only.
-      </p>
+      <PageHeader title="Salary Structures"
+        description={<>Set each employee&rsquo;s base pay, allowances and deductions — the foundation payroll runs will compute from. Owner
+        only.</>}
+      />
       <SalaryStructuresManager
         structures={structures}
         staff={staff.map((s) => ({ id: s.id, fullName: s.fullName, email: s.email }))}

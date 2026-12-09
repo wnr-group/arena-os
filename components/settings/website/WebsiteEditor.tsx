@@ -135,7 +135,7 @@ export function WebsiteEditor({
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
+          <h2 className="text-base font-semibold text-muted-foreground">
             Sections {items.length > 0 && <span className="text-muted-foreground/60">({items.length})</span>}
           </h2>
           <div className="relative">
@@ -364,7 +364,7 @@ function BrandingPanel({ settings }: { settings: Branding | null }) {
   return (
     <div className="space-y-6 rounded-xl border border-border bg-card p-5 shadow-sm">
       <div className="space-y-4">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Branding</h2>
+        <h2 className="text-base font-semibold text-muted-foreground">Branding</h2>
         <ImageUploadField label="Logo" value={logoUrl} onChange={setLogoUrl} hint="Square works best · up to 5MB" />
         <div>
           <label className={fieldLabelClass}>Accent colour</label>
@@ -391,7 +391,7 @@ function BrandingPanel({ settings }: { settings: Branding | null }) {
 
       <div className="space-y-4 border-t border-border pt-5">
         <div>
-          <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Hero Section</h2>
+          <h2 className="text-base font-semibold text-muted-foreground">Hero Section</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             The full-screen banner at the top of your homepage — an image with your headline over it.
           </p>

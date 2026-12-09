@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useTransition } from 'react'
+import { EmptyState } from '@/components/ui/EmptyState'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronLeft, ChevronRight, Plus, Search, UserPlus, X } from 'lucide-react'
@@ -93,6 +94,7 @@ export function CustomersView({
               : `${totalUnfiltered} customer${totalUnfiltered === 1 ? '' : 's'}`}
             {searching && ` · ${total} matching “${query}”`}
           </p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Everyone who has booked or ordered with you. Search by name or phone, or open a customer to see their history, notes and membership.</p>
         </div>
         <button
           onClick={openDialog}
@@ -156,7 +158,7 @@ export function CustomersView({
           >
             <table className="w-full min-w-[720px] text-base">
               <thead>
-                <tr className="border-b bg-muted/40 text-left text-sm uppercase tracking-wide text-muted-foreground">
+                <tr className="border-b bg-muted/40 text-left text-sm text-muted-foreground">
                   <th className="px-4 py-2.5 font-medium">Name</th>
                   <th className="px-4 py-2.5 font-medium">Phone</th>
                   <th className="px-4 py-2.5 font-medium">Email</th>
@@ -270,20 +272,20 @@ export function CustomersView({
 
 function EmptyDirectory({ onAdd }: { onAdd: () => void }) {
   return (
-    <div className="mt-8 rounded-lg border border-dashed p-12 text-center">
-      <UserPlus className="mx-auto text-muted-foreground" size={28} />
-      <h2 className="mt-3 font-medium">No customers yet</h2>
-      <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-        Customers are added automatically when you take a booking with a phone number — or add one
-        here to get started.
-      </p>
-      <button
-        onClick={onAdd}
-        className="mt-5 inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90"
-      >
-        <Plus size={16} /> Add first customer
-      </button>
-    </div>
+    <EmptyState
+      className="mt-8"
+      icon={UserPlus}
+      title="No customers yet"
+      description="Customers are added automatically when you take a booking with a phone number — or add one yourself to get started."
+      action={
+        <button
+          onClick={onAdd}
+          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+        >
+          <Plus size={16} /> Add first customer
+        </button>
+      }
+    />
   )
 }
 

@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { listHappyHours } from '@/lib/happy-hours/data'
@@ -13,10 +14,9 @@ export default async function HappyHoursSettingsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Happy Hours</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Time-boxed discount rules applied to eligible menu items — tenant-scoped and manager only.
-      </p>
+      <PageHeader title="Happy Hours"
+        description={"Set up timed discounts — for example, 20% off drinks from 4 to 6 pm. They apply automatically at billing to the items you choose."}
+      />
       <HappyHoursManager
         currency={ctx.tenant.currency}
         timezone={ctx.tenant.timezone}

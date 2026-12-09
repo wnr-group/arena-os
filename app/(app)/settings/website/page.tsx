@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { listWebsiteSections, getWebsiteSettings, getWebsitePublishedSnapshot } from '@/lib/website/data'
@@ -23,10 +24,9 @@ export default async function WebsiteSettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Website</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Build your public homepage from ready-made sections — drag to reorder, brand it, preview, then publish.
-      </p>
+      <PageHeader title="Website"
+        description={<>Build your public homepage from ready-made sections — drag to reorder, brand it, preview, then publish.</>}
+      />
       <WebsiteEditor
         timeZone={ctx.tenant.timezone}
         sections={sections.map((s) => ({ id: s.id, type: s.type, heading: s.heading, content: s.content }))}

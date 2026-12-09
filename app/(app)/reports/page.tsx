@@ -1,4 +1,6 @@
 import { redirect } from 'next/navigation'
+import { StatCard } from '@/components/ui/StatCard'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { CalendarDays, Clock, IndianRupee, Percent } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
 import { hasEntitlement } from '@/lib/platform/entitlement-guard'
@@ -92,10 +94,9 @@ export default async function RevenueReportPage({ searchParams }: { searchParams
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Revenue &amp; Bookings</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            What {ctx.tenant.name} took, how busy it was, and which resources earned it.
-          </p>
+          <PageHeader title="Revenue & Bookings"
+        description={`See what ${ctx.tenant.name} earned, how busy it was and which resources brought in the most. Choose a date range, then export the numbers as CSV.`}
+      />
         </div>
         <ExportCsvButton
           rows={data.days}
@@ -170,7 +171,7 @@ export default async function RevenueReportPage({ searchParams }: { searchParams
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-left text-base">
             <thead>
-              <tr className="border-b border-border text-sm uppercase tracking-wider text-muted-foreground">
+              <tr className="border-b border-border text-sm text-muted-foreground">
                 <th className="px-4 py-3 font-semibold">Date</th>
                 <th className="px-4 py-3 text-right font-semibold">Gross</th>
                 <th className="px-4 py-3 text-right font-semibold">Discount</th>
@@ -317,31 +318,6 @@ function ChannelStat({
   )
 }
 
-function StatCard({
-  icon,
-  label,
-  value,
-  hint,
-}: {
-  icon: React.ReactNode
-  label: string
-  value: string
-  hint: string
-}) {
-  return (
-    <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-      <div className="flex items-center gap-2 text-muted-foreground">
-        <span className="inline-flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          {icon}
-        </span>
-        <span className="text-xs font-semibold uppercase tracking-wider">{label}</span>
-      </div>
-      <p className="mt-3 text-2xl font-semibold tabular-nums">{value}</p>
-      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{hint}</p>
-    </div>
-  )
-}
-
 function Section({
   title,
   action,
@@ -354,7 +330,7 @@ function Section({
   return (
     <section className="mt-6 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">{title}</h2>
         {action}
       </div>
       {children}

@@ -1,4 +1,5 @@
 import { getActiveContext } from '@/lib/tenant/context'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { isManager } from '@/lib/auth/roles'
 import { listTasks, listMyTasks } from '@/lib/tasks/data'
 import { listActiveMembers } from '@/lib/memberships/data'
@@ -32,10 +33,9 @@ export default async function TasksPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Tasks</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {manager ? 'Assign work and track status across the team — tenant scoped.' : 'Your assigned tasks.'}
-      </p>
+      <PageHeader title="Tasks"
+        description={manager ? 'Assign work to your team and track what is done, in progress or overdue.' : 'The tasks assigned to you. Update the status as you work through them.'}
+      />
       <TasksView
         isManagerView={manager}
         currentMembershipId={ctx.membershipId}

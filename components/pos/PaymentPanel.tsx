@@ -233,7 +233,7 @@ export function PaymentPanel({
   return (
     <section className="rounded-lg border p-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground">
           <Wallet size={15} /> Payment
         </h2>
         {settled ? (

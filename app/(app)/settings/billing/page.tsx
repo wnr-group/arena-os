@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isOwner } from '@/lib/auth/roles'
 import { getBillingPortal } from '@/lib/platform/billing/portal'
@@ -36,10 +37,9 @@ export default async function BillingSettingsPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
-      <h1 className="text-2xl font-semibold">Billing</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        What {ctx.tenant.name} pays Arena OS — your plan, what it includes, and your invoices.
-      </p>
+      <PageHeader title="Billing"
+        description={<>What {ctx.tenant.name} pays Arena OS — your plan, what it includes, and your invoices.</>}
+      />
 
       <BillingManager
         subscription={

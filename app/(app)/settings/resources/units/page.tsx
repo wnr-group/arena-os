@@ -1,4 +1,6 @@
 import { redirect } from 'next/navigation'
+import { InfoNote } from '@/components/ui/InfoNote'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { listResourceTypes, listResources, listResourceSetups } from '@/lib/booking/data'
@@ -52,7 +54,14 @@ export default async function ResourcesUnitsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Resources</h1>
+      <PageHeader title="Resources"
+        description={"Add each bookable unit — a specific PS5 station, table or room — under one of your resource types, with its own status and an optional price of its own."}
+      />
+      {types.length === 0 && (
+        <InfoNote tone="warning" className="mb-5">
+          You have no resource types yet. Create one on the <strong>Resource types</strong> tab first — every resource belongs to a type.
+        </InfoNote>
+      )}
       <ResourcesManager
         branchId={branch.id}
         currency={ctx.tenant.currency}

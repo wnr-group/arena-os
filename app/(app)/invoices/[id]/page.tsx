@@ -172,7 +172,7 @@ export default async function InvoiceReceiptPage({
           <div className="print-flat overflow-x-auto">
             <table className="w-full min-w-[480px] text-sm">
               <thead>
-                <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <tr className="border-b text-left text-xs text-muted-foreground">
                   <th className="py-2 pr-3 font-semibold">Description</th>
                   <th className="py-2 pr-3 text-right font-semibold">Qty</th>
                   <th className="py-2 pr-3 text-right font-semibold">Unit Price</th>

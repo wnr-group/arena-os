@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { withUser } from '@/db'
@@ -15,10 +16,9 @@ export default async function TakeawayDeliverySettingsPage() {
   const settings = await withUser(ctx.user.id, (tx) => getTypedOrderSettingsCore(tx, ctx.tenant.id))
   return (
     <div className="mx-auto max-w-2xl px-6 py-8">
-      <h1 className="text-2xl font-semibold">Takeaway &amp; delivery</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Orders that aren&apos;t for a table. Everything stays off until you switch it on; dine-in is never affected.
-      </p>
+      <PageHeader title="Takeaway & delivery"
+        description={<>Orders that aren&apos;t for a table. Everything stays off until you switch it on; dine-in is never affected.</>}
+      />
       <TypedOrderSettingsForm initial={settings} />
     </div>
   )

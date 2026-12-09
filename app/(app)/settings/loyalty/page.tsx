@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { getLoyaltySettings } from '@/lib/loyalty/data'
@@ -26,11 +27,9 @@ export default async function LoyaltySettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Loyalty Programme</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        How customers earn and spend points — tenant-scoped and manager only. Changes apply to the
-        next bill immediately; points already earned or redeemed keep the rate they were given.
-      </p>
+      <PageHeader title="Loyalty Programme"
+        description={"Set how customers earn and spend loyalty points. Changes apply from the next bill; points already earned or spent keep the rate they were given."}
+      />
 
       <LoyaltySettingsForm
         initial={{

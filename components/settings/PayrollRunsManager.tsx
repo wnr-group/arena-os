@@ -1,13 +1,14 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ComponentType } from 'react'
+import { useMemo, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Play, Users, Wallet, HandCoins, Loader2, ChevronDown, ChevronRight, FileText } from 'lucide-react'
 import { runPayrollForPeriod } from '@/lib/actions/payroll'
 import { formatMoney, formatPayrollPeriod as formatPeriod } from '@/lib/format'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
 
 type SalaryComponent = { label: string; amount: string }
 type PayslipRow = {
@@ -29,7 +30,6 @@ type PayslipRow = {
 }
 type PayrollPeriodSummary = { period: string; payslipCount: number; totalNetPay: number }
 
-const btn = 'rounded-md px-3 py-2 text-sm font-medium transition disabled:opacity-50'
 
 /** Settings page for running payroll for a period and listing past runs/payslips. */
 export function PayrollRunsManager({
@@ -134,7 +134,7 @@ export function PayrollRunsManager({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        <h2 className="text-sm font-semibold text-muted-foreground">
           Payslips — {formatPeriod(period)}
         </h2>
         {periods.length > 0 && (
@@ -159,7 +159,7 @@ export function PayrollRunsManager({
       <div className="overflow-hidden rounded-xl border border-border">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-base">
-            <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-sm text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Employee</th>
                 <th className="px-4 py-3 text-right font-medium">Attendance</th>
@@ -267,25 +267,3 @@ function ComponentBreakdown({
   )
 }
 
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}>
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">{label}</p>
-    </div>
-  )
-}

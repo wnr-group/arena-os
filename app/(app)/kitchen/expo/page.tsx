@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { and, eq } from 'drizzle-orm'
 import { getActiveContext } from '@/lib/tenant/context'
 import { withUser } from '@/db'
@@ -27,7 +28,10 @@ export default async function ExpoPage() {
 
   return (
     <div className="mx-auto max-w-[110rem] px-4 py-6 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Expo / pass</h1>
+      <PageHeader
+        title="Expo / pass"
+        description="Every table with food in the kitchen, so you can see what is ready to go out. Mark dishes as served once they reach the guest."
+      />
       <ExpoBoard board={board} canServe={canManageKitchen(ctx.role)} />
     </div>
   )

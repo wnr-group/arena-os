@@ -236,6 +236,7 @@ export function TypedOrdersBoard({
         <div>
           <h1 className="text-2xl font-semibold">Takeaway &amp; delivery</h1>
           <p className="mt-1 text-sm text-muted-foreground">{orders.length === 0 ? 'No live orders' : `${orders.length} live`} — they go straight to the kitchen; no table is opened.</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Take orders over the phone or at the counter for pickup or delivery. Pick the items, enter the customer, and the order goes to the kitchen.</p>
         </div>
         <div className="flex items-center gap-2">
           <select className="rounded-md border bg-background px-2 py-2 text-sm" value={payMethod} onChange={(e) => setPayMethod(e.target.value as 'cash' | 'card' | 'upi')} aria-label="Payment method">

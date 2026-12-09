@@ -166,7 +166,7 @@ export function KdsBoard({
 
           {heldOnly.length > 0 && (
             <section aria-label="On hold">
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-amber-600">
+              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-amber-600">
                 <Pause size={16} /> On hold — not sent to the cook yet
               </h2>
               <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 2xl:grid-cols-3">
@@ -185,7 +185,7 @@ export function KdsBoard({
 
           {ready.length > 0 && (
             <section aria-label="Ready to run">
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-emerald-600">
+              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-emerald-600">
                 <Bell size={16} /> Ready to run
               </h2>
               <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 2xl:grid-cols-3">

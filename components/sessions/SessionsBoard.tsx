@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { useRouter } from 'next/navigation'
 import { AlarmClock, AlarmClockOff, BellRing, Clock, Loader2, ReceiptText, RefreshCw, RotateCcw, Timer } from 'lucide-react'
 import { toast } from 'sonner'
@@ -213,6 +214,7 @@ export function SessionsBoard({
             <AlarmClock size={22} /> Sessions
           </h1>
           <p className="text-sm text-muted-foreground">{branchName} · live walk-ins</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Customers currently playing or using a resource. Watch the timers, then check out when they finish to produce the bill.</p>
         </div>
         <button
           onClick={() => router.refresh()}
@@ -246,8 +248,12 @@ export function SessionsBoard({
       )}
 
       {sessions.length === 0 ? (
-        <div className="mt-10 rounded-lg border border-dashed p-10 text-center">
-          <p className="text-sm text-muted-foreground">No active walk-ins right now.</p>
+        <div className="mt-8">
+          <EmptyState
+            icon={AlarmClock}
+            title="No active walk-ins right now"
+            description="When you start a walk-in session from the Bookings page, it appears here with a live timer."
+          />
         </div>
       ) : (
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

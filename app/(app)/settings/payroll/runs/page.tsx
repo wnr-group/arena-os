@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { isOwner } from '@/lib/auth/roles'
@@ -31,11 +32,10 @@ export default async function PayrollRunsPage({ searchParams }: { searchParams: 
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Payroll Runs</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Run payroll for a month — net pay is computed from salary structures, attendance and advance recoveries.
-        Owner only.
-      </p>
+      <PageHeader title="Payroll Runs"
+        description={<>Run payroll for a month — net pay is computed from salary structures, attendance and advance recoveries.
+        Owner only.</>}
+      />
       <PayrollRunsManager
         period={period}
         currentPeriod={currentPeriod}

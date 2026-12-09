@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { hasEntitlement } from '@/lib/platform/entitlement-guard'
@@ -14,10 +15,9 @@ export default async function ReservationSettingsPage() {
   const settings = await getReservationSettings(ctx)
   return (
     <div className="mx-auto max-w-2xl px-6 py-8">
-      <h1 className="text-2xl font-semibold">Reservations &amp; waitlist</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Let guests reserve a table for a time and party size. Everything stays off until you switch it on.
-      </p>
+      <PageHeader title="Reservations & waitlist"
+        description={<>Let guests reserve a table for a time and party size. Everything stays off until you switch it on.</>}
+      />
       <ReservationSettingsForm initial={settings} />
     </div>
   )

@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { asc, eq } from 'drizzle-orm'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
@@ -27,10 +28,9 @@ export default async function TeamPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-8">
-      <h1 className="text-2xl font-semibold">Team</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Owners and staff at {ctx.tenant.name}. Add people and set what they can do.
-      </p>
+      <PageHeader title="Team"
+        description={`Add the people who work at ${ctx.tenant.name} and choose what each can do. A person's role decides which pages and actions they can use.`}
+      />
       <TeamManager
         members={members}
         currentMembershipId={ctx.membershipId}

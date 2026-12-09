@@ -132,7 +132,7 @@ export function CustomerProfile({
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full min-w-[680px] text-base">
               <thead>
-                <tr className="border-b bg-muted/40 text-left text-sm uppercase tracking-wide text-muted-foreground">
+                <tr className="border-b bg-muted/40 text-left text-sm text-muted-foreground">
                   <th className="px-4 py-2.5 font-medium">Booking</th>
                   <th className="px-4 py-2.5 font-medium">Date</th>
                   <th className="px-4 py-2.5 font-medium">Resource</th>
@@ -334,7 +334,7 @@ function Stat({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-8">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+      <h2 className="text-sm font-semibold text-muted-foreground">
         {title}
       </h2>
       <div className="mt-3">{children}</div>

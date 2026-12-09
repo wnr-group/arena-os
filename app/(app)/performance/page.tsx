@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager, ROLE_LABELS, type MemberRole } from '@/lib/auth/roles'
 import { getPerformanceSummary } from '@/lib/performance/data'
@@ -24,17 +25,16 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Performance</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        See who&rsquo;s showing up and getting tasks done — attendance and task completion at a glance for {ctx.tenant.name}.
-      </p>
+      <PageHeader title="Performance"
+        description={"See who's showing up and getting tasks done. Pick a date range to compare attendance and task completion across your team."}
+      />
 
       <DateRangeFilter basePath="/performance" from={from} to={to} today={today} />
 
       <div className="mt-6 overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
         <table className="w-full text-left text-base">
           <thead>
-            <tr className="border-b border-border text-sm uppercase tracking-wider text-muted-foreground">
+            <tr className="border-b border-border text-sm text-muted-foreground">
               <th className="px-4 py-3 font-semibold">Employee</th>
               <th className="px-4 py-3 font-semibold">Role</th>
               <th className="px-4 py-3 font-semibold text-right">Days Present</th>

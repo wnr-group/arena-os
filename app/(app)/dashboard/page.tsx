@@ -29,8 +29,8 @@ export default async function DashboardPage() {
           </span>
           <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">Welcome back to {tenant.name}</h1>
           <p className="mt-2 text-sm text-muted-foreground max-w-2xl leading-relaxed">
-            You&apos;re signed in as <span className="font-semibold text-foreground">{ROLE_LABELS[role]}</span>. Everything here is scoped to
-            your workspace by secure row-level database rules.
+            You&apos;re signed in as <span className="font-semibold text-foreground">{ROLE_LABELS[role]}</span>. Use the menu on the left to
+            move around — the quick actions below are shortcuts to the pages you&apos;ll use most.
           </p>
         </div>
       </div>
@@ -39,7 +39,7 @@ export default async function DashboardPage() {
 
       {/* Main Grid */}
       <div className="mt-8">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Quick Actions</h3>
+        <h3 className="text-xs font-bold text-muted-foreground">Quick Actions</h3>
         <div className="mt-4 grid gap-5 sm:grid-cols-2">
           <Link
             href="/bookings"

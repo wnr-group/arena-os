@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { and, eq } from 'drizzle-orm'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
@@ -27,10 +28,9 @@ export default async function SectionsSettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-8">
-      <h1 className="text-2xl font-semibold">Floor sections &amp; servers</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Organise the floor into areas and say who is serving where. Each table session records its server, so sales and tips can be traced to them.
-      </p>
+      <PageHeader title="Floor sections & servers"
+        description={<>Organise the floor into areas and say who is serving where. Each table session records its server, so sales and tips can be traced to them.</>}
+      />
       <SectionsManager branchId={branch.id} servers={servers} config={config} />
     </div>
   )

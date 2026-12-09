@@ -223,7 +223,7 @@ function LongPicker({
       >
         {months.map((m) => (
           <div key={m.key} data-month={m.key} className="shrink-0">
-            <h3 className="sticky left-0 mb-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+            <h3 className="sticky left-0 mb-1.5 text-xs font-bold text-muted-foreground">
               {monthLabel(m.key)}
             </h3>
             <div className="flex gap-3">

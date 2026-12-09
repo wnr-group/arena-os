@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import {
@@ -44,10 +45,9 @@ export default async function EventsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Events</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Tournaments, classes, meetups, watch parties and private parties — tenant-scoped and manager only.
-      </p>
+      <PageHeader title="Events"
+        description={"Create tournaments, classes, meetups and parties. Set the date and entry fee, then publish so customers can sign up."}
+      />
       <EventsManager
         currency={ctx.tenant.currency}
         timezone={ctx.tenant.timezone}

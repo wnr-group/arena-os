@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { CalendarDays, Repeat, TrendingUp, Users, type LucideIcon } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
@@ -79,11 +80,9 @@ export default async function EventsReportPage({ searchParams }: { searchParams:
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Events</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Attendance and entry-fee revenue per event. Revenue counts only entries the payment
-        gateway confirmed.
-      </p>
+      <PageHeader title="Events"
+        description={"See how many people came to each event and how much entry-fee revenue it made. Only entries confirmed by the payment gateway count as revenue."}
+      />
 
       <div className="mt-4">
         <DateRangeFilter basePath="/reports/events" from={range.start} to={range.end} today={today} />
@@ -128,7 +127,7 @@ export default async function EventsReportPage({ searchParams }: { searchParams:
 
       <div className="mt-2 overflow-x-auto rounded-xl border border-border">
         <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+          <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-2 font-medium">Date</th>
               <th className="px-3 py-2 font-medium">Event</th>

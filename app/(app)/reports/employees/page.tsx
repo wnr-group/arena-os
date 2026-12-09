@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { isManager, ROLE_LABELS, type MemberRole } from '@/lib/auth/roles'
@@ -30,17 +31,16 @@ export default async function EmployeeReportPage({ searchParams }: { searchParam
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Employee Analytics</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        See who&rsquo;s billing the most, who&rsquo;s taking the bookings, and attendance at a glance for {ctx.tenant.name}.
-      </p>
+      <PageHeader title="Employee Analytics"
+        description={<>See who&rsquo;s billing the most, who&rsquo;s taking the bookings, and attendance at a glance for {ctx.tenant.name}.</>}
+      />
 
       <DateRangeFilter basePath="/reports/employees" from={from} to={to} today={today} />
 
       <div className="mt-6 overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
         <table className="w-full text-left text-base">
           <thead>
-            <tr className="border-b border-border text-sm uppercase tracking-wider text-muted-foreground">
+            <tr className="border-b border-border text-sm text-muted-foreground">
               <th className="px-4 py-3 font-semibold">Employee</th>
               <th className="px-4 py-3 font-semibold">Role</th>
               <th className="px-4 py-3 font-semibold text-right">Sales Collected</th>

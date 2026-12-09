@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
@@ -41,11 +42,9 @@ export default async function TipsReportPage({ searchParams }: { searchParams: P
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Tips</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Tips left at {ctx.tenant.name}, by server and by day. Tips are not revenue; they go to your team. Pay-out rules and monthly
-        payouts are under Settings → Tips.
-      </p>
+      <PageHeader title="Tips"
+        description={`Tips left at ${ctx.tenant.name}, by server and by day. Tips aren't revenue — they go to your team. Sharing rules and monthly payouts are under Settings → Tip Payouts.`}
+      />
 
       <DateRangeFilter basePath="/reports/tips" from={range.start} to={range.end} today={today} />
 
@@ -61,7 +60,7 @@ export default async function TipsReportPage({ searchParams }: { searchParams: P
         ) : (
           <table className="w-full min-w-[480px] text-left text-base">
             <thead>
-              <tr className="border-b border-border text-sm uppercase tracking-wider text-muted-foreground">
+              <tr className="border-b border-border text-sm text-muted-foreground">
                 <th className="px-4 py-3 font-semibold">Server</th>
                 <th className="px-4 py-3 text-right font-semibold">Tips</th>
                 <th className="px-4 py-3 text-right font-semibold">Payments</th>
@@ -96,7 +95,7 @@ export default async function TipsReportPage({ searchParams }: { searchParams: P
         ) : (
           <table className="w-full min-w-[480px] text-left text-base">
             <thead>
-              <tr className="border-b border-border text-sm uppercase tracking-wider text-muted-foreground">
+              <tr className="border-b border-border text-sm text-muted-foreground">
                 <th className="px-4 py-3 font-semibold">Date</th>
                 <th className="px-4 py-3 text-right font-semibold">Tips</th>
                 <th className="px-4 py-3 text-right font-semibold">Unattributed</th>
@@ -134,7 +133,7 @@ function Section({ title, action, children }: { title: string; action?: React.Re
   return (
     <section className="mt-6 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">{title}</h2>
         {action}
       </div>
       <div className="overflow-x-auto">{children}</div>

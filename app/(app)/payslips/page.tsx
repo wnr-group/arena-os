@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { FileText } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
 import { listMyPayslips } from '@/lib/payroll/payslips'
@@ -20,15 +21,14 @@ export default async function MyPayslipsPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">My Payslips</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Payslips generated for you by a payroll run, most recent first.
-      </p>
+      <PageHeader title="My Payslips"
+        description={<>Payslips generated for you by a payroll run, most recent first.</>}
+      />
 
       <div className="mt-6 overflow-hidden rounded-xl border border-border">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-left text-base">
-            <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-sm text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Period</th>
                 <th className="px-4 py-3 text-right font-medium">Attendance</th>

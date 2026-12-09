@@ -651,3 +651,51 @@ html:has(.marketing-root) {
     }
   }
 }
+
+/* Staff dashboard typography: Inter throughout (loaded in lib/fonts.ts), the
+ * same family StoreForge's dashboard uses, instead of the Helvetica Neue →
+ * Arial system stack the rest of the app falls back to. Applied on AppShell's
+ * root only, so the public sites and marketing pages keep their own fonts. */
+.dashboard-shell {
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+/* Dashboard buttons and table headers: one size, sentence case.
+ * These rules are unlayered, so they win over Tailwind's utility layer and
+ * normalise the many hand-styled buttons without touching each call site —
+ * primary (filled) and outlined actions share one height, weight and radius,
+ * and nothing in a table header or button is ever uppercase. The sidebar's
+ * active link (aria-current) is excluded; it has its own sizing. */
+.dashboard-shell :is(button, a):is([class*='bg-primary'][class*='text-primary-foreground'], [class*='rounded'][class*='border'][class*='px-'][class*='py-']):not([aria-current], [role='tab'], [class*='rounded-full'], [class*='w-full']) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  height: 2.25rem;
+  padding-block: 0;
+  padding-inline: 0.875rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+.dashboard-shell :is(button, a)[class*='bg-primary'][class*='text-primary-foreground'][class*='w-full'] {
+  height: 2.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.dashboard-shell table :is(thead, tr, th) {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.dashboard-shell table th {
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}

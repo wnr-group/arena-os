@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { and, eq } from 'drizzle-orm'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
@@ -38,10 +39,9 @@ export default async function InventoryPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-semibold">Inventory</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Track what you hold, and link dishes to ingredients so stock comes off automatically when they&apos;re sold.
-      </p>
+      <PageHeader title="Inventory"
+        description={"Keep track of what's in stock and link dishes to their ingredients. When a dish is sold, its ingredients come off your stock automatically."}
+      />
       <InventoryManager
         branchId={branch.id}
         timeZone={ctx.tenant.timezone}

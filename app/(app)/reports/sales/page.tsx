@@ -1,4 +1,6 @@
 import { redirect } from 'next/navigation'
+import { StatCard } from '@/components/ui/StatCard'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { BadgeCheck, UtensilsCrossed } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
 import { hasEntitlement } from '@/lib/platform/entitlement-guard'
@@ -61,10 +63,9 @@ export default async function SalesReportPage({ searchParams }: { searchParams: 
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Food &amp; Membership Sales</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            What sold at {ctx.tenant.name} — plate by plate and plan by plan.
-          </p>
+          <PageHeader title="Food & Membership Sales"
+        description={`See what sold at ${ctx.tenant.name}: which dishes sell best and which membership plans customers buy.`}
+      />
         </div>
       </div>
 
@@ -107,7 +108,7 @@ export default async function SalesReportPage({ searchParams }: { searchParams: 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-base">
               <thead>
-                <tr className="border-b border-border text-sm uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border text-sm text-muted-foreground">
                   <th className="px-4 py-3 font-semibold">Item</th>
                   <th className="px-4 py-3 text-right font-semibold">Qty sold</th>
                   <th className="px-4 py-3 text-right font-semibold">Invoices</th>
@@ -172,7 +173,7 @@ export default async function SalesReportPage({ searchParams }: { searchParams: 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-base">
               <thead>
-                <tr className="border-b border-border text-sm uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border text-sm text-muted-foreground">
                   <th className="px-4 py-3 font-semibold">Plan</th>
                   <th className="px-4 py-3 text-right font-semibold">Plans sold</th>
                   <th className="px-4 py-3 text-right font-semibold">Cancelled since</th>
@@ -216,16 +217,6 @@ export default async function SalesReportPage({ searchParams }: { searchParams: 
   )
 }
 
-function StatCard({ label, value, hint }: { label: string; value: string; hint: string }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
-      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{hint}</p>
-    </div>
-  )
-}
-
 function Section({
   icon,
   title,
@@ -240,7 +231,7 @@ function Section({
   return (
     <section className="mt-6 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground">
           {icon}
           {title}
         </h2>

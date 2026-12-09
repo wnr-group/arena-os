@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
+import { EmptyState } from '@/components/ui/EmptyState'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeftRight, Ban, CalendarClock, UserRound, ListOrdered, Clock3, Combine, Loader2, Plus, Receipt, ReceiptText, Split, Users, X } from 'lucide-react'
+import { Armchair, ArrowLeftRight, Ban, CalendarClock, UserRound, ListOrdered, Clock3, Combine, Loader2, Plus, Receipt, ReceiptText, Split, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { SeatTableDialog } from './SeatTableDialog'
 import { TransferTableDialog } from './TransferTableDialog'
@@ -221,6 +222,7 @@ export function FloorView({
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Floor</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Your dining room at a glance. Select a free table to seat a party, or an occupied one to take orders and bill.</p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             {(Object.keys(STATUS_LABEL) as TableStatus[])
               .filter((s) => counts[s] > 0)
@@ -268,16 +270,24 @@ export function FloorView({
       </div>
 
       {tables.length === 0 ? (
-        <div className="mt-6 rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          No tables set up yet. Add a resource type with no hourly rate (e.g. “Table”) in Settings → Resources, then
-          add tables to it.
+        <div className="mt-6">
+          <EmptyState
+            icon={Armchair}
+            title="No tables set up yet"
+            description="Add a resource type with no hourly rate (for example “Table”), then add your tables to it."
+            action={
+              <Link href="/settings/resources/types" className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
+                Set up tables
+              </Link>
+            }
+          />
         </div>
       ) : (
         <div className="mt-6 space-y-7">
           {groupTablesBySection(tables).map((group) => (
             <div key={group.sectionId ?? 'none'}>
               {group.name && (
-                <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                   {group.name}
                   <span className="text-xs font-normal normal-case text-muted-foreground/70">{group.tables.length} tables</span>
                 </h2>

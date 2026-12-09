@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { listTaxRates } from '@/lib/tax-rates/data'
@@ -13,10 +14,9 @@ export default async function TaxRatesSettingsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Tax Rates</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Manage GST/tax rates used for pricing menu items and resources — tenant-scoped and manager only.
-      </p>
+      <PageHeader title="Tax Rates"
+        description={"Set up the GST/tax rates used when pricing menu items and resources. Create a rate here, then pick it when you add an item."}
+      />
       <TaxRatesManager
         taxRates={taxRates.map((t) => ({
           id: t.id,

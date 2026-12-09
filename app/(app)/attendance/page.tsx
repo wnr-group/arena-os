@@ -1,4 +1,5 @@
 import { getActiveContext } from '@/lib/tenant/context'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { isManager } from '@/lib/auth/roles'
 import { listTodayAttendance } from '@/lib/attendance/data'
 import { todayInZone } from '@/lib/booking/time'
@@ -13,8 +14,9 @@ export default async function AttendancePage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Attendance</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Clock in/out and today&apos;s attendance — tenant &amp; branch scoped.</p>
+      <PageHeader title="Attendance"
+        description={"Clock in and out, and see who is working today."}
+      />
       <AttendanceView
         workDate={workDate}
         timeZone={ctx.tenant.timezone}

@@ -1,9 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { LogOut, Menu, X, PanelRightOpen, PanelRightClose } from 'lucide-react'
+import { LogOut, Menu, X, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar'
+import { Breadcrumbs } from '@/components/Breadcrumbs'
+import { SectionTabs } from '@/components/SectionTabs'
 import { TopBarActions } from '@/components/TopBarActions'
+import { ArenaLogo } from '@/components/ui/ArenaLogo'
 import type { MemberRole } from '@/lib/auth/roles'
 import { cn } from '@/lib/utils/cn'
 
@@ -21,28 +24,18 @@ function initialsOf(name: string) {
   )
 }
 
-/** The tenant's mark in the sidebar header: their uploaded website logo
- *  (Settings → Website → Branding) when there is one, else the same
- *  initials badge this always showed — same size/shape either way so
- *  neither swap reflows the header. */
-function TenantMark({ tenantName, logoUrl, gradient }: { tenantName: string; logoUrl: string | null; gradient?: boolean }) {
+/** The tenant's mark: their uploaded website logo (Settings → Website →
+ *  Branding) when there is one, else an initials badge — same size/shape either
+ *  way so neither swap reflows the sidebar. */
+function TenantMark({ tenantName, logoUrl }: { tenantName: string; logoUrl: string | null }) {
   if (logoUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={logoUrl}
-        alt={tenantName}
-        className="size-9 shrink-0 rounded-xl object-cover shadow-md shadow-primary/20"
-      />
+      <img src={logoUrl} alt={tenantName} className="size-8 shrink-0 rounded-lg object-cover" />
     )
   }
   return (
-    <div
-      className={cn(
-        'flex size-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-primary-foreground shadow-md shadow-primary/20',
-        gradient ? 'bg-gradient-to-tr from-primary to-primary-hover' : 'bg-primary',
-      )}
-    >
+    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
       {initialsOf(tenantName)}
     </div>
   )
@@ -69,18 +62,14 @@ export function AppShell({
   /** Plan modules the workspace is granted, for hiding nav entries it cannot open. */
   enabledModules: string[]
   tenantName: string
-  /** The tenant's website logo, straight off the draft (Settings → Website →
-   *  Branding) — shows the moment it's uploaded, with no separate Publish
-   *  step required. Null when nothing's been uploaded yet, which falls back
-   *  to the initials badge below. */
+  /** The tenant's website logo, straight off the draft. Null falls back to the initials badge. */
   logoUrl: string | null
   role: MemberRole
   userFullName: string | null
   userEmail: string
   roleLabel: string
   signOutAction: () => void | Promise<void>
-  /** Gates the global time's-up alarm in the top bar — same rule as the
-   *  Sessions nav entry (see Sidebar.tsx): non-restaurant + canManageWalkins. */
+  /** Gates the global time's-up alarm in the top bar — non-restaurant + canManageWalkins. */
   walkinsEnabled: boolean
   /** The tenant's primary branch, for the alarm poll. Null when walkinsEnabled
    *  is false or no primary branch is configured yet. */
@@ -89,167 +78,184 @@ export function AppShell({
 }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const displayName = userFullName?.trim() || userEmail
 
   useEffect(() => {
-    if (window.localStorage.getItem(STORAGE_KEY) === '1') setCollapsed(true)
+    try {
+      if (window.localStorage.getItem(STORAGE_KEY) === '1') setCollapsed(true)
+    } catch {
+      // Storage unavailable (private browsing) — the sidebar just starts expanded.
+    }
   }, [])
+
+  useEffect(() => {
+    if (!mobileOpen) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMobileOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mobileOpen])
 
   function toggle() {
     setCollapsed((prev) => {
       const next = !prev
-      window.localStorage.setItem(STORAGE_KEY, next ? '1' : '0')
+      try {
+        window.localStorage.setItem(STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // Preference just won't persist.
+      }
       return next
     })
   }
 
-  return (
-    <div className="fixed inset-0 flex overflow-hidden bg-background text-foreground transition-colors duration-200">
-      {/* Desktop Sidebar */}
-      <aside
-        className={cn(
-          'no-print relative hidden min-h-0 shrink-0 flex-col border-r border-border bg-accent backdrop-blur-md transition-all duration-300 ease-in-out sm:flex',
-          collapsed ? 'w-[76px]' : 'w-64',
-        )}
-      >
-        <div
-          className={cn(
-            'flex items-center gap-3 border-b border-border px-5 py-4',
-            collapsed && 'justify-center px-3',
-          )}
-        >
-          <TenantMark tenantName={tenantName} logoUrl={logoUrl} />
-          {!collapsed && (
-            <div className="min-w-0">
-              <p className="truncate text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
-                {industryLabel}
-              </p>
-              <p className="truncate text-sm font-semibold tracking-tight text-primary">{tenantName}</p>
+  /** Signed-in member + sign out, pinned to the bottom of both the desktop sidebar and the drawer. */
+  function profileFooter(compact: boolean) {
+    return (
+      <div className={cn('border-t border-border p-3', compact && 'flex flex-col items-center gap-2')}>
+        <div className={cn('flex items-center gap-2.5', compact && 'justify-center')}>
+          <div
+            title={compact ? `${displayName} · ${roleLabel}` : undefined}
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
+          >
+            {initialsOf(displayName)}
+          </div>
+          {!compact && (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-foreground">{displayName}</p>
+              <p className="truncate text-[11px] text-muted-foreground">{roleLabel}</p>
             </div>
           )}
-        </div>
-
-        <Sidebar role={role} industry={industry} enabledModules={enabledModules} collapsed={collapsed} />
-
-        <div className={cn('mt-auto border-t border-border p-3 bg-muted/20', collapsed && 'flex flex-col items-center')}>
-          {!collapsed && (
-            <div className="mb-3 min-w-0 px-2">
-              <p className="truncate text-xs font-semibold text-foreground/90">{userEmail}</p>
-              <p className="text-[11px] font-medium text-muted-foreground">{roleLabel}</p>
-            </div>
-          )}
-          <form action={signOutAction} className={cn(!collapsed && 'w-full')}>
+          <form action={signOutAction} className={cn(compact && 'hidden')}>
             <button
+              type="submit"
               title="Sign out"
-              className={cn(
-                'flex items-center justify-center gap-2 rounded-lg border border-border bg-background text-sm font-medium text-muted-foreground transition-all hover:bg-muted hover:text-foreground hover:shadow-sm',
-                collapsed ? 'size-9' : 'w-full px-3 py-2',
-              )}
+              aria-label="Sign out"
+              className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
             >
-              <LogOut size={15} />
-              {!collapsed && 'Sign out'}
+              <LogOut size={16} />
             </button>
           </form>
         </div>
+        {compact && (
+          <form action={signOutAction}>
+            <button
+              type="submit"
+              title="Sign out"
+              aria-label="Sign out"
+              className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <LogOut size={16} />
+            </button>
+          </form>
+        )}
+      </div>
+    )
+  }
 
-        {/* Collapse/Expand Toggle Button */}
+  /** Brand row + tenant identity — the same header in the sidebar and the drawer. */
+  function brandHeader(compact: boolean) {
+    return (
+      <>
+        <div className={cn('flex h-12 shrink-0 items-center gap-2 border-b border-border px-4', compact && 'justify-center px-0')}>
+          <ArenaLogo className="size-6 shrink-0" />
+          {!compact && <span className="text-sm font-semibold tracking-tight text-foreground">ArenaOS</span>}
+        </div>
+        <div className={cn('flex shrink-0 items-center gap-2.5 border-b border-border px-4 py-3', compact && 'justify-center px-0')}>
+          <TenantMark tenantName={tenantName} logoUrl={logoUrl} />
+          {!compact && (
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold leading-tight text-primary">{tenantName}</p>
+              <p className="truncate text-[11px] text-muted-foreground">{industryLabel}</p>
+            </div>
+          )}
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <div className="dashboard-shell fixed inset-0 flex overflow-hidden bg-background text-foreground transition-colors duration-200">
+      {/* Desktop sidebar */}
+      <aside
+        className={cn(
+          'no-print relative hidden h-full min-h-0 shrink-0 flex-col border-r border-border bg-accent transition-[width] duration-200 ease-out lg:flex',
+          collapsed ? 'w-16' : 'w-64',
+        )}
+      >
+        {brandHeader(collapsed)}
+        <Sidebar role={role} industry={industry} enabledModules={enabledModules} collapsed={collapsed} />
+        {profileFooter(collapsed)}
+
         <button
           type="button"
           onClick={toggle}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute right-2 top-16 z-20 flex size-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-md hover:text-foreground hover:bg-muted transition-all"
+          aria-expanded={!collapsed}
+          className="absolute -right-3 top-[2.65rem] z-20 flex size-6 items-center justify-center rounded-md border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         >
-          {collapsed ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
+          {collapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
         </button>
       </aside>
 
-      {/* Mobile Drawer Sidebar Overlay */}
+      {/* Mobile / tablet drawer */}
       {mobileOpen && (
-        <div className="no-print fixed inset-0 z-50 flex sm:hidden">
-          {/* Backdrop */}
+        <div className="no-print fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-sm transition-opacity duration-300"
+            className="fixed inset-0 bg-black/40 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
+            aria-hidden
           />
-
-          {/* Drawer Panel */}
-          <div className="relative flex w-72 max-w-[80vw] flex-1 flex-col bg-accent border-r border-border-strong shadow-2xl transition-transform duration-300 ease-out animate-in slide-in-from-left">
-            <div className="flex items-center justify-between border-b border-border px-5 py-4">
-              <div className="flex items-center gap-3">
-                <TenantMark tenantName={tenantName} logoUrl={logoUrl} gradient />
-                <div className="min-w-0">
-                  <p className="truncate text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
-                    {industryLabel}
-                  </p>
-                  <p className="truncate text-sm font-semibold tracking-tight">{tenantName}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileOpen(false)}
-                className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto" onClick={(e) => {
-                // Close only when a link was tapped; group headers just expand.
-                if ((e.target as HTMLElement).closest('a')) setMobileOpen(false)
-              }}
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation"
+            className="relative flex h-full w-72 max-w-[85vw] flex-col border-r border-border-strong bg-accent shadow-2xl animate-in slide-in-from-left"
+          >
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close menu"
+              className="absolute right-2 top-1.5 z-10 flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <Sidebar role={role} industry={industry} enabledModules={enabledModules} collapsed={false} />
-            </div>
-
-            <div className="border-t border-border p-4 bg-muted/20">
-              <div className="mb-3 px-2">
-                <p className="truncate text-xs font-semibold text-foreground/90">{userEmail}</p>
-                <p className="text-[11px] font-medium text-muted-foreground">{roleLabel}</p>
-              </div>
-              <form action={signOutAction} className="w-full">
-                <button
-                  type="submit"
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-muted-foreground transition-all hover:bg-muted hover:text-foreground"
-                >
-                  <LogOut size={15} />
-                  Sign out
-                </button>
-              </form>
-            </div>
+              <X size={18} />
+            </button>
+            {brandHeader(false)}
+            <Sidebar
+              role={role}
+              industry={industry}
+              enabledModules={enabledModules}
+              collapsed={false}
+              onNavigate={() => setMobileOpen(false)}
+            />
+            {profileFooter(false)}
           </div>
         </div>
       )}
 
-      {/* Main Content Area */}
+      {/* Main column */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* Top bar — every page, every breakpoint (M21 #6 follow-up) */}
-        <header className="no-print flex h-14 shrink-0 items-center justify-end gap-3 border-b border-border bg-accent backdrop-blur-md px-4">
-          <div className="mr-auto flex items-center gap-3 sm:hidden">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="rounded-lg p-2 text-accent-foreground/60 transition-colors hover:bg-[rgba(139,34,66,0.07)] hover:text-primary"
-              aria-label="Open menu"
-            >
-              <Menu size={20} />
-            </button>
-            <span className="font-semibold tracking-tight text-sm text-foreground">{tenantName}</span>
+        <header className="no-print flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-3 sm:px-5">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="-ml-1 flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-[rgba(139,34,66,0.07)] hover:text-primary lg:hidden"
+            aria-label="Open menu"
+            aria-expanded={mobileOpen}
+          >
+            <Menu size={20} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <Breadcrumbs />
           </div>
-          <TopBarActions
-            userFullName={userFullName}
-            userEmail={userEmail}
-            roleLabel={roleLabel}
-            signOutAction={signOutAction}
-            walkinsEnabled={walkinsEnabled}
-            branchId={branchId}
-          />
+          <TopBarActions walkinsEnabled={walkinsEnabled} branchId={branchId} />
         </header>
 
-        <main id="app-main-scroll" className="min-w-0 flex-1 bg-background/50 overflow-y-auto">
+        <SectionTabs role={role} industry={industry} enabledModules={enabledModules} />
+
+        <main id="app-main-scroll" className="min-w-0 flex-1 overflow-y-auto bg-background/50">
           {children}
         </main>
       </div>
     </div>
   )
 }
-

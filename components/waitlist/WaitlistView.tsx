@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { useRouter } from 'next/navigation'
 import { BellRing, Loader2, MessageCircle, Phone, Plus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -254,6 +255,7 @@ export function WaitlistView({
               : `${summary.count} waiting · longest ${summary.longestMinutes} min`}{' '}
             · {freeCount} {freeCount === 1 ? 'table' : 'tables'} free
           </p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Walk-in parties waiting for a table, in the order they arrived. Notify a party when their table is ready, then seat them.</p>
         </div>
         <button
           onClick={() => setAdding(true)}
@@ -264,8 +266,12 @@ export function WaitlistView({
       </div>
 
       {rows.length === 0 ? (
-        <div className="mt-6 rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          The waitlist is empty.
+        <div className="mt-6">
+          <EmptyState
+            icon={Users}
+            title="The waitlist is empty"
+            description="When the restaurant is full, add a walk-in party with “Add party” and give them an estimated wait."
+          />
         </div>
       ) : (
         <ul className="mt-5 space-y-2.5">

@@ -1,6 +1,8 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ComponentType, type ReactNode } from 'react'
+import { useMemo, useState, useTransition, type ReactNode } from 'react'
+import { StatCard } from '@/components/ui/StatCard'
+import { EmptyState } from '@/components/ui/EmptyState'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -20,7 +22,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { TakeOrderDialog, type CategoryOption, type MenuItemOption } from '@/components/orders/TakeOrderDialog'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
+
 import { formatMoney, timeInZone, prettyDate } from '@/lib/format'
 import { RangePresetBar } from './RangePresetBar'
 import { BookingDetailPanel, advanceGapOf, type OrderSummary } from './BookingDetailPanel'
@@ -444,6 +446,7 @@ export function BookingsView({
             {date === today && ' · Today'}
             {closed && ' · Closed'}
           </p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Every booking for the day, by resource and time. Use the arrows or the date picker to look at another day.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link href={`/bookings?date=${prevDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Previous day">
@@ -691,9 +694,11 @@ export function BookingsView({
           {/* phone / small tablet: one card per booking */}
           <div className="space-y-3 md:hidden">
             {filteredBookings.length === 0 && (
-              <p className="rounded-xl border border-border px-4 py-10 text-center text-base text-muted-foreground">
-                {bookingsList.length === 0 ? 'No bookings for this day.' : 'No bookings match your filters.'}
-              </p>
+              <EmptyState
+                icon={CalendarDays}
+                title={bookingsList.length === 0 ? 'No bookings for this day' : 'No bookings match your filters'}
+                description={bookingsList.length === 0 ? 'Bookings made online or by your team will appear here. Use the arrows to check another day.' : 'Clear the search or filters above to see every booking for the day.'}
+              />
             )}
             {filteredBookings.map((b) => (
               <div key={b.bookingId} className="rounded-xl border border-border bg-card p-4 shadow-sm">
@@ -767,7 +772,7 @@ export function BookingsView({
           <div className="hidden overflow-hidden rounded-xl border border-border md:block">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-base">
-                <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+                <thead className="bg-muted/40 text-sm text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 font-medium">Booking</th>
                     <th className="px-4 py-3 font-medium">Customer</th>
@@ -782,8 +787,13 @@ export function BookingsView({
                 <tbody className="divide-y divide-border">
                   {filteredBookings.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="px-4 py-10 text-center text-base text-muted-foreground">
-                        {bookingsList.length === 0 ? 'No bookings for this day.' : 'No bookings match your filters.'}
+                      <td colSpan={8} className="px-4 py-6">
+                        <EmptyState
+                icon={CalendarDays}
+                title={bookingsList.length === 0 ? 'No bookings for this day' : 'No bookings match your filters'}
+                description={bookingsList.length === 0 ? 'Bookings made online or by your team will appear here. Use the arrows to check another day.' : 'Clear the search or filters above to see every booking for the day.'}
+                className="border-0 bg-transparent py-6"
+              />
                       </td>
                     </tr>
                   )}
@@ -934,29 +944,6 @@ function ViewTab({ active, onClick, children }: { active: boolean; onClick: () =
       {children}
       <span className={`absolute inset-x-0 -bottom-px h-0.5 rounded-full transition ${active ? 'bg-primary' : 'bg-transparent'}`} />
     </button>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}>
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
-    </div>
   )
 }
 

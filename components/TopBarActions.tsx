@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Bell, ChevronDown, CircleUserRound, LogOut, Volume2, VolumeX } from 'lucide-react'
+import { Bell, Volume2, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
 import { listActiveWalkinsForAlarm, type ActiveWalkinAlarmRow } from '@/lib/actions/bookings'
 import { ALARM_SOUND_DATA_URI } from '@/lib/booking/alarmSound'
@@ -49,7 +49,8 @@ function isCheckedOut(s: ActiveWalkinAlarmRow): boolean {
  * chimes warningMinutes before a timed session ends (5 min by default),
  * not at the moment it actually ends, so staff have time to act — relocated
  * off the Sessions page so it fires from anywhere in the app, not just
- * while that one page is open, and the account/profile menu.
+ * while that one page is open. (The signed-in member and sign out live in
+ * the sidebar footer.)
  *
  * The alarm polls the same active-walk-ins read SessionsBoard uses, but
  * independently — SessionsBoard keeps its own per-card countdown/visuals for
@@ -57,17 +58,9 @@ function isCheckedOut(s: ActiveWalkinAlarmRow): boolean {
  * two can never double-fire the same beep while both happen to be mounted.
  */
 export function TopBarActions({
-  userFullName,
-  userEmail,
-  roleLabel,
-  signOutAction,
   walkinsEnabled,
   branchId,
 }: {
-  userFullName: string | null
-  userEmail: string
-  roleLabel: string
-  signOutAction: () => void | Promise<void>
   /** Same canManageWalkins/non-restaurant gate as the Sessions nav entry —
    *  a tenant/role with no walk-ins has nothing for this to poll. */
   walkinsEnabled: boolean
@@ -199,27 +192,6 @@ export function TopBarActions({
     // immediately with a build-up risk of the same stale-read race.
   }, [active, branchId, router])
 
-  // ── profile dropdown ─────────────────────────────────────────────────
-  const [profileOpen, setProfileOpen] = useState(false)
-  const profileRef = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    if (!profileOpen) return
-    function onDown(e: MouseEvent) {
-      if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false)
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setProfileOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [profileOpen])
-
-  const displayName = userFullName?.trim() || userEmail
-
   return (
     <div className="flex items-center gap-1">
       {active && <audio ref={audioRef} src={ALARM_SOUND_DATA_URI} preload="auto" />}
@@ -256,44 +228,6 @@ export function TopBarActions({
         </button>
       )}
 
-      <div className="relative" ref={profileRef}>
-        <button
-          type="button"
-          onClick={() => setProfileOpen((v) => !v)}
-          aria-expanded={profileOpen}
-          className="flex items-center gap-2 rounded-lg py-1.5 pl-1.5 pr-2 transition hover:bg-[rgba(139,34,66,0.07)]"
-        >
-          <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-            <CircleUserRound size={18} strokeWidth={2} />
-          </div>
-          <span className="hidden max-w-[140px] truncate text-sm font-medium text-foreground sm:inline">
-            {displayName}
-          </span>
-          <ChevronDown size={14} className={cn('hidden text-accent-foreground/60 transition-transform sm:inline', profileOpen && 'rotate-180')} />
-        </button>
-        {profileOpen && (
-          <div className="absolute right-0 top-full z-30 mt-2 w-64 rounded-xl border border-border bg-card p-3 shadow-xl">
-            <div className="flex items-center gap-2.5">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                <CircleUserRound size={20} strokeWidth={2} />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-foreground">{displayName}</p>
-                <p className="truncate text-xs text-muted-foreground">{userEmail}</p>
-              </div>
-            </div>
-            <p className="mt-2 text-[11px] font-medium text-muted-foreground">{roleLabel}</p>
-            <form action={signOutAction} className="mt-3">
-              <button
-                type="submit"
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
-              >
-                <LogOut size={15} /> Sign out
-              </button>
-            </form>
-          </div>
-        )}
-      </div>
     </div>
   )
 }

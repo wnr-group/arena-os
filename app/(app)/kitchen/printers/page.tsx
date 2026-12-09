@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { asc, eq } from 'drizzle-orm'
 import { getActiveContext } from '@/lib/tenant/context'
 import { withUser } from '@/db'
@@ -41,11 +42,9 @@ export default async function PrintersPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Printers</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Network thermal printers (Star CloudPRNT) pull kitchen tickets and bills from here. No printer set up? Browser printing keeps
-        working.
-      </p>
+      <PageHeader title="Printers"
+        description={"Connect network receipt printers (Star CloudPRNT) to print kitchen tickets and bills automatically. No printer set up? Browser printing keeps working."}
+      />
       <PrintersManager
         printers={printerRows.map((p) => ({ ...p, lastSeenAt: p.lastSeenAt?.toISOString() ?? null }))}
         stations={stationRows}

@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
@@ -61,10 +62,9 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Expenses</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        What {ctx.tenant.name} spent — filter by date, category or vendor. Owner and manager only.
-      </p>
+      <PageHeader title="Expenses"
+        description={`Record what ${ctx.tenant.name} spends — rent, supplies, repairs — and filter by date, category or vendor to see where the money goes. Owners and managers only.`}
+      />
 
       <ExpensesView
         rows={list.rows}

@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { listResourceTypes, listHolidayRates, listResourceTypeAddons } from '@/lib/booking/data'
@@ -73,11 +74,10 @@ export default async function ResourceTypesPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Resource Types</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Set up the kinds of things customers can book — like “PS5 Station” or “Snooker Table” — with a price per
-        hour and a photo.
-      </p>
+      <PageHeader title="Resource Types"
+        description={<>Set up the kinds of things customers can book — like “PS5 Station” or “Snooker Table” — with a price per
+        hour and a photo.</>}
+      />
       {!isRestaurant && (
         <div className="mt-5">
           <WeekendDaysForm initialDays={businessProfile?.weekendDays ?? DEFAULT_WEEKEND_DAYS} />

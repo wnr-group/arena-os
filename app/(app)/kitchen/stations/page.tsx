@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { asc, eq } from 'drizzle-orm'
 import { getActiveContext } from '@/lib/tenant/context'
 import { withUser } from '@/db'
@@ -34,11 +35,9 @@ export default async function StationsPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Kitchen stations</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Each dish goes to its own station&apos;s screen. A dish&apos;s station wins; otherwise its category&apos;s. Orders already in the
-        kitchen keep the station they were sent to.
-      </p>
+      <PageHeader title="Kitchen stations"
+        description={"Send each dish to the right kitchen screen — grill, bar, dessert. A dish's own station is used first, otherwise its category's. Orders already in the kitchen keep the station they were sent to."}
+      />
       <StationsManager stations={stations} categories={categories} items={items} />
     </div>
   )

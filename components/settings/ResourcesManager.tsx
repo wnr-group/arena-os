@@ -1,6 +1,8 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ComponentType } from 'react'
+import { useMemo, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -26,7 +28,7 @@ import { upsertResource, deleteResource } from '@/lib/actions/resources'
 import { formatMoney } from '@/lib/format'
 import { useBodyScrollLock } from '@/lib/hooks/useBodyScrollLock'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
+
 import { industryHasStudioSetups } from '@/lib/booking/studio-setups'
 import { ResourceSetupsModal, type ResourceSetupRow } from './ResourceSetupsModal'
 
@@ -57,8 +59,6 @@ const input =
 const inputInvalid = 'border-destructive focus:border-destructive focus:ring-destructive/30'
 const label = 'text-sm font-medium text-muted-foreground'
 const errorText = 'mt-1 text-sm text-destructive'
-const btn =
-  'rounded-lg px-3.5 py-2.5 text-base font-medium transition disabled:cursor-not-allowed disabled:opacity-50'
 
 const STATUS_LABELS: Record<ResourceStatus, string> = {
   available: 'Available',
@@ -201,7 +201,7 @@ export function ResourcesManager({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
+        <h2 className="text-base font-semibold text-muted-foreground">
           All resources {resources.length > 0 && <span className="text-muted-foreground/60">({filteredResources.length})</span>}
         </h2>
         <div className="flex items-center gap-2">
@@ -292,7 +292,7 @@ export function ResourcesManager({
 
       {resources.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-base text-muted-foreground">
-          No resources yet. Add one to get started.
+          No resources yet. Add each bookable unit under a resource type (create the type first on the Resource types tab).
         </p>
       ) : filteredResources.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-base text-muted-foreground">
@@ -326,7 +326,7 @@ export function ResourcesManager({
         <div className="overflow-hidden rounded-xl border border-border">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-base">
-              <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+              <thead className="bg-muted/40 text-sm text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3 font-medium">Resource</th>
                   <th className="px-4 py-3 font-medium">Type</th>
@@ -439,29 +439,6 @@ export function ResourcesManager({
           onClose={() => setSetupsTarget(null)}
         />
       )}
-    </div>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}>
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
     </div>
   )
 }

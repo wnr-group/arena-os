@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { redirect } from 'next/navigation'
 import { Info, TrendingDown, TrendingUp } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
@@ -69,10 +70,9 @@ export default async function PnlReportPage({ searchParams }: { searchParams: Pr
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Profit &amp; Loss</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            What {ctx.tenant.name} earned and spent over the selected period.
-          </p>
+          <PageHeader title="Profit & Loss"
+        description={`A simple view of what ${ctx.tenant.name} earned and spent over the period you choose — revenue, expenses and payroll, leaving your profit.`}
+      />
         </div>
         <ExportCsvButton
           rows={csvRows}

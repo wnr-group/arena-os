@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
@@ -38,11 +39,9 @@ export default async function IncomePage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Other income</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Money {ctx.tenant.name} received that isn&apos;t a sale — investment, interest, refunds.
-        Shown on the Profit &amp; Loss report only, never in Revenue. Owner and manager only.
-      </p>
+      <PageHeader title="Other income"
+        description={`Record money ${ctx.tenant.name} received that isn't a sale — investment, interest, refunds. It shows on the Profit & Loss report only, never in Revenue. Owners and managers only.`}
+      />
 
       <DateRangeFilter basePath="/income" from={range.start} to={range.end} today={today} />
 

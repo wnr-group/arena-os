@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import {
@@ -46,10 +47,9 @@ export default async function MenuItemsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Menu Items</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Price, tax, image, and availability for everything on the menu.
-      </p>
+      <PageHeader title="Menu Items"
+        description={"Everything you sell, with its price, tax rate, photo and availability. Add your items here, then place them in Categories."}
+      />
       <MenuItemsManager
         currency={ctx.tenant.currency}
         categories={categories.map((c) => ({ id: c.id, name: c.name, isActive: c.isActive }))}

@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { withUser } from '@/db'
 import { branches } from '@/db/schema'
@@ -134,11 +135,11 @@ export default async function KitchenPage({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Kitchen</h1>
+      <PageHeader
+        title="Kitchen"
+        description="Tickets for orders being prepared. Move each one forward as it is cooked and ready. The list refreshes by itself every few seconds."
+      />
       {printHeader}
-      <p className="mt-1 text-sm text-muted-foreground">
-        Active tickets — this screen updates itself every few seconds.
-      </p>
       <KitchenQueue tickets={[...ticketsById.values()]} menuItems={eightySixItems} />
       {kdsSettings && isManager(ctx.role) && <KdsSettings {...kdsSettings} />}
     </div>

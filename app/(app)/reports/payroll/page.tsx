@@ -1,5 +1,7 @@
 import { redirect } from 'next/navigation'
-import { Users, TrendingUp, TrendingDown, Wallet, type LucideIcon } from 'lucide-react'
+import { StatCard } from '@/components/ui/StatCard'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Users, TrendingUp, TrendingDown, Wallet } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
 import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { isManager, ROLE_LABELS, type MemberRole } from '@/lib/auth/roles'
@@ -8,7 +10,6 @@ import { formatMoney, formatPayrollPeriod, shiftPayrollPeriod } from '@/lib/form
 import { todayInZone } from '@/lib/booking/time'
 import { PeriodRangeFilter } from '@/components/reports/PeriodRangeFilter'
 import { ExportCsvButton } from '@/components/reports/ExportCsvButton'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
 
 type Search = { from?: string; to?: string }
 
@@ -51,10 +52,9 @@ export default async function PayrollCostReportPage({ searchParams }: { searchPa
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Payroll Cost Report</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Total wage bill for {formatPayrollPeriod(from)} – {formatPayrollPeriod(to)}, aggregated from posted payslips.
-      </p>
+      <PageHeader title="Payroll Cost Report"
+        description={<>Total wage bill for {formatPayrollPeriod(from)} – {formatPayrollPeriod(to)}, aggregated from posted payslips.</>}
+      />
 
       <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard icon={Users} label="Employees paid" value={String(report.rows.length)} tint="slate" />
@@ -76,7 +76,7 @@ export default async function PayrollCostReportPage({ searchParams }: { searchPa
       <PeriodRangeFilter basePath="/reports/payroll" from={from} to={to} maxPeriod={currentPeriod} />
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Per-employee breakdown</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">Per-employee breakdown</h2>
         <ExportCsvButton
           rows={csvRows}
           filename={`payroll-cost-${from}_to_${to}.csv`}
@@ -95,7 +95,7 @@ export default async function PayrollCostReportPage({ searchParams }: { searchPa
       <div className="mt-3 overflow-hidden rounded-xl border border-border">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-base">
-            <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-sm text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Employee</th>
                 <th className="px-4 py-3 font-medium">Role</th>
@@ -147,25 +147,3 @@ export default async function PayrollCostReportPage({ searchParams }: { searchPa
   )
 }
 
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: LucideIcon
-  label: string
-  value: string
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}>
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
-    </div>
-  )
-}

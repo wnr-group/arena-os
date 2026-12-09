@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { listMembershipPlans } from '@/lib/membership-plans/data'
@@ -15,11 +16,9 @@ export default async function MembershipPlansSettingsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Membership Plans</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        The plans customers can subscribe to — price, duration and benefits. Tenant-scoped and
-        manager only.
-      </p>
+      <PageHeader title="Membership Plans"
+        description={"Create the membership plans customers can buy — set the price, how long it lasts and the benefits it gives."}
+      />
       <MembershipPlansManager
         currency={ctx.tenant.currency}
         plans={plans.map((p) => ({

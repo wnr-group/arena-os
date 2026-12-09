@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { finalizeTipPeriod, markTipPayoutPaid, reopenTipPeriod, saveTipRules } from '@/lib/actions/tips'
@@ -8,7 +9,6 @@ import { TIP_ROLES, type TipRules } from '@/lib/tips/rules'
 import { formatMoney } from '@/lib/format'
 
 const field = 'rounded-md border bg-background px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-ring'
-const btn = 'rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50'
 const ROLE_LABEL: Record<string, string> = {
   owner: 'Owner',
   manager: 'Manager',
@@ -166,7 +166,7 @@ export function TipsManager({
 
         <div className="mt-4 overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-[640px] text-sm">
-            <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>
                 <th className="px-3 py-2">Person</th>
                 <th className="px-3 py-2 text-right">Hours</th>

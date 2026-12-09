@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useTransition, type ChangeEvent, type FormEvent } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
 import { Plus, Pencil, Trash2, X, Wallet, Receipt, FileText, Loader2, ExternalLink } from 'lucide-react'
 import {
@@ -34,7 +36,6 @@ type Modal = { mode: 'add' } | { mode: 'edit'; row: ExpenseListItem }
 type Run = (fn: () => Promise<{ error?: string }>, onSuccess?: () => void) => void
 
 const input = 'w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
-const btn = 'rounded-md px-3 py-2 text-sm font-medium transition disabled:opacity-50'
 
 export function ExpensesView({
   rows,
@@ -101,7 +102,7 @@ export function ExpensesView({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">All expenses</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">All expenses</h2>
         <button
           className={`${btn} inline-flex items-center gap-1.5 bg-primary text-primary-foreground`}
           onClick={() => setModal({ mode: 'add' })}
@@ -113,7 +114,7 @@ export function ExpensesView({
       <div className="overflow-hidden rounded-xl border border-border">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-left text-base">
-            <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-sm text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Date</th>
                 <th className="px-4 py-3 font-medium">Category</th>
@@ -289,26 +290,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     <div className="flex min-w-[9rem] flex-1 flex-col gap-1 sm:flex-none">
       <label className="text-xs font-medium text-muted-foreground">{label}</label>
       {children}
-    </div>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: React.ComponentType<{ size?: number }>
-  label: string
-  value: string
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <Icon size={18} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">{label}</p>
     </div>
   )
 }

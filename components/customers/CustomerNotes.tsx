@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
 import { useRouter } from 'next/navigation'
 import { Loader2, MessageSquarePlus, Pencil, Trash2 } from 'lucide-react'
 import {
@@ -21,7 +22,6 @@ export type NoteRow = {
 
 const textarea =
   'w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
-const btn = 'rounded-md px-3 py-2 text-sm font-medium transition disabled:opacity-50'
 
 export function CustomerNotes({
   customerId,

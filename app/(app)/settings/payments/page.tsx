@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { rootDomain } from '@/lib/tenant/subdomain'
@@ -19,11 +20,9 @@ export default async function PaymentSettingsPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-6 py-8">
-      <h1 className="text-2xl font-semibold">Payment settings</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Your own Razorpay account, used for online booking deposits and prepaid online orders.
-        Only owners and managers can change these.
-      </p>
+      <PageHeader title="Payment settings"
+        description={"Connect your own Razorpay account so online booking deposits and prepaid online orders go straight to you. Only owners and managers can change this."}
+      />
       <PaymentSettingsForm
         razorpayKeyId={settings.razorpayKeyId ?? ''}
         hasSecret={settings.hasSecret}

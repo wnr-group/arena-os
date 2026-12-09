@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { listMenuCategories } from '@/lib/menu/data'
@@ -13,10 +14,9 @@ export default async function MenuCategoriesPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Menu Categories</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Group menu items into categories such as Starters, Mains, or Drinks.
-      </p>
+      <PageHeader title="Menu Categories"
+        description={"Group your menu items into sections guests recognise — Starters, Mains, Drinks. Create the categories first, then assign items to them."}
+      />
       <MenuCategoriesManager
         categories={categories.map((c) => ({
           id: c.id,

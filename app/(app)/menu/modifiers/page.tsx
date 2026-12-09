@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { listModifierGroups } from '@/lib/menu/data'
@@ -44,10 +45,9 @@ export default async function ModifierGroupsPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Modifiers</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Sizes, add-ons and other choices — build a group once, then attach it to any menu items that offer it.
-      </p>
+      <PageHeader title="Modifiers"
+        description={"Modifiers are the choices customers add to a dish — sizes, toppings, spice level. Build a group once, then attach it to every menu item that offers it."}
+      />
       <ModifierGroupsManager currency={ctx.tenant.currency} groups={groups} />
     </div>
   )

@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
+import { EmptyState } from '@/components/ui/EmptyState'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarPlus, ChevronLeft, ChevronRight, Phone, Settings2, Users } from 'lucide-react'
+import { CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Phone, Settings2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { cancelReservation, markReservationNoShow } from '@/lib/actions/reservations'
 import { reservationDisplayState, type ReservationStatusLabel } from '@/lib/reservations/rules'
@@ -136,6 +137,7 @@ export function ReservationsView({
           <p className="mt-1 text-sm text-muted-foreground">
             {upcomingCount} to come · {coversExpected} guests expected
           </p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Tables guests have booked ahead. When a party arrives, seat them at a free table; mark no-shows once the grace time has passed.</p>
         </div>
         <div className="flex items-center gap-2">
           {isManager && (
@@ -171,8 +173,12 @@ export function ReservationsView({
       </div>
 
       {rows.length === 0 ? (
-        <div className="mt-6 rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          No reservations for this day.
+        <div className="mt-6">
+          <EmptyState
+            icon={CalendarClock}
+            title="No reservations for this day"
+            description="Guests who book a table online will show up here. You can also add one yourself with the button above."
+          />
         </div>
       ) : (
         <ul className="mt-5 space-y-2.5">

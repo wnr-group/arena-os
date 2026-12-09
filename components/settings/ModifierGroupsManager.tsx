@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Pencil, Trash2, X, Loader2, Layers } from 'lucide-react'
@@ -35,8 +36,6 @@ const input =
 const inputInvalid = 'border-destructive focus:border-destructive focus:ring-destructive/30'
 const label = 'text-sm font-medium text-muted-foreground'
 const errorText = 'mt-1 text-sm text-destructive'
-const btn =
-  'rounded-lg px-3.5 py-2.5 text-base font-medium uppercase tracking-wide transition disabled:cursor-not-allowed disabled:opacity-50'
 
 /** "Choose exactly 1", "Choose up to 3", "Choose 1–3" — the plain-English
  *  summary of a group's min/max, shown wherever the raw numbers would
@@ -113,7 +112,7 @@ export function ModifierGroupsManager({ currency, groups }: { currency: string; 
   return (
     <div className="mt-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
+        <h2 className="text-base font-semibold text-muted-foreground">
           All groups {groups.length > 0 && <span className="text-muted-foreground/60">({groups.length})</span>}
         </h2>
         <button

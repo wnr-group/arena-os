@@ -1,4 +1,6 @@
 import { redirect } from 'next/navigation'
+import { StatCard } from '@/components/ui/StatCard'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { Armchair, Ban, Clock3, Scale, UserRound, UtensilsCrossed } from 'lucide-react'
 import { foodCostBand } from '@/lib/inventory/rules'
 import { getActiveContext } from '@/lib/tenant/context'
@@ -42,10 +44,9 @@ export default async function RestaurantReportPage({ searchParams }: { searchPar
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-semibold">Restaurant reports</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        How {ctx.tenant.name} runs: table turnover, spend per guest, busy hours, what sells, what is voided, and each server.
-      </p>
+      <PageHeader title="Restaurant reports"
+        description={<>How {ctx.tenant.name} runs: table turnover, spend per guest, busy hours, what sells, what is voided, and each server.</>}
+      />
 
       <DateRangeFilter basePath="/reports/restaurant" from={range.start} to={range.end} today={today} />
 
@@ -327,21 +328,11 @@ const serverCols: CsvColumn<Awaited<ReturnType<typeof getRestaurantReport>>['ser
   { key: 'tipPct', label: 'Tip %' },
 ]
 
-function StatCard({ label, value, hint }: { label: string; value: string; hint: string }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
-      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{hint}</p>
-    </div>
-  )
-}
-
 function Section({ icon, title, action, children }: { icon: React.ReactNode; title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="mt-6 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <h2 className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground">
           {icon}
           {title}
         </h2>
@@ -357,7 +348,7 @@ function Table({ head, right, children }: { head: string[]; right: number[]; chi
     <div className="overflow-x-auto">
       <table className="w-full min-w-[560px] text-left text-base">
         <thead>
-          <tr className="border-b border-border text-sm uppercase tracking-wider text-muted-foreground">
+          <tr className="border-b border-border text-sm text-muted-foreground">
             {head.map((h, i) => (
               <th key={h} className={`px-4 py-3 font-semibold ${right.includes(i) ? 'text-right' : ''}`}>
                 {h}
