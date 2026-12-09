@@ -52,6 +52,9 @@ export default async function PlatformLayout({ children }: { children: React.Rea
             <Link href="/admin/billing" className="text-muted-foreground transition-colors hover:text-foreground">
               Billing
             </Link>
+            <Link href="/admin/messaging" className="text-muted-foreground transition-colors hover:text-foreground">
+              Messaging
+            </Link>
             <span className="text-muted-foreground">{user.email}</span>
             <form action={signOut}>
               <button className="rounded-md border px-3 py-1.5 hover:bg-muted">Sign out</button>

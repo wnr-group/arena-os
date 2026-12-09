@@ -60,3 +60,14 @@ export function newIdempotencyKey(): string {
   ).join('')
   return `${stamp}${noise}`.slice(0, 32)
 }
+
+/**
+ * The same token shaped as a v4 UUID, for server actions that validate with
+ * `z.string().uuid()`. Same secure-context-free guarantees as above.
+ */
+export function newIdempotencyUuid(): string {
+  const h = newIdempotencyKey()
+  // Force the version (4) and variant (8-b) nibbles so the shape is a valid v4.
+  const variant = (parseInt(h[16], 16) & 0x3 | 0x8).toString(16)
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`
+}

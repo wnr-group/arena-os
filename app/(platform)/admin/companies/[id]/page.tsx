@@ -5,18 +5,32 @@ import { getCurrentUser } from '@/lib/auth/session'
 import { rootDomain } from '@/lib/tenant/subdomain'
 import { CompanyManager } from '@/components/platform/CompanyManager'
 import { SubscriptionPanel } from '@/components/platform/SubscriptionPanel'
+import { MessagingPanel } from '@/components/platform/MessagingPanel'
+import { getTenantMessaging, resolveUsageRange } from '@/lib/messaging/admin-data'
 
-export default async function CompanyPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CompanyPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ from?: string; to?: string }>
+}) {
   const user = await getCurrentUser()
   if (!user?.isPlatformAdmin) return null
 
   const { id } = await params
+  const sp = await searchParams
   const company = await getCompany(id)
   if (!company) notFound()
 
   // Both readers enforce requirePlatformAdmin() themselves — see the note in
   // lib/platform/data.ts. The early return above is only about the payload.
-  const [subscription, catalogue] = await Promise.all([getTenantSubscription(id), listPlans()])
+  const range = resolveUsageRange(sp.from, sp.to)
+  const [subscription, catalogue, messaging] = await Promise.all([
+    getTenantSubscription(id),
+    listPlans(),
+    getTenantMessaging(id, range),
+  ])
 
   return (
     <>
@@ -54,6 +68,19 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
         // subscribers but must not be assignable to anyone new.
         plans={catalogue.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name }))}
       />
+
+      {messaging && (
+        <MessagingPanel
+          tenantId={company.tenant.id}
+          platformEnabled={messaging.settings.platformEnabled}
+          ownerEnabled={messaging.settings.ownerEnabled}
+          balance={messaging.settings.creditBalance}
+          threshold={messaging.settings.lowBalanceThreshold}
+          ledger={messaging.ledger}
+          usage={messaging.usage}
+          range={range}
+        />
+      )}
     </>
   )
 }

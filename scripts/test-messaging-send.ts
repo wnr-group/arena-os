@@ -1,0 +1,385 @@
+/**
+ * M42 #4 — sending, credit charging and delivery callbacks, against a real
+ * database and a FAKE provider (no HTTP is ever made).
+ *
+ *   npx tsx --import ./scripts/server-only-hook.mjs scripts/test-messaging-send.ts
+ */
+import { Client } from 'pg'
+import { loadEnv } from './env'
+
+let passed = 0
+let failed = 0
+function check(label: string, cond: boolean, detail?: string) {
+  console.log(`${cond ? '✓' : '✗ FAIL'}  ${label}${!cond && detail ? `  → ${detail}` : ''}`)
+  if (cond) passed++
+  else failed++
+}
+
+async function main() {
+  loadEnv()
+  const { buildSmsText, smsLength, SMS_LIMIT_GSM7, SMS_LIMIT_UCS2 } = await import('../lib/messaging/text')
+  const { parseDeliveryCallback, secretMatches } = await import('../lib/messaging/callback')
+  const { ownerDb } = await import('../db')
+  const { sendBookingMessage, sendSmsBackup, applyDeliveryUpdate } = await import('../lib/messaging/send')
+  const { MessagingSendError } = await import('../lib/messaging/provider')
+  type Provider = import('../lib/messaging/provider').MessagingProvider
+
+  // ── SMS text: one segment, in either encoding ──────────────────────────────
+  const vars = { bookingRef: 'BK-100234', when: '9 Dec, 6:00 PM' }
+  const short = buildSmsText('confirmed', { ...vars, businessName: 'Arena One' })
+  check('a short name is left alone', !short.truncated && short.businessName === 'Arena One')
+  const longName = 'The Extraordinarily Long Named Gaming Lounge And Sports Bar Of Koramangala Bengaluru South Indiranagar Whitefield Hebbal'
+  const longSms = buildSmsText('confirmed', { ...vars, businessName: longName })
+  check(
+    'a long Latin name is cut to fit 160',
+    longSms.truncated && longSms.encoding === 'gsm7' && longSms.length <= SMS_LIMIT_GSM7,
+    JSON.stringify(longSms),
+  )
+  const hindi = 'अरेना गेमिंग लाउंज और स्पोर्ट्स बार कोरमंगला बेंगलुरु'
+  const hindiSms = buildSmsText('confirmed', { ...vars, businessName: hindi })
+  check(
+    'a non-Latin name switches to the 70-char limit',
+    hindiSms.encoding === 'ucs2' && hindiSms.length <= SMS_LIMIT_UCS2 && hindiSms.truncated,
+    JSON.stringify(hindiSms),
+  )
+  const emoji = buildSmsText('cancelled', { ...vars, businessName: '🎮'.repeat(60) })
+  check(
+    'a name of surrogate pairs is never split mid-pair',
+    !/[\ud800-\udbff](?![\udc00-\udfff])/.test(emoji.text) && emoji.length <= SMS_LIMIT_UCS2,
+  )
+  check('GSM extension characters count double', smsLength('{}').length === 4)
+
+  // ── callbacks: parsing and the shared secret ───────────────────────────────
+  const parsed = parseDeliveryCallback([
+    { requestId: 'a', status: 'Delivered' },
+    { request_id: 'b', status: 'failed', reason: 'blocked' },
+    { requestId: 'c', status: 'sent' },
+    'junk',
+    {},
+  ])
+  check('parses delivered / failed, drops interim states', parsed.map((x) => `${x.providerMessageId}:${x.status}`).join() === 'a:delivered,b:failed')
+  check('secret matches only when equal', secretMatches('s3cret', 's3cret') && !secretMatches('s3cre', 's3cret') && !secretMatches('x', 's3cret'))
+  check('no configured secret refuses everything', !secretMatches('anything', undefined) && !secretMatches('', ''))
+
+  // ── database flow with a fake provider ─────────────────────────────────────
+  const owner = new Client({ connectionString: process.env.DATABASE_URL_OWNER })
+  await owner.connect()
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const q = <T extends Record<string, any> = Record<string, any>>(s: string, p: unknown[] = []) => owner.query<T>(s, p)
+  const tag = Date.now().toString(36)
+
+  const tenantId = (
+    await q<{ id: string }>(`insert into tenants (slug,name,status) values ($1,$1,'active') returning id`, [`msgsend-${tag}`])
+  ).rows[0].id
+  const branchId = (
+    await q<{ id: string }>(`insert into branches (tenant_id,name,is_primary) values ($1,'Main',true) returning id`, [tenantId])
+  ).rows[0].id
+  await q(`update messaging_settings set platform_enabled=true, owner_enabled=true, credit_balance=10 where tenant_id=$1`, [tenantId])
+  const balance = async () =>
+    (await q<{ b: number }>(`select credit_balance b from messaging_settings where tenant_id=$1`, [tenantId])).rows[0].b
+  let n = 0
+  const booking = async (phone: string | null = '+919876543210', optIn = true) => {
+    let customerId: string | null = null
+    if (phone) {
+      customerId = (
+        await q<{ id: string }>(`insert into customers (tenant_id,phone,sms_opt_in) values ($1,$2,$3) returning id`, [
+          tenantId,
+          `${phone}${n}`,
+          optIn,
+        ])
+      ).rows[0].id
+    }
+    return (
+      await q<{ id: string }>(
+        `insert into bookings (tenant_id,branch_id,booking_number,customer_phone,customer_id) values ($1,$2,$3,$4,$5) returning id`,
+        [tenantId, branchId, `T-${tag}-${n++}`, phone, customerId],
+      )
+    ).rows[0].id
+  }
+  const logRows = async (bookingId: string) =>
+    (
+      await q<{
+        channel: string
+        event: string
+        status: string
+        skip_reason: string | null
+        credits_charged: number
+        provider_message_id: string | null
+      }>(
+        `select channel,event,status,skip_reason,credits_charged,provider_message_id from message_log where booking_id=$1 order by channel`,
+        [bookingId],
+      )
+    ).rows
+  const ledgerCount = async (bookingId: string, kind: string) =>
+    (
+      await q<{ c: number }>(
+        `select count(*)::int c from messaging_credit_ledger l join message_log m on m.id = l.message_log_id where m.booking_id=$1 and l.kind=$2`,
+        [bookingId, kind],
+      )
+    ).rows[0].c
+  // A release row points at its reserve, not at the message: count via reverses_id.
+  const releaseCount = async (bookingId: string) =>
+    (
+      await q<{ c: number }>(
+        `select count(*)::int c from messaging_credit_ledger r join messaging_credit_ledger o on o.id = r.reverses_id
+          join message_log m on m.id = o.message_log_id where m.booking_id=$1 and r.kind='release'`,
+        [bookingId],
+      )
+    ).rows[0].c
+
+  function fake(opts: { waFail?: boolean; smsFail?: boolean; waConfigured?: boolean; smsConfigured?: boolean; delayMs?: number } = {}) {
+    const calls = { wa: 0, sms: 0 }
+    const provider: Provider = {
+      isConfigured: (ch) => (ch === 'whatsapp' ? opts.waConfigured !== false : opts.smsConfigured !== false),
+      async sendWhatsApp() {
+        calls.wa++
+        if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs))
+        if (opts.waFail) throw new MessagingSendError('unreachable', 'down')
+        return { providerMessageId: `wa-${tag}-${calls.wa}-${Math.random()}` }
+      },
+      async sendSms() {
+        calls.sms++
+        if (opts.smsFail) throw new MessagingSendError('unreachable', 'down')
+        return { providerMessageId: `sms-${tag}-${calls.sms}-${Math.random()}` }
+      },
+    }
+    return { provider, calls }
+  }
+  const send = (bookingId: string, p: Provider, event: 'confirmed' | 'cancelled' = 'confirmed') =>
+    sendBookingMessage({ bookingId, event }, { db: ownerDb, provider: p })
+
+  const extraTenants: string[] = []
+  try {
+    // happy path + repeat
+    let b = await booking()
+    let f = fake()
+    await send(b, f.provider)
+    let rows = await logRows(b)
+    check(
+      'WhatsApp sent: one row, 1 credit charged',
+      rows.length === 1 && rows[0].status === 'sent' && rows[0].credits_charged === 1 && !!rows[0].provider_message_id && (await balance()) === 9,
+    )
+    await send(b, f.provider)
+    await send(b, f.provider)
+    check(
+      'a repeat sends nothing and charges nothing',
+      f.calls.wa === 1 && (await balance()) === 9 && (await ledgerCount(b, 'reserve')) === 1,
+    )
+
+    // the status guard: wrong event for the booking's state sends nothing
+    const wrongCancel = await send(b, f.provider, 'cancelled')
+    check('"cancelled" for a booking that is not cancelled sends nothing', wrongCancel.outcome === 'nothing' && f.calls.wa === 1)
+    await q(`update bookings set status='cancelled', cancelled_at=now() where id=$1`, [b])
+    const cbk = await booking()
+    await q(`update bookings set status='cancelled', cancelled_at=now() where id=$1`, [cbk])
+    const wrongConfirm = await send(cbk, f.provider, 'confirmed')
+    check('a cancelled booking is never "confirmed"', wrongConfirm.outcome === 'nothing' && (await logRows(cbk)).length === 0)
+    const pend = await booking()
+    await q(`update bookings set status='pending_payment', payment_hold_expires_at=now()+interval '10 minutes' where id=$1`, [pend])
+    const pf = fake()
+    const pendOut = await send(pend, pf.provider)
+    check('an unpaid pending_payment booking sends nothing', pendOut.outcome === 'nothing' && pf.calls.wa === 0 && (await logRows(pend)).length === 0)
+
+    // a different event for the same booking is its own message
+    await send(b, f.provider, 'cancelled')
+    check('confirmed and cancelled are separate messages', (await logRows(b)).length === 2 && f.calls.wa === 2 && (await balance()) === 8)
+
+    // concurrent double submit
+    b = await booking()
+    f = fake({ delayMs: 40 })
+    const before = await balance()
+    await Promise.all(Array.from({ length: 6 }, () => send(b, f.provider)))
+    check(
+      'six concurrent sends → one provider call, one charge',
+      f.calls.wa === 1 && (await balance()) === before - 1 && (await ledgerCount(b, 'reserve')) === 1,
+    )
+
+    // WhatsApp fails → release → SMS for 2
+    b = await booking()
+    f = fake({ waFail: true })
+    const b0 = await balance()
+    await send(b, f.provider)
+    rows = await logRows(b)
+    const wa = rows.find((r) => r.channel === 'whatsapp')!
+    const sms = rows.find((r) => r.channel === 'sms')!
+    check(
+      'WhatsApp failure is released and logged failed',
+      wa.status === 'failed' && wa.credits_charged === 0 && wa.skip_reason === 'unreachable' && (await releaseCount(b)) === 1,
+    )
+    check('SMS backup sent for 2 credits', sms.status === 'sent' && sms.credits_charged === 2 && (await balance()) === b0 - 2)
+
+    // provider down entirely
+    b = await booking()
+    f = fake({ waFail: true, smsFail: true })
+    const b1 = await balance()
+    const out = await send(b, f.provider)
+    rows = await logRows(b)
+    check(
+      'provider down: no error escapes, both failed, credits whole',
+      out.outcome === 'attempted' && rows.every((r) => r.status === 'failed') && (await balance()) === b1 && (await releaseCount(b)) === 2,
+    )
+
+    // fewer than 2 credits → SMS skipped
+    await q(`update messaging_settings set credit_balance=1 where tenant_id=$1`, [tenantId])
+    b = await booking()
+    f = fake({ waFail: true })
+    await send(b, f.provider)
+    rows = await logRows(b)
+    check(
+      'WhatsApp fails with 1 credit: SMS skipped, nothing charged',
+      f.calls.sms === 0 && rows.find((r) => r.channel === 'sms')?.skip_reason === 'insufficient_credits' && (await balance()) === 1,
+    )
+
+    // zero credits → WhatsApp skipped, no SMS
+    await q(`update messaging_settings set credit_balance=0 where tenant_id=$1`, [tenantId])
+    b = await booking()
+    f = fake()
+    await send(b, f.provider)
+    rows = await logRows(b)
+    check(
+      'no credits: skipped, nothing sent',
+      f.calls.wa === 0 && f.calls.sms === 0 && rows.length === 1 && rows[0].status === 'skipped' && rows[0].skip_reason === 'insufficient_credits',
+    )
+    await q(`update messaging_settings set credit_balance=10 where tenant_id=$1`, [tenantId])
+
+    // switches
+    await q(`update messaging_settings set owner_enabled=false where tenant_id=$1`, [tenantId])
+    b = await booking()
+    f = fake()
+    await send(b, f.provider)
+    check('owner switch off: skipped "disabled", nothing sent', f.calls.wa === 0 && (await logRows(b))[0].skip_reason === 'disabled')
+    await q(`update messaging_settings set owner_enabled=true, platform_enabled=false where tenant_id=$1`, [tenantId])
+    b = await booking()
+    await send(b, f.provider)
+    check('platform switch off: skipped "disabled", nothing sent', f.calls.wa === 0 && (await logRows(b))[0].skip_reason === 'disabled')
+    await q(`update messaging_settings set platform_enabled=true where tenant_id=$1`, [tenantId])
+
+    // opt-out, no phone
+    b = await booking('+919000000001', false)
+    f = fake()
+    await send(b, f.provider)
+    check(
+      'opted-out customer: skipped, nothing sent or charged',
+      f.calls.wa === 0 && (await logRows(b))[0].skip_reason === 'opted_out' && (await ledgerCount(b, 'reserve')) === 0,
+    )
+    b = await booking(null)
+    const np = await send(b, f.provider)
+    check('no phone: nothing logged or sent', np.outcome === 'nothing' && (await logRows(b)).length === 0)
+
+    // not configured
+    b = await booking()
+    f = fake({ waConfigured: false, smsConfigured: false })
+    const b2 = await balance()
+    await send(b, f.provider)
+    check(
+      'not configured: fails closed, nothing sent, nothing charged',
+      f.calls.wa + f.calls.sms === 0 && (await balance()) === b2 && (await logRows(b)).every((r) => r.skip_reason === 'not_configured'),
+    )
+    b = await booking()
+    f = fake({ waConfigured: false })
+    await send(b, f.provider)
+    check('WhatsApp not configured falls to SMS', f.calls.sms === 1 && (await logRows(b)).find((r) => r.channel === 'sms')?.status === 'sent')
+
+    // callbacks
+    b = await booking()
+    f = fake()
+    await send(b, f.provider)
+    const waId = (await logRows(b))[0].provider_message_id!
+    const b3 = await balance()
+    const d1 = await applyDeliveryUpdate(ownerDb, { providerMessageId: waId, status: 'delivered' })
+    const d2 = await applyDeliveryUpdate(ownerDb, { providerMessageId: waId, status: 'delivered' })
+    check(
+      'delivered callback applies once, replay ignored',
+      d1.applied === 'delivered' && d2.applied === 'ignored' && (await logRows(b))[0].status === 'delivered',
+    )
+    const late = await applyDeliveryUpdate(ownerDb, { providerMessageId: waId, status: 'failed' })
+    check('a failure after delivered is ignored: no refund, no backup', late.applied === 'ignored' && (await balance()) === b3)
+    check(
+      'unknown id is reported unknown, changes nothing',
+      (await applyDeliveryUpdate(ownerDb, { providerMessageId: 'forged-id', status: 'failed' })).applied === 'unknown',
+    )
+
+    b = await booking()
+    f = fake()
+    await send(b, f.provider)
+    const id2 = (await logRows(b))[0].provider_message_id!
+    const b4 = await balance()
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => applyDeliveryUpdate(ownerDb, { providerMessageId: id2, status: 'failed', reason: 'blocked' })),
+    )
+    check(
+      'five concurrent failure callbacks → refunded once, one backup',
+      results.filter((r) => r.applied === 'failed').length === 1 && (await balance()) === b4 + 1 && (await releaseCount(b)) === 1,
+    )
+    const won = results.find((r) => r.applied === 'failed') as { backup: { bookingId: string; event: 'confirmed' } }
+    check('the failure names the booking for the SMS backup', won.backup.bookingId === b)
+    await sendSmsBackup(won.backup, { db: ownerDb, provider: f.provider })
+    await sendSmsBackup(won.backup, { db: ownerDb, provider: f.provider })
+    await applyDeliveryUpdate(ownerDb, { providerMessageId: id2, status: 'failed' })
+    check(
+      'backup runs once however often it is triggered',
+      f.calls.sms === 1 && (await balance()) === b4 - 1 && (await ledgerCount(b, 'reserve')) === 2,
+    )
+
+    // ── a mixed run on a properly funded tenant: the ledger must add up ─────
+    const M = (await q<{ id: string }>(`insert into tenants (slug,name,status) values ($1,$1,'active') returning id`, [`msgmix-${tag}`])).rows[0].id
+    const N = (await q<{ id: string }>(`insert into tenants (slug,name,status) values ($1,$1,'active') returning id`, [`msgother-${tag}`])).rows[0].id
+    extraTenants.push(M, N)
+    const mBranch = (await q<{ id: string }>(`insert into branches (tenant_id,name,is_primary) values ($1,'Main',true) returning id`, [M])).rows[0].id
+    const admin = (await q<{ id: string }>(`insert into users (email,password_hash,is_platform_admin) values ($1,'x',true) returning id`, [`pa-${tag}@msgsend.test`])).rows[0].id
+    await q(`update messaging_settings set platform_enabled=true, owner_enabled=true where tenant_id=$1`, [M])
+    await q(`select * from messaging_credit($1,'top_up',20,200,$2,'pa@x.test',null,$3)`, [M, admin, `k-${tag}`])
+    const mBooking = async () =>
+      (await q<{ id: string }>(`insert into bookings (tenant_id,branch_id,booking_number,customer_phone) values ($1,$2,$3,'+919876500000') returning id`, [M, mBranch, `M-${tag}-${n++}`])).rows[0].id
+    const mixed: string[] = []
+    for (const opts of [{}, { waFail: true }, { waFail: true, smsFail: true }, {}, { waFail: true }]) {
+      const id = await mBooking()
+      mixed.push(id)
+      await send(id, fake(opts).provider)
+      await send(id, fake(opts).provider) // retry of every one
+    }
+    // a late failure on a sent message, replayed
+    const lateId = mixed[0]
+    const providerId = (await q<{ p: string }>(`select provider_message_id p from message_log where booking_id=$1 and channel='whatsapp'`, [lateId])).rows[0].p
+    const lateF = fake()
+    for (let i = 0; i < 3; i++) {
+      const r = await applyDeliveryUpdate(ownerDb, { providerMessageId: providerId, status: 'failed' })
+      if (r.applied === 'failed' && r.backup) await sendSmsBackup(r.backup, { db: ownerDb, provider: lateF.provider })
+    }
+    const led = (await q<{ s: number }>(`select coalesce(sum(credits),0)::int s from messaging_credit_ledger where tenant_id=$1`, [M])).rows[0].s
+    const bal = (await q<{ b: number }>(`select credit_balance b from messaging_settings where tenant_id=$1`, [M])).rows[0].b
+    const charged = (await q<{ c: number }>(`select coalesce(sum(credits_charged),0)::int c from message_log where tenant_id=$1`, [M])).rows[0].c
+    check('mixed run: ledger sum equals the balance', led === bal, `ledger=${led} balance=${bal}`)
+    check('mixed run: credits spent equal credits charged on delivered/sent messages', 20 - bal === charged, `spent=${20 - bal} charged=${charged}`)
+    check('mixed run: balance never negative', bal >= 0)
+
+    // ── cross-tenant isolation under arena_app ──────────────────────────────
+    const nUser = (await q<{ id: string }>(`insert into users (email,password_hash) values ($1,'x') returning id`, [`n-${tag}@msgsend.test`])).rows[0].id
+    const nBranch = (await q<{ id: string }>(`insert into branches (tenant_id,name,is_primary) values ($1,'Main',true) returning id`, [N])).rows[0].id
+    await q(`insert into memberships (tenant_id,user_id,branch_id,role,status,full_name) values ($1,$2,$3,'owner','active','o')`, [N, nUser, nBranch])
+    const app = new Client({ connectionString: process.env.DATABASE_URL })
+    await app.connect()
+    try {
+      await app.query('begin')
+      await app.query(`select set_config('app.user_id',$1,true)`, [nUser])
+      const seen = await app.query(`select (select count(*) from message_log where tenant_id=$1)::int l, (select count(*) from messaging_credit_ledger where tenant_id=$1)::int g, (select count(*) from messaging_settings where tenant_id=$1)::int s`, [M])
+      check("another business's owner sees none of this tenant's log, ledger or settings", seen.rows[0].l === 0 && seen.rows[0].g === 0 && seen.rows[0].s === 0)
+    } finally {
+      await app.query('rollback').catch(() => {})
+      await app.end()
+    }
+  } finally {
+    for (const t of extraTenants) await q(`delete from tenants where id=$1`, [t]).catch((e) => console.log('cleanup:', e.message))
+    await q(`delete from users where email like $1`, [`%-${tag}@msgsend.test`]).catch(() => {})
+    await q(`delete from tenants where id=$1`, [tenantId]).catch((e) => console.log('cleanup:', e.message))
+    await owner.end()
+  }
+
+  console.log(`\n${passed} passed, ${failed} failed`)
+  process.exit(failed ? 1 : 0)
+}
+
+main().catch((e) => {
+  console.error(e)
+  process.exit(1)
+})
