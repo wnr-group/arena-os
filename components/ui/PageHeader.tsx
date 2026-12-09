@@ -18,10 +18,13 @@ export function PageHeader({
   className?: string
 }) {
   return (
-    <div className={cn('mb-5 flex flex-wrap items-start justify-between gap-3', className)}>
-      <div className="min-w-0 space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description ? <p className="max-w-2xl text-sm text-muted-foreground">{description}</p> : null}
+    <div className={cn('page-enter mb-6 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-5', className)}>
+      <div className="flex min-w-0 items-stretch gap-3.5">
+        <span aria-hidden className="w-1 shrink-0 rounded-full bg-gradient-to-b from-primary to-primary/20" />
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-[1.65rem]">{title}</h1>
+          {description ? <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p> : null}
+        </div>
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>

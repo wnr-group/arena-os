@@ -23,7 +23,7 @@ export function OnboardingChecklist({ progress }: { progress: OnboardingProgress
   const next = progress.steps.find((s) => !s.done)
 
   return (
-    <section className="mt-8 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+    <section className="mt-8 overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
         <div>
           <h2 className="text-base font-semibold">Finish setting up</h2>

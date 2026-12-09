@@ -26,7 +26,7 @@ export function SectionTabs({
   if (!section) return null
   return (
     <nav aria-label={`${section.label} sections`} className="no-print shrink-0 border-b border-border bg-card">
-      <ul className="flex gap-1 overflow-x-auto px-3 sm:px-5">
+      <ul className="scrollbar-none flex gap-1 overflow-x-auto px-3 sm:px-5">
         {section.tabs.map((t) => {
           const active = pathname === t.href || pathname.startsWith(t.href + '/')
           return (
@@ -35,10 +35,10 @@ export function SectionTabs({
                 href={t.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  '-mb-px flex h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+                  'group relative -mb-px flex h-11 items-center gap-2 border-b-2 px-3.5 text-sm font-medium transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
                   active
-                    ? 'border-primary text-primary'
-                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                    ? 'border-primary bg-gradient-to-t from-primary/[0.07] to-transparent text-primary'
+                    : 'border-transparent text-muted-foreground hover:bg-muted/70 hover:text-foreground',
                 )}
               >
                 {t.label}

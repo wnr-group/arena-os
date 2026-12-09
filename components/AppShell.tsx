@@ -5,6 +5,7 @@ import { LogOut, Menu, X, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar'
 import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { SectionTabs } from '@/components/SectionTabs'
+import { NavProgress } from '@/components/NavProgress'
 import { TopBarActions } from '@/components/TopBarActions'
 import { ArenaLogo } from '@/components/ui/ArenaLogo'
 import type { MemberRole } from '@/lib/auth/roles'
@@ -233,7 +234,8 @@ export function AppShell({
       )}
 
       {/* Main column */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <NavProgress />
         <header className="no-print flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-3 sm:px-5">
           <button
             type="button"
