@@ -49,6 +49,7 @@ import {
   Layers,
   AlarmClock,
   ListOrdered,
+  MessageSquare,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
@@ -176,6 +177,9 @@ const NAV: NavItem[] = [
   },
   // Per-tenant Razorpay credentials (migration 0022) — manager and owner only.
   { href: '/settings/payments', label: 'Payments', icon: CreditCard, can: isManager },
+  // Booking message credits + on/off switch (M42) — manager/owner; the page and
+  // actions re-check the role, RLS guards the tables.
+  { href: '/settings/messaging', label: 'Messaging', icon: MessageSquare, can: isManager },
   // Website builder (M13/AROS-C) — manager and owner only, like the rest of settings.
   { href: '/settings/website', label: 'Website', icon: Globe, can: isManager },
   // Accept/reject queue for online orders (AROS M14 #4) — front-of-house

@@ -62,6 +62,10 @@ export type PlatformOverrideAction =
   | 'comp_or_discount'
   | 'refund'
   | 'force_cancel'
+  | 'messaging_enable'
+  | 'messaging_disable'
+  | 'messaging_top_up'
+  | 'messaging_adjust'
 
 export type PlatformAuditEntry = {
   tenantId: string

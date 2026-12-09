@@ -1,5 +1,6 @@
 'use server'
 
+import { dispatchBookingMessage } from '@/lib/messaging/dispatch'
 import { revalidatePath } from 'next/cache'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -86,6 +87,7 @@ export async function createReservation(
         'staff',
       ),
     )
+    dispatchBookingMessage(r.id, 'confirmed')
     revalidatePath('/reservations')
     revalidatePath('/floor')
     return { bookingId: r.id, bookingNumber: r.bookingNumber }
@@ -133,6 +135,7 @@ export async function cancelReservation(input: z.input<typeof cancelInput>): Pro
   try {
     const ctx = await requireReservationStaff()
     const v = cancelInput.parse(input)
+    let cancelledNow = false
     await withUser(ctx.user.id, async (tx) => {
       const [b] = await tx
         .select({ id: bookings.id, status: bookings.status, reservedFor: bookings.reservedFor, resourceId: bookings.resourceId })
@@ -143,6 +146,7 @@ export async function cancelReservation(input: z.input<typeof cancelInput>): Pro
       if (!b || !b.reservedFor) throw new BookingError('Reservation not found.')
       if (b.resourceId) throw new BookingError('This party is already seated.')
       if (b.status === 'cancelled') return
+      cancelledNow = true
       if (b.status !== 'confirmed' && b.status !== 'no_show') {
         throw new BookingError(`This reservation is ${b.status.replace('_', ' ')} and can’t be cancelled.`)
       }
@@ -160,6 +164,7 @@ export async function cancelReservation(input: z.input<typeof cancelInput>): Pro
         after: { status: 'cancelled', reason: v.reason },
       })
     })
+    if (cancelledNow) dispatchBookingMessage(v.bookingId, 'cancelled')
     revalidatePath('/reservations')
     revalidatePath('/floor')
     return {}

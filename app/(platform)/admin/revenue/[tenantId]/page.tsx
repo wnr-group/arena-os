@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
+import { Building2 } from 'lucide-react'
+import { PageHeader } from '@/components/platform/ui/primitives'
 import { getCurrentUser } from '@/lib/auth/session'
 import { getTenantBillingDetail } from '@/lib/platform/billing/tenant-detail'
 import { TenantBillingPanel } from '@/components/platform/TenantBillingPanel'
@@ -40,27 +41,19 @@ export default async function TenantBillingPage({
 
   return (
     <div>
-      <Link
-        href="/admin/revenue"
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft size={14} /> Platform billing
-      </Link>
-
-      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-semibold">{detail.tenant.name}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {detail.tenant.slug} · account {detail.tenant.status}
-          </p>
-        </div>
-        <Link
-          href={`/admin/companies/${detail.tenant.id}`}
-          className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted"
-        >
-          Company record
-        </Link>
-      </div>
+      <PageHeader
+        back={{ href: '/admin/revenue', label: 'Platform billing' }}
+        title={detail.tenant.name}
+        description={`${detail.tenant.slug} · account ${detail.tenant.status}`}
+        actions={
+          <Link
+            href={`/admin/companies/${detail.tenant.id}`}
+            className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-muted"
+          >
+            <Building2 size={15} aria-hidden /> Company record
+          </Link>
+        }
+      />
 
       <TenantBillingPanel
         tenantId={detail.tenant.id}
