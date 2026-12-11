@@ -23,7 +23,9 @@ export default async function AdminHome() {
   const user = await getCurrentUser()
   if (!user?.isPlatformAdmin) return null
 
-  const companies = await listCompanies()
+  // The table filters client-side and the stat cards total every company, so
+  // this page loads the whole list rather than one page of it.
+  const { rows: companies } = await listCompanies({ pageSize: 10_000 })
   const domain = rootDomain()
 
   // Creating a company REQUIRES choosing a plan — an admin-created tenant with

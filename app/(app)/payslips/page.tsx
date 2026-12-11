@@ -2,10 +2,11 @@ import Link from 'next/link'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { FileText } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
+import { Pager } from '@/components/reports/Pager'
 import { listMyPayslips } from '@/lib/payroll/payslips'
 import { formatMoney, formatPayrollPeriod } from '@/lib/format'
 
-export default async function MyPayslipsPage() {
+export default async function MyPayslipsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const ctx = await getActiveContext()
   if (!ctx) return null
   // NO plan gate. Self-service payslips survive a downgrade: they are the
@@ -16,7 +17,8 @@ export default async function MyPayslipsPage() {
   // RLS (payslips_self_select, migration 0030) already scopes this to the
   // caller's own membership_id — the explicit filter in listMyPayslips is
   // belt-and-suspenders, not the security boundary.
-  const rows = await listMyPayslips(ctx)
+  const { page: pageParam } = await searchParams
+  const { rows, ...paging } = await listMyPayslips(ctx, { page: Number(pageParam) || 1 })
   const money = (n: string) => formatMoney(Number(n), ctx.tenant.currency)
 
   return (
@@ -69,6 +71,7 @@ export default async function MyPayslipsPage() {
             </tbody>
           </table>
         </div>
+        <Pager info={paging} label="Payslips" hrefFor={(n) => (n > 1 ? `/payslips?page=${n}` : '/payslips')} />
       </div>
     </div>
   )

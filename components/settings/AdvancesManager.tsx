@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { btn } from '@/lib/ui/button'
 import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
@@ -45,10 +45,16 @@ const modalInput =
 /** Settings page for recording and listing staff salary advances. */
 export function AdvancesManager({
   advances,
+  stats,
+  pager,
   staff,
   currency,
 }: {
   advances: AdvanceRow[]
+  /** Totals across every page — the cards describe all advances, not the visible slice. */
+  stats: { count: number; staffWithAdvances: number; totalOutstanding: number }
+  /** Server-rendered pager, shown under the table. */
+  pager?: React.ReactNode
   staff: StaffOption[]
   currency: string
 }) {
@@ -75,12 +81,6 @@ export function AdvancesManager({
       }
     })
   }
-
-  const stats = useMemo(() => {
-    const staffWithAdvances = new Set(advances.map((a) => a.membershipId)).size
-    const totalOutstanding = advances.reduce((sum, a) => sum + a.outstanding, 0)
-    return { staffWithAdvances, totalOutstanding, count: advances.length }
-  }, [advances])
 
   async function handleDelete(row: AdvanceRow) {
     await confirm({
@@ -192,6 +192,7 @@ export function AdvancesManager({
             </tbody>
           </table>
         </div>
+        {pager}
       </div>
 
       {open && (

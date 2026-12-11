@@ -1,9 +1,11 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
+import Link from 'next/link'
 import { btn } from '@/lib/ui/button'
 import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
+import { Pager, type PageInfo } from '@/components/reports/Pager'
 import { CheckCircle2, ChevronDown, Circle, Clock, ListTodo, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { createTask, updateTask, updateTaskStatus, deleteTask } from '@/lib/actions/tasks'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
@@ -38,11 +40,19 @@ export function TasksView({
   currentMembershipId,
   members,
   tasks,
+  stats,
+  query,
+  paging,
 }: {
   isManagerView: boolean
   currentMembershipId: string
   members: Member[]
+  /** One page of tasks, already filtered and searched on the server. */
   tasks: TaskRow[]
+  /** Counts across every task in scope — not just this page. */
+  stats: { total: number; open: number; inProgress: number; done: number }
+  query: { q: string; status: 'all' | TaskStatus }
+  paging: PageInfo
 }) {
   const router = useRouter()
   const confirm = useConfirm()
@@ -51,27 +61,21 @@ export function TasksView({
   const [modal, setModal] = useState<Modal | null>(null)
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | TaskStatus>('all')
+  const [search, setSearch] = useState(query.q)
 
   const today = useMemo(() => new Date().toISOString().slice(0, 10), [])
 
-  const stats = useMemo(() => {
-    const total = tasks.length
-    const open = tasks.filter((t) => t.status === 'open').length
-    const inProgress = tasks.filter((t) => t.status === 'in_progress').length
-    const done = tasks.filter((t) => t.status === 'done').length
-    return { total, open, inProgress, done }
-  }, [tasks])
-
-  const filteredTasks = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return tasks.filter((t) => {
-      if (statusFilter !== 'all' && t.status !== statusFilter) return false
-      if (q && !t.title.toLowerCase().includes(q) && !(t.description ?? '').toLowerCase().includes(q)) return false
-      return true
-    })
-  }, [tasks, search, statusFilter])
+  /** URL for a filter/page combination — the server does the filtering. */
+  function hrefFor(next: { q?: string; status?: 'all' | TaskStatus; page?: number }) {
+    const params = new URLSearchParams()
+    const q = (next.q ?? query.q).trim()
+    const status = next.status ?? query.status
+    if (q) params.set('q', q)
+    if (status !== 'all') params.set('status', status)
+    if (next.page && next.page > 1) params.set('page', String(next.page))
+    const qs = params.toString()
+    return qs ? `/tasks?${qs}` : '/tasks'
+  }
 
   function handleStatusChange(task: TaskRow, status: TaskStatus) {
     setError(null)
@@ -116,14 +120,23 @@ export function TasksView({
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[220px] flex-1">
+        <form
+          role="search"
+          className="relative min-w-[220px] flex-1"
+          onSubmit={(e) => {
+            e.preventDefault()
+            router.push(hrefFor({ q: search, page: 1 }))
+          }}
+        >
           <input
+            type="search"
+            aria-label="Search tasks"
             className="w-full rounded-lg border border-border bg-background py-2.5 pl-3 pr-3 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30"
-            placeholder="Search tasks…"
+            placeholder="Search tasks — press Enter"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-        </div>
+        </form>
         {isManagerView && (
           <button
             onClick={() => setModal({ mode: 'add' })}
@@ -136,19 +149,18 @@ export function TasksView({
 
       <div className="flex flex-wrap gap-1.5">
         {(['all', 'open', 'in_progress', 'done'] as const).map((s) => (
-          <button
+          <Link
             key={s}
-            type="button"
-            onClick={() => setStatusFilter(s)}
-            aria-pressed={statusFilter === s}
+            href={hrefFor({ status: s })}
+            aria-current={query.status === s ? 'true' : undefined}
             className={`rounded-full border px-3 py-1.5 text-sm font-medium transition ${
-              statusFilter === s
+              query.status === s
                 ? 'border-primary bg-primary/10 text-primary'
                 : 'border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground'
             }`}
           >
             {s === 'all' ? 'All' : STATUS_LABELS[s]}
-          </button>
+          </Link>
         ))}
       </div>
 
@@ -165,14 +177,14 @@ export function TasksView({
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredTasks.length === 0 && (
+              {tasks.length === 0 && (
                 <tr>
                   <td colSpan={isManagerView ? 5 : 3} className="px-4 py-10 text-center text-base text-muted-foreground">
-                    {tasks.length === 0 ? 'No tasks yet. They will appear here once one is created and assigned.' : 'No tasks match your filters.'}
+                    {stats.total === 0 ? 'No tasks yet. They will appear here once one is created and assigned.' : 'No tasks match your filters.'}
                   </td>
                 </tr>
               )}
-              {filteredTasks.map((t) => {
+              {tasks.map((t) => {
                 const overdue = !!t.dueDate && t.dueDate < today && t.status !== 'done'
                 const canUpdateStatus = isManagerView || t.assignedTo === currentMembershipId
                 return (
@@ -235,6 +247,7 @@ export function TasksView({
             </tbody>
           </table>
         </div>
+        <Pager info={paging} label="Tasks" hrefFor={(n) => hrefFor({ page: n })} />
       </div>
 
       {modal && (
