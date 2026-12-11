@@ -7,7 +7,6 @@ import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { SectionTabs } from '@/components/SectionTabs'
 import { NavProgress } from '@/components/NavProgress'
 import { TopBarActions } from '@/components/TopBarActions'
-import { ArenaLogo } from '@/components/ui/ArenaLogo'
 import type { MemberRole } from '@/lib/auth/roles'
 import { cn } from '@/lib/utils/cn'
 
@@ -156,11 +155,7 @@ export function AppShell({
   function brandHeader(compact: boolean) {
     return (
       <>
-        <div className={cn('flex h-12 shrink-0 items-center gap-2 border-b border-border px-4', compact && 'justify-center px-0')}>
-          <ArenaLogo className="size-6 shrink-0" />
-          {!compact && <span className="text-sm font-semibold tracking-tight text-foreground">ArenaOS</span>}
-        </div>
-        <div className={cn('flex shrink-0 items-center gap-2.5 border-b border-border px-4 py-3', compact && 'justify-center px-0')}>
+        <div className={cn('flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-4', compact && 'justify-center px-0')}>
           <TenantMark tenantName={tenantName} logoUrl={logoUrl} />
           {!compact && (
             <div className="min-w-0">
