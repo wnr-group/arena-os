@@ -26,11 +26,16 @@ export function SectionTabs() {
   const ctx = useContext(Ctx)
   const section = ctx ? sectionTabsFor(pathname, ctx) : null
   if (!section) return <div aria-hidden className="mb-6 border-b border-border" />
+  // One tab can be a prefix of its siblings (/dashboard/reports vs /dashboard/reports/pnl):
+  // only the longest match is current.
+  const current = section.tabs
+    .filter((t) => pathname === t.href || pathname.startsWith(t.href + '/'))
+    .sort((a, b) => b.href.length - a.href.length)[0]
   return (
     <nav aria-label={`${section.label} sections`} className="no-print mb-6 border-b border-border">
       <ul className="scrollbar-none -mb-px flex gap-1 overflow-x-auto">
         {section.tabs.map((t) => {
-          const active = pathname === t.href || pathname.startsWith(t.href + '/')
+          const active = t.href === current?.href
           return (
             <li key={t.href} className="shrink-0">
               <Link

@@ -24,14 +24,12 @@ import {
   ListOrdered,
   PiggyBank,
   Receipt,
-  Scale,
   ScanLine,
   ShoppingBag,
   Tags,
   TrendingUp,
   Trophy,
   UserCog,
-  Users,
   UtensilsCrossed,
   Wallet,
   type LucideIcon,
@@ -149,14 +147,8 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard/settings/payroll/salary-structures', label: 'Payroll', icon: Calculator, group: 'finance', can: isOwner, match: ['/dashboard/settings/payroll'], module: 'module.payroll' },
 
   // ── Reports & Insights ──────────────────────────────────────────────────
-  { href: '/dashboard/reports', label: 'Revenue & Bookings', icon: BarChart3, group: 'reports', can: isManager },
-  { href: '/dashboard/reports/sales', label: 'Food & Memberships', icon: UtensilsCrossed, group: 'reports', can: isManager },
-  { href: '/dashboard/reports/restaurant', label: 'Restaurant', icon: Armchair, group: 'reports', can: isManager, industries: RESTAURANT },
-  { href: '/dashboard/reports/tips', label: 'Tips', icon: HandCoins, group: 'reports', can: isManager, industries: RESTAURANT, module: 'module.tips' },
-  { href: '/dashboard/reports/pnl', label: 'Profit & Loss', icon: Scale, group: 'reports', can: isManager },
-  { href: '/dashboard/reports/events', label: 'Event Report', icon: CalendarDays, group: 'reports', can: isManager, module: 'module.events' },
-  { href: '/dashboard/reports/employees', label: 'Employee Report', icon: Users, group: 'reports', can: isManager },
-  { href: '/dashboard/reports/payroll', label: 'Payroll Cost', icon: Calculator, group: 'reports', can: isManager },
+  // One entry; the report pages are reached through the tab strip (SECTION_TABS 'reports').
+  { href: '/dashboard/reports', label: 'Reports', icon: BarChart3, group: 'reports', can: isManager },
 
   // ── Settings ────────────────────────────────────────────────────────────
   { href: '/dashboard/settings/business', label: 'Business Profile', icon: Building2, group: 'settings', can: isOwner },
@@ -230,6 +222,8 @@ export type SectionTab = {
   label: string
   can?: (role: MemberRole) => boolean
   industries?: string[]
+  /** Plan module(s) the tab needs; a list means every one of them. */
+  module?: string | string[]
 }
 
 /**
@@ -263,6 +257,20 @@ export const SECTION_TABS: { id: string; label: string; tabs: SectionTab[] }[] =
       { href: '/dashboard/settings/happy-hours', label: 'Happy hours' },
       { href: '/dashboard/settings/promo-codes', label: 'Promo codes' },
       { href: '/dashboard/settings/loyalty', label: 'Loyalty' },
+    ],
+  },
+  {
+    id: 'reports',
+    label: 'Reports',
+    tabs: [
+      { href: '/dashboard/reports', label: 'Revenue & bookings' },
+      { href: '/dashboard/reports/sales', label: 'Food & memberships' },
+      { href: '/dashboard/reports/restaurant', label: 'Restaurant', industries: RESTAURANT },
+      { href: '/dashboard/reports/tips', label: 'Tips', industries: RESTAURANT, module: 'module.tips' },
+      { href: '/dashboard/reports/pnl', label: 'Profit & loss' },
+      { href: '/dashboard/reports/employees', label: 'Employees' },
+      { href: '/dashboard/reports/payroll', label: 'Payroll cost' },
+      { href: '/dashboard/reports/events', label: 'Events', module: 'module.events' },
     ],
   },
   {
@@ -308,7 +316,10 @@ export function breadcrumbsFor(pathname: string): Crumb[] {
 
   // A tabbed section is its own crumb (Menu › Items), the tab being the page.
   const section = SECTION_TABS.find((s) => s.tabs.some((t) => matchesPrefix(pathname, t.href)))
-  const tab = section?.tabs.find((t) => matchesPrefix(pathname, t.href))
+  // Longest match: /dashboard/reports is a prefix of every other report tab.
+  const tab = section?.tabs
+    .filter((t) => matchesPrefix(pathname, t.href))
+    .sort((x, y) => y.href.length - x.href.length)[0]
   const base = tab?.href ?? item?.href ?? ''
   if (section && tab) {
     crumbs.push({ label: section.label, href: section.tabs[0].href }, { label: tab.label, href: tab.href })
@@ -338,5 +349,7 @@ export function breadcrumbsFor(pathname: string): Crumb[] {
   return crumbs
 }
 
-/** Every plan module a nav entry depends on — what the layout must resolve into `enabledModules`. */
-export const NAV_MODULE_KEYS: string[] = [...new Set(NAV_ITEMS.flatMap((i) => (i.module ? [i.module].flat() : [])))]
+/** Every plan module a nav entry or section tab depends on — what the layout must resolve into `enabledModules`. */
+export const NAV_MODULE_KEYS: string[] = [
+  ...new Set([...NAV_ITEMS, ...SECTION_TABS.flatMap((s) => s.tabs)].flatMap((i) => (i.module ? [i.module].flat() : []))),
+]

@@ -21,7 +21,7 @@ assert.equal(new Set(NAV_ITEMS.map((i) => i.href)).size, NAV_ITEMS.length)
 const owner = hrefs(ctx('owner', 'gaming_cafe', ['module.expenses', 'module.payroll']))
 assert.ok(owner.includes('/dashboard/settings/billing') && owner.includes('/dashboard/settings/payroll/salary-structures') && owner.includes('/dashboard/expenses'))
 const manager = hrefs(ctx('manager'))
-assert.ok(!manager.includes('/dashboard/settings/billing') && !manager.includes('/dashboard/settings/business') && manager.includes('/dashboard/reports/pnl'))
+assert.ok(!manager.includes('/dashboard/settings/billing') && !manager.includes('/dashboard/settings/business') && manager.includes('/dashboard/reports'))
 assert.ok(!manager.includes('/dashboard/expenses'), 'plan module hides Expenses')
 
 // Plan gating: a workspace with no modules sees none of the plan-gated entries.
@@ -34,10 +34,8 @@ const gated = NAV_ITEMS.filter((i) => i.module)
 const everything = hrefs(ctx('owner', 'restaurant', NAV_MODULE_KEYS))
 assert.ok(gated.every((i) => everything.includes(i.href)), 'all gated entries visible with every module')
 // Reports are open to every plan; only the events report also needs the events module.
-for (const h of ['/dashboard/reports', '/dashboard/reports/sales', '/dashboard/reports/restaurant', '/dashboard/reports/pnl', '/dashboard/reports/employees', '/dashboard/reports/payroll']) {
-  assert.ok(none.includes(h), `${h} is shown on every plan`)
-}
-assert.ok(hrefs(ctx('owner', 'restaurant', ['module.events'])).includes('/dashboard/reports/events'))
+assert.ok(none.includes('/dashboard/reports'), 'Reports is shown on every plan')
+assert.ok(sectionTabsFor('/dashboard/reports', ctx('owner', 'restaurant', ['module.events']))?.tabs.some((t) => t.label === 'Events'))
 const cashier = hrefs(ctx('cashier'))
 assert.ok(!cashier.includes('/dashboard/reports') && !cashier.includes('/dashboard/settings/team') && cashier.includes('/dashboard/customers') && cashier.includes('/dashboard/attendance'))
 
@@ -49,8 +47,6 @@ assert.ok(!hrefs(ctx('owner', 'gaming_cafe')).includes('/dashboard/floor'))
 // Longest match: exactly one active entry, parent routes don't steal children.
 const all = NAV_ITEMS
 assert.equal(resolveActiveItem('/dashboard/reports', all)?.href, '/dashboard/reports')
-assert.equal(resolveActiveItem('/dashboard/reports/pnl', all)?.href, '/dashboard/reports/pnl')
-assert.equal(resolveActiveItem('/dashboard/reports/employees', all)?.href, '/dashboard/reports/employees')
 assert.equal(resolveActiveItem('/dashboard/bookings/scan', all)?.href, '/dashboard/bookings/scan')
 assert.equal(resolveActiveItem('/dashboard/bookings', all)?.href, '/dashboard/bookings')
 assert.equal(resolveActiveItem('/dashboard/customers/abc', all)?.href, '/dashboard/customers')
@@ -64,11 +60,15 @@ assert.equal(resolveActiveItem('/dashboard/settings/events/xyz/bracket', all)?.h
 assert.equal(sectionTabsFor('/dashboard/menu/items', ctx('owner', 'restaurant'))?.tabs.length, 3)
 assert.equal(sectionTabsFor('/dashboard/menu/items', ctx('owner'))?.tabs.length, 2)
 assert.equal(sectionTabsFor('/dashboard/settings/loyalty', ctx('manager'))?.tabs.length, 4)
-assert.equal(sectionTabsFor('/dashboard/reports', ctx('owner')), null)
+// Reports: one sidebar entry, a tab strip for the pages (restaurant-only and plan-gated tabs filtered).
+assert.equal(sectionTabsFor('/dashboard/reports/pnl', ctx('owner'))?.tabs.length, 5)
+assert.equal(sectionTabsFor('/dashboard/reports', ctx('owner', 'restaurant', ['module.tips', 'module.events']))?.tabs.length, 8)
+assert.ok(!sectionTabsFor('/dashboard/reports', ctx('owner', 'restaurant'))?.tabs.some((t) => t.label === 'Tips' || t.label === 'Events'))
+assert.equal(resolveActiveItem('/dashboard/reports/pnl', all)?.label, 'Reports')
 
 // Breadcrumbs.
 assert.deepEqual(breadcrumbsFor('/dashboard'), [{ label: 'Overview' }])
-assert.deepEqual(breadcrumbsFor('/dashboard/reports/pnl').map((c) => c.label), ['Overview', 'Reports & Insights', 'Profit & Loss'])
+assert.deepEqual(breadcrumbsFor('/dashboard/reports/pnl').map((c) => c.label), ['Overview', 'Reports & Insights', 'Reports', 'Profit & loss'])
 assert.deepEqual(breadcrumbsFor('/dashboard/menu/items').map((c) => c.label), ['Overview', 'Catalog', 'Menu', 'Items'])
 assert.deepEqual(
   breadcrumbsFor('/dashboard/customers/0b6e5f2a-1111-4222-8333-444455556666').map((c) => c.label),
