@@ -84,7 +84,7 @@ export default async function ResourcesUnitsPage({
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Resources"
-        description={"Add each bookable unit — a specific PS5 station, table or room — under one of your resource types, with its own status and an optional price of its own."}
+        description="Add each individual thing customers can book, like Station 1 or Table 4, under one of your resource types. You can mark each one as available, under maintenance or inactive."
       />
       {types.length === 0 && (
         <InfoNote tone="warning" className="mb-5">

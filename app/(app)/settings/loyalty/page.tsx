@@ -28,7 +28,7 @@ export default async function LoyaltySettingsPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Loyalty Programme"
-        description={"Set how customers earn and spend loyalty points. Changes apply from the next bill; points already earned or spent keep the rate they were given."}
+        description="Choose how customers earn and spend loyalty points. New settings apply from the next bill. Points customers already have keep their old value."
       />
 
       <LoyaltySettingsForm

@@ -75,8 +75,7 @@ export default async function ResourceTypesPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Resource Types"
-        description={<>Set up the kinds of things customers can book — like “PS5 Station” or “Snooker Table” — with a price per
-        hour and a photo.</>}
+        description="A resource type is a kind of thing customers can book, like a PS5 station or a snooker table. Set its price per hour and add a photo here."
       />
       {!isRestaurant && (
         <div className="mt-5">

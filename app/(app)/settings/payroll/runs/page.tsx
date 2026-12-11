@@ -33,8 +33,7 @@ export default async function PayrollRunsPage({ searchParams }: { searchParams: 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Payroll Runs"
-        description={<>Run payroll for a month — net pay is computed from salary structures, attendance and advance recoveries.
-        Owner only.</>}
+        description="Run payroll for a month. Pay is worked out from each employee's salary, attendance and any advance being repaid. Only the owner can see this page."
       />
       <PayrollRunsManager
         period={period}

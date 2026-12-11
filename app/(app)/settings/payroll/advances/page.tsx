@@ -29,8 +29,7 @@ export default async function AdvancesSettingsPage({ searchParams }: { searchPar
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Advances & Loans"
-        description={<>Record an advance and its recovery schedule — payroll runs deduct the instalment until it&rsquo;s repaid. Owner
-        only.</>}
+        description="Record money given to an employee in advance and how it will be paid back. Each payroll run takes out one instalment until it is fully repaid. Only the owner can see this page."
       />
       <AdvancesManager
         advances={advances}

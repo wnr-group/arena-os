@@ -15,7 +15,7 @@ export default async function TaxRatesSettingsPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Tax Rates"
-        description={"Set up the GST/tax rates used when pricing menu items and resources. Create a rate here, then pick it when you add an item."}
+        description="Set up the tax rates (like GST) that get added to your prices. Create a rate here, then choose it when you add a menu item or a resource type."
       />
       <TaxRatesManager
         taxRates={taxRates.map((t) => ({

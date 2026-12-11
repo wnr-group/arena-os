@@ -17,7 +17,7 @@ export default async function PromoCodesSettingsPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Promo Codes"
-        description={"Create discount codes your cashiers can apply when billing a customer."}
+        description="Create discount codes that your staff can enter at billing to give a customer a discount."
       />
       <PromoCodesManager
         currency={ctx.tenant.currency}

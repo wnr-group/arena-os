@@ -82,7 +82,7 @@ export default async function MenuItemsPage({
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Menu Items"
-        description={"Everything you sell, with its price, tax rate, photo and availability. Add your items here, then place them in Categories."}
+        description="These are the dishes and drinks you sell. Set a price, a photo and whether each one is available. Every item goes under a category."
       />
       <MenuItemsManager
         currency={ctx.tenant.currency}

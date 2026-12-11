@@ -46,7 +46,7 @@ export default async function ModifierGroupsPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Modifiers"
-        description={"Modifiers are the choices customers add to a dish — sizes, toppings, spice level. Build a group once, then attach it to every menu item that offers it."}
+        description="Modifiers are the extra choices a customer can make, like size, toppings or spice level. Create a group of choices once, then add it to every item that offers them."
       />
       <ModifierGroupsManager currency={ctx.tenant.currency} groups={groups} />
     </div>

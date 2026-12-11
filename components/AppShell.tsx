@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { LogOut, Menu, X, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar'
 import { Breadcrumbs } from '@/components/Breadcrumbs'
-import { SectionTabs } from '@/components/SectionTabs'
+import { SectionTabsProvider } from '@/components/SectionTabs'
 import { NavProgress } from '@/components/NavProgress'
 import { TopBarActions } from '@/components/TopBarActions'
 import type { MemberRole } from '@/lib/auth/roles'
@@ -247,10 +247,8 @@ export function AppShell({
           <TopBarActions walkinsEnabled={walkinsEnabled} branchId={branchId} />
         </header>
 
-        <SectionTabs role={role} industry={industry} enabledModules={enabledModules} />
-
         <main id="app-main-scroll" className="min-w-0 flex-1 overflow-y-auto bg-background/50">
-          {children}
+          <SectionTabsProvider value={{ role, industry, enabledModules }}>{children}</SectionTabsProvider>
         </main>
       </div>
     </div>
