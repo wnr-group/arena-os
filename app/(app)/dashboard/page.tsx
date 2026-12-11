@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowRight, CalendarDays, Boxes, Check, Clock, Sparkles } from 'lucide-react'
+import { ArrowRight, Boxes } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
 import { ROLE_LABELS, isManager } from '@/lib/auth/roles'
 import { getOnboardingProgress } from '@/lib/onboarding/checklist'
@@ -38,129 +38,81 @@ export default async function DashboardPage() {
   const jumpTo = groups.flatMap((g) => g.items).slice(0, 5)
 
   return (
-    <div className="page-enter pb-12">
-      {/* Hero — deep wine panel, copy on the left, quick-jump card on the right */}
-      <section className="relative overflow-hidden bg-[linear-gradient(135deg,#3a0f1c_0%,#6f1a34_55%,#2a1015_100%)] text-white">
-        <div className="pointer-events-none absolute -right-24 -top-24 size-96 rounded-full bg-white/5 blur-3xl" />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[1.1fr_1fr] lg:px-8">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider">
-              <Sparkles size={12} aria-hidden /> {ROLE_LABELS[role]} workspace
-            </span>
-            <h1 className="mt-5 text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl">
-              Welcome back to {tenant.name}
-            </h1>
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-white/80 sm:text-lg">
-              Follow your day from the first booking to the last bill. Every step below links straight to the page you need.
-            </p>
-            <span className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-sm">
-              <Clock size={14} aria-hidden /> Everything is one click away
-            </span>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link
-                href="/bookings"
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#3a0f1c] shadow-sm transition hover:bg-white/90"
-              >
-                Open bookings <ArrowRight size={15} aria-hidden />
-              </Link>
-              {isManager(role) && (
-                <Link
-                  href="/settings/resources"
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/30 px-5 py-3 text-sm font-semibold transition hover:bg-white/10"
-                >
-                  <Boxes size={15} aria-hidden /> Manage resources
-                </Link>
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-card p-5 text-foreground shadow-2xl">
-            <p className="flex items-center gap-2 text-sm font-semibold">
-              <CalendarDays size={15} className="text-primary" aria-hidden /> Jump straight to
-            </p>
-            <ul className="mt-3 space-y-1.5">
-              {jumpTo.map((item) => {
-                const Icon = item.icon
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      className="group flex items-center gap-3 rounded-lg bg-muted/60 px-3 py-2.5 text-sm font-medium transition hover:bg-accent hover:text-primary"
-                    >
-                      <span className="flex size-7 items-center justify-center rounded-md bg-primary/10 text-primary">
-                        <Icon size={14} aria-hidden />
-                      </span>
-                      {item.label}
-                      <ArrowRight size={14} aria-hidden className="ml-auto opacity-0 transition group-hover:opacity-100" />
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-            <p className="mt-3 text-xs text-muted-foreground">Pages shown are the ones your role can open.</p>
-          </div>
+    <div className="page-enter mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{ROLE_LABELS[role]} workspace</p>
+          <h1 className="mt-1 truncate text-2xl font-bold tracking-tight sm:text-3xl">Welcome back, {tenant.name}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Pick up where you left off — everything is a click away.</p>
         </div>
-      </section>
-
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <OnboardingChecklist progress={onboarding} />
-
-        {/* Step by step */}
-        <div className="mt-14 text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">From setup to close</p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight">Your day, step by step</h2>
-          <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">
-            The sections follow how a day actually runs. Open any page to carry on from there.
-          </p>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/bookings"
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-90"
+          >
+            Open bookings <ArrowRight size={15} aria-hidden />
+          </Link>
+          {isManager(role) && (
+            <Link
+              href="/settings/resources"
+              className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-semibold transition hover:bg-accent hover:text-primary"
+            >
+              <Boxes size={15} aria-hidden /> Manage resources
+            </Link>
+          )}
         </div>
+      </header>
 
-        <div className="mt-8 space-y-6">
-          {groups.map((group, i) => {
-            const step = STEPS[group.id]!
+      <OnboardingChecklist progress={onboarding} />
+
+      {jumpTo.length > 0 && (
+        <section aria-label="Quick links" className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {jumpTo.map((item) => {
+            const Icon = item.icon
             return (
-              <article key={group.id} className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
-                <div className="grid gap-6 p-6 sm:p-8 lg:grid-cols-[1.4fr_1fr]">
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <span className="flex size-11 items-center justify-center rounded-xl bg-accent text-base font-bold tabular-nums text-primary">
-                        {String(i + 1).padStart(2, '0')}
-                      </span>
-                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{step.eyebrow}</span>
-                    </div>
-                    <h3 className="mt-4 text-2xl font-bold tracking-tight">{step.title}</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-base">{step.blurb}</p>
-                  </div>
-                  <ul className="space-y-2.5 self-center">
-                    {group.items.slice(0, 4).map((item) => (
-                      <li key={item.href}>
-                        <Link href={item.href} className="group flex items-center gap-2.5 text-sm font-medium transition hover:text-primary">
-                          <Check size={16} className="shrink-0 text-primary" aria-hidden />
-                          {item.label}
-                          <ArrowRight size={13} aria-hidden className="opacity-0 transition group-hover:opacity-100" />
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="flex flex-wrap gap-2 border-t border-border bg-accent/50 px-6 py-4 sm:px-8">
-                  {group.items.map((item) => {
-                    const Icon = item.icon
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className="panel-lift inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-sm font-medium"
-                      >
-                        <Icon size={14} className="text-primary" aria-hidden />
-                        {item.label}
-                      </Link>
-                    )
-                  })}
-                </div>
-              </article>
+              <Link
+                key={item.href}
+                href={item.href}
+                className="panel-lift group flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-sm font-semibold"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
+                  <Icon size={17} aria-hidden />
+                </span>
+                <span className="truncate">{item.label}</span>
+              </Link>
             )
           })}
-        </div>
+        </section>
+      )}
+
+      <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {groups.map((group) => {
+          const step = STEPS[group.id]!
+          return (
+            <article key={group.id} className="flex flex-col rounded-2xl border border-border bg-card p-5 shadow-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">{step.eyebrow}</p>
+              <h2 className="mt-1 text-lg font-bold tracking-tight">{step.title}</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{step.blurb}</p>
+              <ul className="mt-4 flex flex-1 flex-col gap-1 border-t border-border pt-3">
+                {group.items.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        className="group flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm font-medium transition hover:bg-accent hover:text-primary"
+                      >
+                        <Icon size={15} className="shrink-0 text-primary" aria-hidden />
+                        <span className="truncate">{item.label}</span>
+                        <ArrowRight size={13} aria-hidden className="ml-auto opacity-0 transition group-hover:opacity-100" />
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </article>
+          )
+        })}
       </div>
     </div>
   )
