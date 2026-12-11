@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { sectionTabsFor } from '@/lib/nav/tenant-nav'
 import type { MemberRole } from '@/lib/auth/roles'
-import { LinkPending } from '@/components/LinkPending'
 import { cn } from '@/lib/utils/cn'
 
 /**
@@ -42,7 +41,6 @@ export function SectionTabs({
                 )}
               >
                 {t.label}
-                <LinkPending />
               </Link>
             </li>
           )

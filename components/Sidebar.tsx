@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LinkPending } from '@/components/LinkPending'
 import { cn } from '@/lib/utils/cn'
 import type { MemberRole } from '@/lib/auth/roles'
 import { resolveActiveItem, visibleNavGroups } from '@/lib/nav/tenant-nav'
@@ -86,7 +85,6 @@ export function Sidebar({
               >
                 <Icon size={18} className="shrink-0" aria-hidden />
                 {!collapsed && <span className="truncate">{item.label}</span>}
-                {!collapsed && <LinkPending />}
               </Link>
             )
           })}
