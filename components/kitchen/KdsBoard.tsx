@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Bell, Check, Clock, Flame, Loader2, MapPin, PackageX, Pause, Printer, RotateCcw, Smartphone, Undo2 } from 'lucide-react'
+import { Bell, Check, ChefHat, Clock, Flame, Loader2, MapPin, PackageX, Pause, Printer, RotateCcw, Smartphone, Undo2 } from 'lucide-react'
 import { bumpKot, bumpKotItem, fireCourse, recallKot, recallKotItem } from '@/lib/actions/kds'
 import { updateKotStatus } from '@/lib/actions/kots'
 import type { KdsBoard as KdsBoardData, KdsTicket } from '@/lib/kots/kds-data'
@@ -81,10 +81,12 @@ export function KdsBoard({
     [router],
   )
 
-  const active = tickets
-    .filter((t) => t.status !== 'ready')
-    .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
-  const ready = tickets.filter((t) => t.status === 'ready')
+  const byAge = (a: KdsTicket, b: KdsTicket) => a.startedAt.localeCompare(b.startedAt)
+  // Tickets nobody has touched yet, tickets being cooked, tickets waiting to run.
+  const fresh = tickets.filter((t) => t.status === 'pending').sort(byAge)
+  const cooking = tickets.filter((t) => t.status === 'preparing').sort(byAge)
+  const active = [...fresh, ...cooking]
+  const ready = tickets.filter((t) => t.status === 'ready').sort(byAge)
 
   return (
     <div className="mt-5 space-y-5">
@@ -136,19 +138,13 @@ export function KdsBoard({
 
       <div className="grid gap-5 lg:grid-cols-[1fr_17rem]">
         <div className="space-y-7">
-          {active.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border bg-muted/20 p-14 text-center text-base text-muted-foreground">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
-                <Check size={24} />
-              </span>
-              All clear. New tickets appear here the moment they&apos;re fired.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 2xl:grid-cols-3">
-              {active.map((t) => (
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+            <Column title="New" hint="Just arrived" tone="amber" count={fresh.length}>
+              {fresh.map((t) => (
                 <TicketCard
                   key={t.kotId}
                   ticket={t}
+                  stage="new"
                   elapsedMs={now + offset - new Date(t.startedAt).getTime()}
                   warn={settings.warnMinutes}
                   late={settings.lateMinutes}
@@ -161,8 +157,66 @@ export function KdsBoard({
                   run={run}
                 />
               ))}
-            </div>
-          )}
+            </Column>
+            <Column title="Preparing" hint="Being cooked" tone="blue" count={cooking.length}>
+              {cooking.map((t) => (
+                <TicketCard
+                  key={t.kotId}
+                  ticket={t}
+                  stage="cooking"
+                  elapsedMs={now + offset - new Date(t.startedAt).getTime()}
+                  warn={settings.warnMinutes}
+                  late={settings.lateMinutes}
+                  busy={busy}
+                  canBump={canBump}
+                  canFire={canFire}
+                  scope={scope}
+                  showStation={scope === undefined && settings.stationsEnabled}
+                  flagUnrouted={settings.stationsEnabled}
+                  run={run}
+                />
+              ))}
+            </Column>
+            <Column title="Ready" hint="Waiting to be served" tone="emerald" count={ready.length}>
+              {ready.map((t) => (
+                <div key={t.kotId} className="rounded-2xl border border-emerald-500/50 bg-emerald-500/5 p-4 shadow-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-base font-semibold">
+                      {t.kotNumber}
+                      {t.tableName ? ` · ${t.tableName}` : ''}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {t.items.reduce((n, i) => n + i.qty, 0)} items
+                    </span>
+                  </div>
+                  <HeldGroups ticket={t} busy={busy} canFire={canFire} run={run} />
+                  <div className="mt-3 flex gap-2">
+                    {canBump && (
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => run(t.kotId, () => recallKot(t.kotId))}
+                        className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-background text-sm font-medium hover:bg-muted disabled:opacity-50"
+                      >
+                        {busy === t.kotId ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />}
+                        Recall
+                      </button>
+                    )}
+                    {canBump && (
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => run(t.kotId, () => updateKotStatus(t.kotId, 'served'))}
+                        className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        <Check size={16} /> Served
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </Column>
+          </div>
 
           {heldOnly.length > 0 && (
             <section aria-label="On hold">
@@ -177,53 +231,6 @@ export function KdsBoard({
                       {t.tableName ? ` · ${t.tableName}` : ''}
                     </p>
                     <HeldGroups ticket={t} busy={busy} canFire={canFire} run={run} />
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {ready.length > 0 && (
-            <section aria-label="Ready to run">
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-emerald-600">
-                <Bell size={16} /> Ready to run
-              </h2>
-              <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 2xl:grid-cols-3">
-                {ready.map((t) => (
-                  <div key={t.kotId} className="rounded-2xl border border-emerald-500/50 bg-emerald-500/5 p-4 shadow-sm">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-base font-semibold">
-                        {t.kotNumber}
-                        {t.tableName ? ` · ${t.tableName}` : ''}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {t.items.reduce((n, i) => n + i.qty, 0)} items
-                      </span>
-                    </div>
-                    <HeldGroups ticket={t} busy={busy} canFire={canFire} run={run} />
-                    <div className="mt-3 flex gap-2">
-                      {canBump && (
-                        <button
-                          type="button"
-                          disabled={busy !== null}
-                          onClick={() => run(t.kotId, () => recallKot(t.kotId))}
-                          className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-background text-sm font-medium hover:bg-muted disabled:opacity-50"
-                        >
-                          {busy === t.kotId ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />}
-                          Recall
-                        </button>
-                      )}
-                      {canBump && (
-                        <button
-                          type="button"
-                          disabled={busy !== null}
-                          onClick={() => run(t.kotId, () => updateKotStatus(t.kotId, 'served'))}
-                          className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-                        >
-                          <Check size={16} /> Served
-                        </button>
-                      )}
-                    </div>
                   </div>
                 ))}
               </div>
@@ -260,6 +267,7 @@ export function KdsBoard({
 
 function TicketCard({
   ticket,
+  stage,
   elapsedMs,
   warn,
   late,
@@ -272,6 +280,8 @@ function TicketCard({
   run,
 }: {
   ticket: KdsTicket
+  /** Which column the card sits in — decides the main button. */
+  stage: 'new' | 'cooking'
   elapsedMs: number
   warn: number
   late: number
@@ -406,7 +416,18 @@ function TicketCard({
 
       <HeldGroups ticket={ticket} busy={busy} canFire={canFire} run={run} />
 
-      {canBump && (
+      {canBump && stage === 'new' && (
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => run(ticket.kotId, () => updateKotStatus(ticket.kotId, 'preparing'))}
+          className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-sm transition hover:shadow-md hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+        >
+          {busy === ticket.kotId ? <Loader2 size={16} className="animate-spin" /> : <ChefHat size={16} />}
+          Start cooking
+        </button>
+      )}
+      {canBump && stage === 'cooking' && (
         <button
           type="button"
           disabled={busy !== null}
@@ -414,10 +435,56 @@ function TicketCard({
           className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-sm transition hover:shadow-md hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
         >
           {busy === ticket.kotId ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-          Bump ticket{left < ticket.items.length ? ` (${left} left)` : ''}
+          Mark ready{left < ticket.items.length ? ` (${left} left)` : ''}
         </button>
       )}
     </div>
+  )
+}
+
+const COLUMN_TONE = {
+  amber: { head: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500' },
+  blue: { head: 'text-blue-700 dark:text-blue-400', dot: 'bg-blue-500' },
+  emerald: { head: 'text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-500' },
+} as const
+
+/** One status lane of the board: a heading with a live count, then its tickets. */
+function Column({
+  title,
+  hint,
+  tone,
+  count,
+  children,
+}: {
+  title: string
+  hint: string
+  tone: keyof typeof COLUMN_TONE
+  count: number
+  children: React.ReactNode
+}) {
+  const t = COLUMN_TONE[tone]
+  return (
+    <section aria-label={`${title} tickets`} className="min-h-40 rounded-2xl border border-border bg-muted/30 p-3">
+      <header className="mb-3 flex items-center justify-between gap-2 px-1">
+        <h2 className={`flex items-center gap-2 text-sm font-semibold ${t.head}`}>
+          <span aria-hidden className={`size-2 rounded-full ${t.dot}`} />
+          {title}
+          <span className="text-xs font-normal text-muted-foreground">· {hint}</span>
+        </h2>
+        <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-background px-2 py-0.5 text-xs font-semibold tabular-nums shadow-sm ring-1 ring-border">
+          {count}
+        </span>
+      </header>
+      <div className="space-y-3">
+        {count === 0 ? (
+          <p className="rounded-xl border border-dashed border-border px-3 py-8 text-center text-sm text-muted-foreground">
+            No tickets
+          </p>
+        ) : (
+          children
+        )}
+      </div>
+    </section>
   )
 }
 
