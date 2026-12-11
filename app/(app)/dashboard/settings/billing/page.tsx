@@ -36,7 +36,7 @@ export default async function BillingSettingsPage() {
   const portal = await getBillingPortal(ctx)
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Billing"
         description={<>What {ctx.tenant.name} pays Arena OS — your plan, what it includes, and your invoices.</>}
       />

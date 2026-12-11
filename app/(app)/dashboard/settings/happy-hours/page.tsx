@@ -13,7 +13,7 @@ export default async function HappyHoursSettingsPage() {
   const happyHours = await listHappyHours(ctx)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Happy Hours"
         description="Offer a discount during set times, like 20% off drinks from 4 to 6 pm. The discount is taken off the bill automatically for the items you pick."
       />

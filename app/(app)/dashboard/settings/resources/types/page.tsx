@@ -73,7 +73,7 @@ export default async function ResourceTypesPage() {
   const isRestaurant = ctx.tenant.industry === 'restaurant'
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Resource Types"
         description="A resource type is a kind of thing customers can book, like a PS5 station or a snooker table. Set its price per hour and add a photo here."
       />

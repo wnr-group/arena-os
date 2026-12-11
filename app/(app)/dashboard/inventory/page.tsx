@@ -38,7 +38,7 @@ export default async function InventoryPage() {
   ])
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <div className="px-4 py-8 sm:px-6">
       <PageHeader title="Inventory"
         description={"Keep track of what's in stock and link dishes to their ingredients. When a dish is sold, its ingredients come off your stock automatically."}
       />

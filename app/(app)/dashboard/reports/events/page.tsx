@@ -82,7 +82,7 @@ export default async function EventsReportPage({ searchParams }: { searchParams:
   ]
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Events"
         description={"See how many people came to each event and how much entry-fee revenue it made. Only entries confirmed by the payment gateway count as revenue."}
       />

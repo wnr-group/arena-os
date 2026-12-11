@@ -41,7 +41,7 @@ export default async function PrintersPage() {
   ])
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Printers"
         description={"Connect network receipt printers (Star CloudPRNT) to print kitchen tickets and bills automatically. No printer set up? Browser printing keeps working."}
       />

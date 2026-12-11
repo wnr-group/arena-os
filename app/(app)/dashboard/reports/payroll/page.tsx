@@ -46,7 +46,7 @@ export default async function PayrollCostReportPage({ searchParams }: { searchPa
   }))
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Payroll Cost Report"
         description={<>Total wage bill for {formatPayrollPeriod(from)} – {formatPayrollPeriod(to)}, aggregated from posted payslips.</>}
       />

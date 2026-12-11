@@ -248,7 +248,10 @@ export function AppShell({
         </header>
 
         <main id="app-main-scroll" className="min-w-0 flex-1 overflow-y-auto bg-background/50">
-          <SectionTabsProvider value={{ role, industry, enabledModules }}>{children}</SectionTabsProvider>
+          <SectionTabsProvider value={{ role, industry, enabledModules }}>
+            {/* One width cap for every page, as store-forge does: pages fill it rather than each choosing a narrower max-w. */}
+            <div className="mx-auto w-full max-w-screen-2xl">{children}</div>
+          </SectionTabsProvider>
         </main>
       </div>
     </div>

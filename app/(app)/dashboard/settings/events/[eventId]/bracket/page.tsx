@@ -50,7 +50,7 @@ export default async function EventBracketPage({
   const names = Object.fromEntries(bracket.participants.map((p) => [p.registrationId, p.name]))
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <Link
         href={`/dashboard/settings/events/${event.id}`}
         className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition hover:text-foreground"

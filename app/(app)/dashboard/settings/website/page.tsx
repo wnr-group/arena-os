@@ -23,7 +23,7 @@ export default async function WebsiteSettingsPage() {
   const publishStatus = computePublishStatus(sections, settings, published.publishedSnapshot)
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Website"
         description={<>Build your public homepage from ready-made sections — drag to reorder, brand it, preview, then publish.</>}
       />

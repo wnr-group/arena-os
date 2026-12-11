@@ -24,7 +24,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
   const rows = await getPerformanceSummary(ctx, from, to)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Performance"
         description={"See who's showing up and getting tasks done. Pick a date range to compare attendance and task completion across your team."}
       />

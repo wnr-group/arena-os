@@ -38,7 +38,7 @@ export default async function IncomePage({ searchParams }: { searchParams: Promi
   const list = await listIncome(ctx, { from: range.start, to: range.end })
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Other income"
         description={`Record money ${ctx.tenant.name} received that isn't a sale — investment, interest, refunds. It shows on the Profit & Loss report only, never in Revenue. Owners and managers only.`}
       />

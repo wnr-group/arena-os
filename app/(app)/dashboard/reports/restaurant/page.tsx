@@ -40,7 +40,7 @@ export default async function RestaurantReportPage({ searchParams }: { searchPar
   const maxMix = Math.max(...r.menuMix.map((m) => m.grossRevenue), 0)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Restaurant reports"
         description={<>How {ctx.tenant.name} runs: table turnover, spend per guest, busy hours, what sells, what is voided, and each server.</>}
       />

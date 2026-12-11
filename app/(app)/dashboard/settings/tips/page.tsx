@@ -67,7 +67,7 @@ export default async function TipsSettingsPage({ searchParams }: { searchParams:
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <div className="px-4 py-8 sm:px-6">
       <PageHeader title="Tips"
         description={<>Decide how tips are shared, then pay them out each month through payroll. The amounts are worked out from tips taken at checkout, the
         server on each table, and hours clocked in.</>}

@@ -38,7 +38,7 @@ export default async function DashboardPage() {
   const jumpTo = groups.flatMap((g) => g.items).slice(0, 5)
 
   return (
-    <div className="page-enter mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+    <div className="page-enter px-4 pb-12 pt-6 sm:px-6 sm:pt-8 lg:px-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{ROLE_LABELS[role]} workspace</p>

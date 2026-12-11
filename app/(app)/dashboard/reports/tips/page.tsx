@@ -41,7 +41,7 @@ export default async function TipsReportPage({ searchParams }: { searchParams: P
   ]
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Tips"
         description={`Tips left at ${ctx.tenant.name}, by server and by day. Tips aren't revenue — they go to your team. Sharing rules and monthly payouts are under Settings → Tip Payouts.`}
       />

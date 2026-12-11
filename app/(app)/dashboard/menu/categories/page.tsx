@@ -13,7 +13,7 @@ export default async function MenuCategoriesPage() {
   const categories = await listMenuCategories(ctx)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Menu Categories"
         description="Categories are the headings on your menu, like Starters, Mains or Drinks. Add your categories first, then put each menu item under one."
       />

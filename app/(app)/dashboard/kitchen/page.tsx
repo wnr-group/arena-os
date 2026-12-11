@@ -134,7 +134,7 @@ export default async function KitchenPage({
     }))
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader
         title="Kitchen"
         description="Tickets for orders being prepared. Move each one forward as it is cooked and ready. The list refreshes by itself every few seconds."

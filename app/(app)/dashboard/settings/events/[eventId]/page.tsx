@@ -58,7 +58,7 @@ export default async function EventEntrantsPage({
   const noun = event.registrationMode === 'team' ? 'teams' : 'entrants'
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <Link
         href="/dashboard/settings/events"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition hover:text-foreground"

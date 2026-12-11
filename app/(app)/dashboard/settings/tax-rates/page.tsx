@@ -13,7 +13,7 @@ export default async function TaxRatesSettingsPage() {
   const taxRates = await listTaxRates(ctx)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Tax Rates"
         description="Set up the tax rates (like GST) that get added to your prices. Create a rate here, then choose it when you add a menu item or a resource type."
       />

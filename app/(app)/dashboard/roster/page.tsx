@@ -37,7 +37,7 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
   const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(weekStart, i))
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Roster"
         description={`Plan the week's shifts for ${branch.name}. Use the arrows to move between weeks.`}
       />

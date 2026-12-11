@@ -27,7 +27,7 @@ export default async function TeamPage() {
   )
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Team"
         description={`Add the people who work at ${ctx.tenant.name} and choose what each can do. A person's role decides which pages and actions they can use.`}
       />

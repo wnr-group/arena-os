@@ -130,7 +130,7 @@ export function ReservationsView({
     .reduce((n, x) => n + (x.r.partySize ?? 0), 0)
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <div className="px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Reservations</h1>

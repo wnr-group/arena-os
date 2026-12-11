@@ -22,7 +22,7 @@ export default async function MyPayslipsPage({ searchParams }: { searchParams: P
   const money = (n: string) => formatMoney(Number(n), ctx.tenant.currency)
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="My Payslips"
         description={<>Payslips generated for you by a payroll run, most recent first.</>}
       />

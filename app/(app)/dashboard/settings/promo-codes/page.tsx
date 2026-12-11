@@ -15,7 +15,7 @@ export default async function PromoCodesSettingsPage() {
   const promos = await listPromoCodes(ctx)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Promo Codes"
         description="Create discount codes that your staff can enter at billing to give a customer a discount."
       />

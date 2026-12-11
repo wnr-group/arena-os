@@ -61,7 +61,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const vendors = await listVendorOptions(ctx)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Expenses"
         description={`Record what ${ctx.tenant.name} spends — rent, supplies, repairs — and filter by date, category or vendor to see where the money goes. Owners and managers only.`}
       />

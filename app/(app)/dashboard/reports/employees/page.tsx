@@ -25,7 +25,7 @@ export default async function EmployeeReportPage({ searchParams }: { searchParam
   const rows = await getEmployeeAnalytics(ctx, from, to)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Employee Analytics"
         description={<>See who&rsquo;s billing the most, who&rsquo;s taking the bookings, and attendance at a glance for {ctx.tenant.name}.</>}
       />

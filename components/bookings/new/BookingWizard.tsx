@@ -78,7 +78,7 @@ export function BookingWizard({
   const [tab, setTab] = useState<'walkin' | 'future'>(initialTab)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <Link
         href="/dashboard/bookings"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition hover:text-foreground"

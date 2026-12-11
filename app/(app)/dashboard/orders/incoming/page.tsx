@@ -32,7 +32,7 @@ export default async function IncomingOrdersPage() {
   ])
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Incoming orders"
         description={"New online orders waiting for your decision. Accept or reject each one — the list refreshes by itself every few seconds."}
       />

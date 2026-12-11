@@ -34,7 +34,7 @@ export default async function StationsPage() {
   }))
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Kitchen stations"
         description={"Send each dish to the right kitchen screen — grill, bar, dessert. A dish's own station is used first, otherwise its category's. Orders already in the kitchen keep the station they were sent to."}
       />

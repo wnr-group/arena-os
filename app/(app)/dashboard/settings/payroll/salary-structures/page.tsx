@@ -22,7 +22,7 @@ export default async function SalaryStructuresSettingsPage() {
   const [structures, staff] = await Promise.all([listSalaryStructures(ctx), listActiveMembers(ctx)])
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Salary Structures"
         description="Set each employee's basic pay, extra allowances and deductions. Payroll uses these numbers to work out salaries. Only the owner can see this page."
       />

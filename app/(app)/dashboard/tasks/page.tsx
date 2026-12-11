@@ -32,7 +32,7 @@ export default async function TasksPage({
   }))
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Tasks"
         description={manager ? 'Assign work to your team and track what is done, in progress or overdue.' : 'The tasks assigned to you. Update the status as you work through them.'}
       />

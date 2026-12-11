@@ -15,7 +15,7 @@ export default async function MembershipPlansSettingsPage() {
   const plans = await listMembershipPlans(ctx)
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Membership Plans"
         description={"Create the membership plans customers can buy — set the price, how long it lasts and the benefits it gives."}
       />

@@ -27,7 +27,7 @@ export default async function SectionsSettingsPage() {
   const [servers, config] = await Promise.all([listServers(ctx), getSectionConfig(ctx, branch.id)])
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader title="Floor sections & servers"
         description={<>Organise the floor into areas and say who is serving where. Each table session records its server, so sales and tips can be traced to them.</>}
       />
