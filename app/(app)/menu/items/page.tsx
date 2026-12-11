@@ -4,15 +4,22 @@ import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import {
   listMenuCategories,
-  listMenuItems,
+  listMenuItemsPage,
+  MENU_ITEM_STATUSES,
+  type MenuItemStatusFilter,
   listTaxRates,
   listModifierGroups,
   listMenuItemModifierGroupLinks,
 } from '@/lib/menu/data'
 import { findScopeDefaultTaxRate } from '@/lib/tax-rates/resolve'
 import { MenuItemsManager } from '@/components/settings/MenuItemsManager'
+import { Pager } from '@/components/reports/Pager'
 
-export default async function MenuItemsPage() {
+export default async function MenuItemsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; category?: string; status?: string; page?: string }>
+}) {
   const ctx = await getActiveContext()
   if (!ctx) return null
   if (!isManager(ctx.role)) redirect('/dashboard')
@@ -21,13 +28,40 @@ export default async function MenuItemsPage() {
   // queries entirely for every other industry, same scoping as /floor and
   // /orders/void-requests.
   const isRestaurant = ctx.tenant.industry === 'restaurant'
-  const [categories, items, taxRates, modifierGroupRows, itemGroupLinks] = await Promise.all([
+  const sp = await searchParams
+  const q = sp.q?.trim() ?? ''
+  const status = MENU_ITEM_STATUSES.find((s): s is MenuItemStatusFilter => s === sp.status)
+
+  const [categories, taxRates, modifierGroupRows] = await Promise.all([
     listMenuCategories(ctx),
-    listMenuItems(ctx),
     listTaxRates(ctx),
     isRestaurant ? listModifierGroups(ctx) : Promise.resolve([]),
-    isRestaurant ? listMenuItemModifierGroupLinks(ctx) : Promise.resolve([]),
   ])
+  // An unknown ?category= is ignored rather than filtering the list to nothing.
+  const categoryId = categories.find((c) => c.id === sp.category)?.id
+  const { rows: items, stats, ...paging } = await listMenuItemsPage(ctx, {
+    q,
+    categoryId,
+    status,
+    page: Number(sp.page) || 1,
+  })
+  // Modifier links only for the items on this page.
+  const itemGroupLinks = isRestaurant
+    ? await listMenuItemModifierGroupLinks(
+        ctx,
+        items.map((i) => i.id),
+      )
+    : []
+
+  const hrefFor = (n: number) => {
+    const params = new URLSearchParams()
+    if (q) params.set('q', q)
+    if (categoryId) params.set('category', categoryId)
+    if (status) params.set('status', status)
+    if (n > 1) params.set('page', String(n))
+    const qs = params.toString()
+    return qs ? `/menu/items?${qs}` : '/menu/items'
+  }
 
   // Dedupe to one row per group (listModifierGroups is one row per option).
   const modifierGroupsById = new Map<string, { id: string; name: string }>()
@@ -72,6 +106,9 @@ export default async function MenuItemsPage() {
           taxRateId: i.taxRateId,
           taxRateName: i.taxRateName,
         }))}
+        stats={stats}
+        query={{ q, categoryId: categoryId ?? 'all', status: status ?? 'all', total: paging.total }}
+        pager={<Pager info={paging} label="Menu items" hrefFor={hrefFor} />}
         modifierGroups={[...modifierGroupsById.values()]}
         itemModifierGroupIds={itemModifierGroupIds}
         showModifiers={isRestaurant}

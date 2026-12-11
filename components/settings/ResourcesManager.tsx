@@ -78,6 +78,9 @@ export function ResourcesManager({
   industry,
   types,
   resources,
+  stats,
+  query,
+  pager,
   setupsByResource,
 }: {
   branchId: string
@@ -86,7 +89,13 @@ export function ResourcesManager({
    *  restaurant tenants only, every other industry's dialog is unaffected. */
   industry: string
   types: TypeOption[]
+  /** One page of resources, already searched and filtered on the server. */
   resources: ResourceRow[]
+  /** Counts across every resource in the branch — not just this page. */
+  stats: { total: number; available: number; maintenance: number; inactive: number }
+  query: { q: string; typeId: string; status: 'all' | ResourceStatus; total: number }
+  /** Server-rendered pager, shown under the list. */
+  pager?: React.ReactNode
   /** M24 #3 — every resource's named setups, keyed by resourceId. A resource
    *  with none simply gets an empty editor ("no setups yet"), not an error. */
   setupsByResource: Record<string, ResourceSetupRow[]>
@@ -111,9 +120,22 @@ export function ResourcesManager({
   // tenant it doesn't apply to.
   const showSetups = industryHasStudioSetups(industry)
   const [view, setView] = useState<View>(isRestaurant ? 'table' : 'grid')
-  const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState<string>('all')
-  const [statusFilter, setStatusFilter] = useState<'all' | ResourceStatus>('all')
+  const [search, setSearch] = useState(query.q)
+  const typeFilter = query.typeId
+  const statusFilter = query.status
+
+  /** URL for a filter combination — the server does the searching and filtering. */
+  function hrefFor(next: { q?: string; typeId?: string; status?: 'all' | ResourceStatus }) {
+    const params = new URLSearchParams()
+    const q = (next.q ?? query.q).trim()
+    const typeId = next.typeId ?? query.typeId
+    const status = next.status ?? query.status
+    if (q) params.set('q', q)
+    if (typeId !== 'all') params.set('type', typeId)
+    if (status !== 'all') params.set('status', status)
+    const qs = params.toString()
+    return qs ? `/settings/resources/units?${qs}` : '/settings/resources/units'
+  }
 
   /** Run a server action, surfacing its error via toast or refreshing + calling onSuccess. */
   const run: Run = (fn, onSuccess, onSettled) => {
@@ -129,35 +151,16 @@ export function ResourcesManager({
     })
   }
 
-  const stats = useMemo(() => {
-    const total = resources.length
-    const available = resources.filter((r) => r.status === 'available').length
-    const maintenance = resources.filter((r) => r.status === 'maintenance').length
-    const inactive = resources.filter((r) => r.status === 'inactive').length
-    return { total, available, maintenance, inactive }
-  }, [resources])
-
   // Inactive types are retired — don't offer them as a filter, even if
   // existing resources still reference one (those stay visible under "All
   // types", they just don't get their own tab).
   const filterableTypes = useMemo(() => types.filter((t) => t.isActive), [types])
 
-  const filteredResources = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return resources.filter((row) => {
-      if (typeFilter !== 'all' && row.resourceTypeId !== typeFilter) return false
-      if (statusFilter !== 'all' && row.status !== statusFilter) return false
-      if (q && !row.name.toLowerCase().includes(q) && !(row.description ?? '').toLowerCase().includes(q)) return false
-      return true
-    })
-  }, [resources, search, typeFilter, statusFilter])
-
-  const filtersActive = search.trim() !== '' || typeFilter !== 'all' || statusFilter !== 'all'
+  const filtersActive = query.q !== '' || typeFilter !== 'all' || statusFilter !== 'all'
 
   function resetFilters() {
     setSearch('')
-    setTypeFilter('all')
-    setStatusFilter('all')
+    router.push('/settings/resources/units')
   }
 
   async function handleDelete(row: ResourceRow) {
@@ -202,7 +205,7 @@ export function ResourcesManager({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-muted-foreground">
-          All resources {resources.length > 0 && <span className="text-muted-foreground/60">({filteredResources.length})</span>}
+          All resources {stats.total > 0 && <span className="text-muted-foreground/60">({query.total})</span>}
         </h2>
         <div className="flex items-center gap-2">
           {!isRestaurant && (
@@ -242,25 +245,34 @@ export function ResourcesManager({
         </div>
       </div>
 
-      {resources.length > 0 && (
+      {stats.total > 0 && (
         <div className="overflow-hidden rounded-xl border border-border bg-card/50 shadow-sm">
           <div className="flex flex-wrap items-center gap-3 p-4">
-            <div className="relative min-w-[220px] flex-1">
+            <form
+              role="search"
+              className="relative min-w-[220px] flex-1"
+              onSubmit={(e) => {
+                e.preventDefault()
+                router.push(hrefFor({ q: search }))
+              }}
+            >
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={17} />
               <input
+                type="search"
+                aria-label="Search resources"
                 className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30"
-                placeholder="Search resources by name or description…"
+                placeholder="Search resources by name or description — press Enter"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-            </div>
+            </form>
 
             <div className="relative">
               <Filter className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
               <select
                 className="appearance-none rounded-lg border border-border bg-background py-2.5 pl-9 pr-9 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'all' | ResourceStatus)}
+                onChange={(e) => router.push(hrefFor({ status: e.target.value as 'all' | ResourceStatus }))}
               >
                 <option value="all">All statuses</option>
                 <option value="available">Available</option>
@@ -278,11 +290,11 @@ export function ResourcesManager({
           </div>
 
           <div className="flex gap-1 overflow-x-auto border-t border-border px-2">
-            <TypeTab active={typeFilter === 'all'} onClick={() => setTypeFilter('all')}>
+            <TypeTab active={typeFilter === 'all'} onClick={() => router.push(hrefFor({ typeId: 'all' }))}>
               All Types
             </TypeTab>
             {filterableTypes.map((t) => (
-              <TypeTab key={t.id} active={typeFilter === t.id} onClick={() => setTypeFilter(t.id)}>
+              <TypeTab key={t.id} active={typeFilter === t.id} onClick={() => router.push(hrefFor({ typeId: t.id }))}>
                 {t.name}
               </TypeTab>
             ))}
@@ -290,11 +302,11 @@ export function ResourcesManager({
         </div>
       )}
 
-      {resources.length === 0 ? (
+      {stats.total === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-base text-muted-foreground">
           No resources yet. Add each bookable unit under a resource type (create the type first on the Resource types tab).
         </p>
-      ) : filteredResources.length === 0 ? (
+      ) : resources.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-base text-muted-foreground">
           No resources match your filters.{' '}
           <button type="button" onClick={resetFilters} className="font-medium text-primary hover:underline">
@@ -303,7 +315,7 @@ export function ResourcesManager({
         </p>
       ) : view === 'grid' ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filteredResources.map((row) => {
+          {resources.map((row) => {
             const type = types.find((t) => t.id === row.resourceTypeId)
             return (
               <ResourceCard
@@ -338,7 +350,7 @@ export function ResourcesManager({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filteredResources.map((row) => (
+                {resources.map((row) => (
                   <tr key={row.id} className="transition hover:bg-muted/20">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
@@ -416,6 +428,8 @@ export function ResourcesManager({
           </div>
         </div>
       )}
+
+      {pager}
 
       {modal && (
         <ResourceModal

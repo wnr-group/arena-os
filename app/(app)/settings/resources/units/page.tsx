@@ -3,14 +3,19 @@ import { InfoNote } from '@/components/ui/InfoNote'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
-import { listResourceTypes, listResources, listResourceSetups } from '@/lib/booking/data'
+import { listResourceTypes, listResourcesPage, listResourceSetups, RESOURCE_STATUSES, type ResourceStatusFilter } from '@/lib/booking/data'
+import { Pager } from '@/components/reports/Pager'
 import { withUser } from '@/db'
 import { branches } from '@/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ResourcesManager } from '@/components/settings/ResourcesManager'
 import type { ResourceSetupRow } from '@/components/settings/ResourceSetupsModal'
 
-export default async function ResourcesUnitsPage() {
+export default async function ResourcesUnitsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; type?: string; status?: string; page?: string }>
+}) {
   const ctx = await getActiveContext()
   if (!ctx) return null
   if (!isManager(ctx.role)) redirect('/dashboard')
@@ -24,14 +29,38 @@ export default async function ResourcesUnitsPage() {
       .limit(1),
   )
 
-  const [types, res, setups] = await Promise.all([
-    listResourceTypes(ctx),
-    branch ? listResources(ctx, branch.id) : Promise.resolve([]),
-    branch ? listResourceSetups(ctx, branch.id) : Promise.resolve([]),
-  ])
-
   if (!branch) {
     return <div className="p-6 text-sm text-muted-foreground">No branch configured.</div>
+  }
+
+  const sp = await searchParams
+  const q = sp.q?.trim() ?? ''
+  const status = RESOURCE_STATUSES.find((s): s is ResourceStatusFilter => s === sp.status)
+
+  const types = await listResourceTypes(ctx)
+  // An unknown ?type= is ignored rather than filtering the list to nothing.
+  const typeId = types.find((t) => t.id === sp.type)?.id
+  const { rows: res, stats, ...paging } = await listResourcesPage(ctx, branch.id, {
+    q,
+    typeId,
+    status,
+    page: Number(sp.page) || 1,
+  })
+  // Setups only for the resources on this page.
+  const setups = await listResourceSetups(
+    ctx,
+    branch.id,
+    res.map((r) => r.id),
+  )
+
+  const hrefFor = (n: number) => {
+    const params = new URLSearchParams()
+    if (q) params.set('q', q)
+    if (typeId) params.set('type', typeId)
+    if (status) params.set('status', status)
+    if (n > 1) params.set('page', String(n))
+    const qs = params.toString()
+    return qs ? `/settings/resources/units?${qs}` : '/settings/resources/units'
   }
 
   // M24 #3: group by resourceId for ResourcesManager's per-unit Setups editor.
@@ -88,6 +117,9 @@ export default async function ResourcesUnitsPage() {
           minSeats: r.minSeats,
           maxSeats: r.maxSeats,
         }))}
+        stats={stats}
+        query={{ q, typeId: typeId ?? 'all', status: status ?? 'all', total: paging.total }}
+        pager={<Pager info={paging} label="Resources" hrefFor={hrefFor} />}
         setupsByResource={setupsByResource}
       />
     </div>
