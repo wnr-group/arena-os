@@ -30,6 +30,7 @@ import {
   TrendingUp,
   Trophy,
   UserCog,
+  Users,
   UtensilsCrossed,
   Wallet,
   type LucideIcon,
@@ -82,13 +83,17 @@ export type NavGroupId =
   | 'reports'
   | 'settings'
 
-/** Display order of the sidebar sections. `dashboard` has no heading. */
-export const NAV_GROUPS: { id: NavGroupId; label: string }[] = [
+/**
+ * Display order of the sidebar sections. `dashboard` has no heading. A group with
+ * `dropdown` is drawn as one expandable row (its `label` + icon) with the group's
+ * pages nested underneath, instead of a heading over a flat list.
+ */
+export const NAV_GROUPS: { id: NavGroupId; label: string; dropdown?: { icon: LucideIcon } }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'frontdesk', label: 'Operations' },
   { id: 'catalog', label: 'Catalog' },
   { id: 'customers', label: 'Customers & Offers' },
-  { id: 'team', label: 'Team' },
+  { id: 'team', label: 'Employee', dropdown: { icon: Users } },
   { id: 'finance', label: 'Finance' },
   { id: 'reports', label: 'Reports & Insights' },
   { id: 'settings', label: 'Settings' },
