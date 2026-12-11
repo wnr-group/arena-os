@@ -120,13 +120,13 @@ export function RosterView({
           {prettyDate(days[0], 'UTC')} – {prettyDate(days[6], 'UTC')}
         </p>
         <div className="flex items-center gap-2">
-          <Link href={`/roster?date=${prevDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Previous week">
+          <Link href={`/dashboard/roster?date=${prevDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Previous week">
             <ChevronLeft size={16} />
           </Link>
-          <Link href={`/roster?date=${today}`} className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted">
+          <Link href={`/dashboard/roster?date=${today}`} className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted">
             This week
           </Link>
-          <Link href={`/roster?date=${nextDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Next week">
+          <Link href={`/dashboard/roster?date=${nextDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Next week">
             <ChevronRight size={16} />
           </Link>
         </div>

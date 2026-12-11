@@ -228,7 +228,7 @@ export function EventsManager({
 
                 <div className="flex shrink-0 items-center gap-1.5">
                   <Link
-                    href={`/settings/events/${e.id}`}
+                    href={`/dashboard/settings/events/${e.id}`}
                     aria-label="View entrants"
                     className="rounded-lg p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground"
                   >

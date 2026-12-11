@@ -54,7 +54,7 @@ const happyHourInput = z.object({
 })
 
 function revalidateHappyHourPaths() {
-  revalidatePath('/settings/happy-hours')
+  revalidatePath('/dashboard/settings/happy-hours')
 }
 
 export async function upsertHappyHour(input: z.input<typeof happyHourInput>): Promise<Result> {

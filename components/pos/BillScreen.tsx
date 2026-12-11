@@ -445,7 +445,7 @@ export function BillScreen({
   return (
     <div className="px-6 py-6">
       <Link
-        href="/bookings"
+        href="/dashboard/bookings"
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft size={15} /> Bookings
@@ -1129,7 +1129,7 @@ function InvoiceBanner({
           </div>
         </div>
         <Link
-          href={`/invoices/${invoice.id}`}
+          href={`/dashboard/invoices/${invoice.id}`}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium shadow-sm transition hover:border-primary/40 hover:bg-accent hover:text-accent-foreground"
         >
           View GST invoice <ExternalLink size={12} />
@@ -1141,7 +1141,7 @@ function InvoiceBanner({
           <p className="text-xs text-muted-foreground">
             Wrong bill?{' '}
             <Link
-              href={`/invoices/${invoice.id}`}
+              href={`/dashboard/invoices/${invoice.id}`}
               className="font-medium text-foreground underline underline-offset-2 hover:text-primary"
             >
               Refund any payment, then void it

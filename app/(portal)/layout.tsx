@@ -4,6 +4,7 @@ import { getPublicTenantBySlug } from '@/lib/tenant/public'
 import { requireCustomer } from '@/lib/auth/customer-guard'
 import { customerSignOut } from '@/lib/actions/customer-auth'
 import { getReviewPrompt } from '@/lib/portal/review-prompt'
+import { hasPublicEntitlement } from '@/lib/platform/entitlement-guard'
 import { PortalShell } from '@/components/portal/PortalShell'
 import { GoogleReviewPrompt } from '@/components/portal/GoogleReviewPrompt'
 
@@ -53,6 +54,7 @@ export default async function PortalLayout({ children }: { children: React.React
       venueName={tenant.name}
       customerName={customer.name}
       customerPhone={customer.phone}
+      eventsEnabled={await hasPublicEntitlement(tenant.id, 'module.events')}
       signOutAction={customerSignOut}
     >
       {children}

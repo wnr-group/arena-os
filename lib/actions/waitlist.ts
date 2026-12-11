@@ -69,8 +69,8 @@ export async function addToWaitlist(input: z.input<typeof addInput>): Promise<Re
     const ctx = await requireHost()
     const v = addInput.parse(input)
     const r = await withUser(ctx.user.id, (tx) => addWaitlistEntryCore(tx, actorOf(ctx), v))
-    revalidatePath('/waitlist')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/waitlist')
+    revalidatePath('/dashboard/floor')
     return { id: r.id }
   } catch (e) {
     return fail(e)
@@ -111,7 +111,7 @@ export async function notifyWaitlistParty(entryId: string): Promise<NotifyResult
     const outcome = await withUser(ctx.user.id, (tx) =>
       sendWaitlistReady(tx, { tenantId: ctx.tenant.id }, { phone: marked.phone, message: marked.message }),
     )
-    revalidatePath('/waitlist')
+    revalidatePath('/dashboard/waitlist')
     return { message: marked.message, delivery: outcome.status, skipReason: outcome.skipReason, whatsappUrl: marked.whatsappUrl }
   } catch (e) {
     return fail(e)
@@ -136,8 +136,8 @@ export async function seatFromWaitlist(
     const r = await withUser(ctx.user.id, (tx) => seatWaitlistEntryCore(tx, actorOf(ctx), v))
     // The waitlist entry's phone, when it had one, is on the booking it created.
     dispatchBookingMessage(r.bookingId, 'confirmed')
-    revalidatePath('/waitlist')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/waitlist')
+    revalidatePath('/dashboard/floor')
     return { bookingId: r.bookingId }
   } catch (e) {
     if (e instanceof ReservationConflictError) return { error: e.message, reservationConflict: true }
@@ -151,8 +151,8 @@ export async function removeFromWaitlist(entryId: string): Promise<Result> {
     const ctx = await requireHost()
     const id = z.string().uuid().parse(entryId)
     await withUser(ctx.user.id, (tx) => leaveWaitlistCore(tx, actorOf(ctx), id))
-    revalidatePath('/waitlist')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/waitlist')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)

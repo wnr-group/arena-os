@@ -17,7 +17,6 @@ import {
   Contact,
   CreditCard,
   Globe,
-  MessageSquare,
   HandCoins,
   Layers,
   LayoutDashboard,
@@ -69,8 +68,8 @@ export type NavItem = {
   can?: (role: MemberRole) => boolean
   /** Restrict to specific tenant industries. Omit for every industry. */
   industries?: string[]
-  /** Plan module the entry needs (e.g. 'module.expenses'). */
-  module?: string
+  /** Plan module(s) the entry needs (e.g. 'module.expenses'); a list means every one of them. */
+  module?: string | string[]
   /** Extra path prefixes that keep this entry lit (the pages behind its tabs). */
   match?: string[]
 }
@@ -105,73 +104,73 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard', label: 'Overview', icon: LayoutDashboard, group: 'dashboard' },
 
   // ── Operations ──────────────────────────────────────────────────────────
-  { href: '/bookings', label: 'Bookings', icon: CalendarDays, group: 'frontdesk' },
-  { href: '/sessions', label: 'Sessions', icon: AlarmClock, group: 'frontdesk', can: canManageWalkins, industries: NON_RESTAURANT },
-  { href: '/floor', label: 'Tables', icon: Armchair, group: 'frontdesk', industries: RESTAURANT },
-  { href: '/reservations', label: 'Reservations', icon: CalendarClock, group: 'frontdesk', can: canManageWalkins, industries: RESTAURANT },
-  { href: '/waitlist', label: 'Waitlist', icon: ListOrdered, group: 'frontdesk', can: canManageWalkins, industries: RESTAURANT },
-  { href: '/orders/takeaway', label: 'Takeaway & Delivery', icon: ShoppingBag, group: 'frontdesk', can: canManageWalkins, industries: RESTAURANT },
-  { href: '/orders/incoming', label: 'Incoming Orders', icon: Bell, group: 'frontdesk', can: canManageIncomingOrders },
-  { href: '/orders/void-requests', label: 'Void/Comp Requests', icon: Ban, group: 'frontdesk', can: isManager, industries: RESTAURANT },
-  { href: '/bookings/scan', label: 'Check-in Scan', icon: ScanLine, group: 'frontdesk' },
-  { href: '/kitchen', label: 'Kitchen', icon: ChefHat, group: 'frontdesk' },
+  { href: '/dashboard/bookings', label: 'Bookings', icon: CalendarDays, group: 'frontdesk' },
+  { href: '/dashboard/sessions', label: 'Sessions', icon: AlarmClock, group: 'frontdesk', can: canManageWalkins, industries: NON_RESTAURANT },
+  { href: '/dashboard/floor', label: 'Tables', icon: Armchair, group: 'frontdesk', industries: RESTAURANT },
+  { href: '/dashboard/reservations', label: 'Reservations', icon: CalendarClock, group: 'frontdesk', can: canManageWalkins, industries: RESTAURANT, module: 'module.table_reservations' },
+  { href: '/dashboard/waitlist', label: 'Waitlist', icon: ListOrdered, group: 'frontdesk', can: canManageWalkins, industries: RESTAURANT, module: 'module.waitlist' },
+  { href: '/dashboard/orders/takeaway', label: 'Takeaway & Delivery', icon: ShoppingBag, group: 'frontdesk', can: canManageWalkins, industries: RESTAURANT, module: 'module.takeaway_delivery' },
+  { href: '/dashboard/orders/incoming', label: 'Incoming Orders', icon: Bell, group: 'frontdesk', can: canManageIncomingOrders },
+  { href: '/dashboard/orders/void-requests', label: 'Void/Comp Requests', icon: Ban, group: 'frontdesk', can: isManager, industries: RESTAURANT },
+  { href: '/dashboard/bookings/scan', label: 'Check-in Scan', icon: ScanLine, group: 'frontdesk' },
+  { href: '/dashboard/kitchen', label: 'Kitchen', icon: ChefHat, group: 'frontdesk' },
 
   // ── Catalog ─────────────────────────────────────────────────────────────
-  { href: '/settings/resources', label: 'Resources', icon: Boxes, group: 'catalog', can: isManager, match: ['/settings/resources'] },
-  { href: '/menu', label: 'Menu', icon: UtensilsCrossed, group: 'catalog', can: isManager, match: ['/menu'] },
-  { href: '/inventory', label: 'Inventory', icon: Layers, group: 'catalog', can: isManager },
-  { href: '/settings/memberships', label: 'Memberships', icon: BadgeCheck, group: 'catalog', can: isManager },
-  { href: '/settings/events', label: 'Events', icon: Trophy, group: 'catalog', can: isManager },
+  { href: '/dashboard/settings/resources', label: 'Resources', icon: Boxes, group: 'catalog', can: isManager, match: ['/dashboard/settings/resources'] },
+  { href: '/dashboard/menu', label: 'Menu', icon: UtensilsCrossed, group: 'catalog', can: isManager, match: ['/dashboard/menu'] },
+  { href: '/dashboard/inventory', label: 'Inventory', icon: Layers, group: 'catalog', can: isManager, module: 'module.inventory' },
+  { href: '/dashboard/settings/memberships', label: 'Memberships', icon: BadgeCheck, group: 'catalog', can: isManager },
+  { href: '/dashboard/settings/events', label: 'Events', icon: Trophy, group: 'catalog', can: isManager, module: 'module.events' },
 
   // ── Customers & Offers ──────────────────────────────────────────────────
-  { href: '/customers', label: 'Customers', icon: Contact, group: 'customers', can: canViewCustomers },
+  { href: '/dashboard/customers', label: 'Customers', icon: Contact, group: 'customers', can: canViewCustomers },
   {
-    href: '/settings/tax-rates',
+    href: '/dashboard/settings/tax-rates',
     label: 'Pricing & Offers',
     icon: Tags,
     group: 'customers',
     can: isManager,
-    match: ['/settings/pricing', '/settings/tax-rates', '/settings/happy-hours', '/settings/promo-codes', '/settings/loyalty'],
+    match: ['/dashboard/settings/pricing', '/dashboard/settings/tax-rates', '/dashboard/settings/happy-hours', '/dashboard/settings/promo-codes', '/dashboard/settings/loyalty'],
   },
 
   // ── Team ────────────────────────────────────────────────────────────────
-  { href: '/settings/team', label: 'Staff', icon: UserCog, group: 'team', can: isManager },
-  { href: '/attendance', label: 'Attendance', icon: CalendarCheck, group: 'team' },
-  { href: '/roster', label: 'Roster', icon: CalendarClock, group: 'team' },
-  { href: '/tasks', label: 'Tasks', icon: ListChecks, group: 'team' },
+  { href: '/dashboard/settings/team', label: 'Staff', icon: UserCog, group: 'team', can: isManager },
+  { href: '/dashboard/attendance', label: 'Attendance', icon: CalendarCheck, group: 'team' },
+  { href: '/dashboard/roster', label: 'Roster', icon: CalendarClock, group: 'team' },
+  { href: '/dashboard/tasks', label: 'Tasks', icon: ListChecks, group: 'team' },
   // payslips_self_select RLS scopes this to the viewer's own payslips; owner/manager see everyone's.
-  { href: '/payslips', label: 'My Payslips', icon: Receipt, group: 'team' },
-  { href: '/performance', label: 'Performance', icon: TrendingUp, group: 'team', can: isManager },
+  { href: '/dashboard/payslips', label: 'My Payslips', icon: Receipt, group: 'team' },
+  { href: '/dashboard/performance', label: 'Performance', icon: TrendingUp, group: 'team', can: isManager },
 
   // ── Finance ─────────────────────────────────────────────────────────────
-  { href: '/expenses', label: 'Expenses', icon: Wallet, group: 'finance', can: isManager, module: 'module.expenses' },
-  { href: '/income', label: 'Other Income', icon: PiggyBank, group: 'finance', can: isManager, module: 'module.expenses' },
+  { href: '/dashboard/expenses', label: 'Expenses', icon: Wallet, group: 'finance', can: isManager, module: 'module.expenses' },
+  { href: '/dashboard/income', label: 'Other Income', icon: PiggyBank, group: 'finance', can: isManager, module: 'module.expenses' },
   // Owner-only: compensation is more sensitive than general staff management.
-  { href: '/settings/payroll/salary-structures', label: 'Payroll', icon: Calculator, group: 'finance', can: isOwner, match: ['/settings/payroll'] },
+  { href: '/dashboard/settings/payroll/salary-structures', label: 'Payroll', icon: Calculator, group: 'finance', can: isOwner, match: ['/dashboard/settings/payroll'], module: 'module.payroll' },
 
   // ── Reports & Insights ──────────────────────────────────────────────────
-  { href: '/reports', label: 'Revenue & Bookings', icon: BarChart3, group: 'reports', can: isManager },
-  { href: '/reports/sales', label: 'Food & Memberships', icon: UtensilsCrossed, group: 'reports', can: isManager },
-  { href: '/reports/restaurant', label: 'Restaurant', icon: Armchair, group: 'reports', can: isManager, industries: RESTAURANT },
-  { href: '/reports/tips', label: 'Tips', icon: HandCoins, group: 'reports', can: isManager, industries: RESTAURANT },
-  { href: '/reports/pnl', label: 'Profit & Loss', icon: Scale, group: 'reports', can: isManager },
-  { href: '/reports/events', label: 'Event Report', icon: CalendarDays, group: 'reports', can: isManager },
-  { href: '/reports/employees', label: 'Employee Report', icon: Users, group: 'reports', can: isManager },
-  { href: '/reports/payroll', label: 'Payroll Cost', icon: Calculator, group: 'reports', can: isManager },
+  { href: '/dashboard/reports', label: 'Revenue & Bookings', icon: BarChart3, group: 'reports', can: isManager, module: 'module.reports' },
+  { href: '/dashboard/reports/sales', label: 'Food & Memberships', icon: UtensilsCrossed, group: 'reports', can: isManager, module: 'module.reports' },
+  { href: '/dashboard/reports/restaurant', label: 'Restaurant', icon: Armchair, group: 'reports', can: isManager, industries: RESTAURANT, module: 'module.reports' },
+  { href: '/dashboard/reports/tips', label: 'Tips', icon: HandCoins, group: 'reports', can: isManager, industries: RESTAURANT, module: 'module.tips' },
+  { href: '/dashboard/reports/pnl', label: 'Profit & Loss', icon: Scale, group: 'reports', can: isManager, module: 'module.reports' },
+  { href: '/dashboard/reports/events', label: 'Event Report', icon: CalendarDays, group: 'reports', can: isManager, module: ['module.reports', 'module.events'] },
+  { href: '/dashboard/reports/employees', label: 'Employee Report', icon: Users, group: 'reports', can: isManager, module: 'module.reports' },
+  { href: '/dashboard/reports/payroll', label: 'Payroll Cost', icon: Calculator, group: 'reports', can: isManager, module: 'module.reports' },
 
   // ── Settings ────────────────────────────────────────────────────────────
-  { href: '/settings/business', label: 'Business Profile', icon: Building2, group: 'settings', can: isOwner },
-  { href: '/settings/hours', label: 'Working Hours', icon: Clock, group: 'settings', can: isManager },
-  { href: '/settings/payments', label: 'Payments', icon: CreditCard, group: 'settings', can: isManager },
+  { href: '/dashboard/settings/business', label: 'Business Profile', icon: Building2, group: 'settings', can: isOwner },
+  { href: '/dashboard/settings/hours', label: 'Working Hours', icon: Clock, group: 'settings', can: isManager },
+  { href: '/dashboard/settings/payments', label: 'Payments', icon: CreditCard, group: 'settings', can: isManager },
   // Booking message credits + on/off switch (M42) — manager/owner; the page and
   // actions re-check the role, RLS guards the tables.
-  { href: '/settings/messaging', label: 'Messaging', icon: MessageSquare, group: 'settings', can: isManager },
-  { href: '/settings/website', label: 'Website', icon: Globe, group: 'settings', can: isManager },
-  { href: '/settings/sections', label: 'Floor Sections', icon: Layers, group: 'settings', can: isManager, industries: RESTAURANT },
-  { href: '/settings/takeaway-delivery', label: 'Takeaway Settings', icon: ShoppingBag, group: 'settings', can: isManager, industries: RESTAURANT },
-  { href: '/settings/tips', label: 'Tip Payouts', icon: HandCoins, group: 'settings', can: isManager, industries: RESTAURANT },
+  { href: '/dashboard/settings/messaging', label: 'Messaging', icon: MessageSquare, group: 'settings', can: isManager },
+  { href: '/dashboard/settings/website', label: 'Website', icon: Globe, group: 'settings', can: isManager },
+  { href: '/dashboard/settings/sections', label: 'Floor Sections', icon: Layers, group: 'settings', can: isManager, industries: RESTAURANT, module: 'module.floor_sections' },
+  { href: '/dashboard/settings/takeaway-delivery', label: 'Takeaway Settings', icon: ShoppingBag, group: 'settings', can: isManager, industries: RESTAURANT, module: 'module.takeaway_delivery' },
+  { href: '/dashboard/settings/tips', label: 'Tip Payouts', icon: HandCoins, group: 'settings', can: isManager, industries: RESTAURANT, module: 'module.tips' },
   // What this business pays ARENA OS — kept visibly apart from "Payments" (the venue's own gateway).
-  { href: '/settings/billing', label: 'Billing', icon: BadgeIndianRupee, group: 'settings', can: isOwner },
+  { href: '/dashboard/settings/billing', label: 'Billing', icon: BadgeIndianRupee, group: 'settings', can: isOwner },
 ]
 
 export type NavContext = {
@@ -181,13 +180,13 @@ export type NavContext = {
   enabledModules: string[]
 }
 
-type Gated = Pick<NavItem, 'can' | 'industries'> & { module?: string }
+type Gated = Pick<NavItem, 'can' | 'industries' | 'module'>
 
 function visible(entry: Gated, { role, industry, enabledModules }: NavContext) {
   return (
     (!entry.can || entry.can(role)) &&
     (!entry.industries || entry.industries.includes(industry)) &&
-    (!entry.module || enabledModules.includes(entry.module))
+    (!entry.module || [entry.module].flat().every((m) => enabledModules.includes(m)))
   )
 }
 
@@ -213,7 +212,9 @@ export function resolveActiveItem(pathname: string, items: NavItem[]): NavItem |
   let bestLen = -1
   for (const item of items) {
     for (const prefix of [item.href, ...(item.match ?? [])]) {
-      if (matchesPrefix(pathname, prefix) && prefix.length > bestLen) {
+      // Every dashboard page lives under /dashboard, so Overview only owns the exact route.
+      const hit = prefix === '/dashboard' ? pathname === prefix : matchesPrefix(pathname, prefix)
+      if (hit && prefix.length > bestLen) {
         best = item
         bestLen = prefix.length
       }
@@ -241,36 +242,36 @@ export const SECTION_TABS: { id: string; label: string; tabs: SectionTab[] }[] =
     id: 'resources',
     label: 'Resources',
     tabs: [
-      { href: '/settings/resources/types', label: 'Resource types' },
-      { href: '/settings/resources/units', label: 'Resources' },
+      { href: '/dashboard/settings/resources/types', label: 'Resource types' },
+      { href: '/dashboard/settings/resources/units', label: 'Resources' },
     ],
   },
   {
     id: 'menu',
     label: 'Menu',
     tabs: [
-      { href: '/menu/categories', label: 'Categories' },
-      { href: '/menu/items', label: 'Items' },
-      { href: '/menu/modifiers', label: 'Modifiers', industries: RESTAURANT },
+      { href: '/dashboard/menu/categories', label: 'Categories' },
+      { href: '/dashboard/menu/items', label: 'Items' },
+      { href: '/dashboard/menu/modifiers', label: 'Modifiers', industries: RESTAURANT },
     ],
   },
   {
     id: 'pricing',
     label: 'Pricing & Offers',
     tabs: [
-      { href: '/settings/tax-rates', label: 'Tax rates' },
-      { href: '/settings/happy-hours', label: 'Happy hours' },
-      { href: '/settings/promo-codes', label: 'Promo codes' },
-      { href: '/settings/loyalty', label: 'Loyalty' },
+      { href: '/dashboard/settings/tax-rates', label: 'Tax rates' },
+      { href: '/dashboard/settings/happy-hours', label: 'Happy hours' },
+      { href: '/dashboard/settings/promo-codes', label: 'Promo codes' },
+      { href: '/dashboard/settings/loyalty', label: 'Loyalty' },
     ],
   },
   {
     id: 'payroll',
     label: 'Payroll',
     tabs: [
-      { href: '/settings/payroll/salary-structures', label: 'Salary structures' },
-      { href: '/settings/payroll/advances', label: 'Advances & loans' },
-      { href: '/settings/payroll/runs', label: 'Payroll runs' },
+      { href: '/dashboard/settings/payroll/salary-structures', label: 'Salary structures' },
+      { href: '/dashboard/settings/payroll/advances', label: 'Advances & loans' },
+      { href: '/dashboard/settings/payroll/runs', label: 'Payroll runs' },
     ],
   },
 ]
@@ -323,8 +324,9 @@ export function breadcrumbsFor(pathname: string): Crumb[] {
       crumbs.push({ label: UUID.test(seg) ? 'Details' : titleCase(seg), href })
     }
   } else if (!item) {
-    let href = ''
-    for (const seg of pathname.split('/').filter(Boolean)) {
+    // Overview is already the root crumb, so skip the leading /dashboard segment.
+    let href = '/dashboard'
+    for (const seg of pathname.split('/').filter(Boolean).slice(1)) {
       href += '/' + seg
       crumbs.push({ label: UUID.test(seg) ? 'Details' : titleCase(seg), href })
     }
@@ -335,3 +337,6 @@ export function breadcrumbsFor(pathname: string): Crumb[] {
   crumbs[crumbs.length - 1] = { label: last.label }
   return crumbs
 }
+
+/** Every plan module a nav entry depends on — what the layout must resolve into `enabledModules`. */
+export const NAV_MODULE_KEYS: string[] = [...new Set(NAV_ITEMS.flatMap((i) => (i.module ? [i.module].flat() : [])))]

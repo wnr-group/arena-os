@@ -13,6 +13,10 @@ import {
 } from './types'
 import type { EventRegistrationMode } from './registration'
 import { getPublicEventTakenCounts } from './registrations'
+import { hasPublicEntitlement } from '@/lib/platform/entitlement-guard'
+
+/** A venue whose plan lacks the events module shows no events anywhere on its storefront. */
+const eventsOn = (tenantId: string) => hasPublicEntitlement(tenantId, 'module.events')
 
 /**
  * The PUBLIC event readers (M15 #2) — the only way an un-authenticated visitor
@@ -100,6 +104,7 @@ export const getPublicEvents = cache(async function getPublicEvents(
   tenantId: string,
   opts: { limit?: number } = {},
 ): Promise<PublicEvent[]> {
+  if (!(await eventsOn(tenantId))) return []
   const rows = await withPublicTenant(tenantId, (tx) => {
     const q = tx
       .select(publicColumns)
@@ -147,6 +152,7 @@ export const getPublicEventById = cache(async function getPublicEventById(
   // A malformed id would make Postgres raise 22P02 rather than return no rows,
   // which would surface as a 500 on a URL a visitor simply typed wrong.
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(eventId)) return null
+  if (!(await eventsOn(tenantId))) return null
 
   const [row] = await withPublicTenant(tenantId, (tx) =>
     tx

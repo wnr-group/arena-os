@@ -328,7 +328,7 @@ function TicketCard({
         )}
         <OrderTypeBadge orderType={ticket.orderType} contactName={ticket.contactName} pickupAt={ticket.pickupAt} />
         <Link
-          href={`/kitchen/${ticket.kotId}/print`}
+          href={`/dashboard/kitchen/${ticket.kotId}/print`}
           aria-label={`Print ticket ${ticket.kotNumber}`}
           className="ml-auto rounded-md p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
         >
@@ -546,18 +546,18 @@ function StationTabs({ stations, scope }: { stations: { id: string; name: string
     }`
   return (
     <nav aria-label="Stations" className="flex w-fit max-w-full flex-wrap gap-1 rounded-full border border-border bg-muted/50 p-1">
-      <Link href="/kitchen" className={tab(scope === undefined)}>
+      <Link href="/dashboard/kitchen" className={tab(scope === undefined)}>
         All stations
       </Link>
       {stations.map((s) => (
-        <Link key={s.id} href={`/kitchen?station=${s.id}`} className={tab(scope?.id === s.id)}>
+        <Link key={s.id} href={`/dashboard/kitchen?station=${s.id}`} className={tab(scope?.id === s.id)}>
           {s.name}
         </Link>
       ))}
-      <Link href="/kitchen?station=none" className={tab(scope !== undefined && scope.id === null)}>
+      <Link href="/dashboard/kitchen?station=none" className={tab(scope !== undefined && scope.id === null)}>
         Unassigned
       </Link>
-      <Link href="/kitchen/expo" className={tab(false)}>
+      <Link href="/dashboard/kitchen/expo" className={tab(false)}>
         Expo / pass →
       </Link>
     </nav>

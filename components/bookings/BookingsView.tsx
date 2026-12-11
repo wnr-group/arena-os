@@ -395,7 +395,7 @@ export function BookingsView({
       params.set('tab', 'future')
     }
     if (resourceId) params.set('resourceId', resourceId)
-    return `/bookings/new?${params.toString()}`
+    return `/dashboard/bookings/new?${params.toString()}`
   }
 
   function paymentCell(bookingId: string) {
@@ -449,16 +449,16 @@ export function BookingsView({
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Every booking for the day, by resource and time. Use the arrows or the date picker to look at another day.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/bookings?date=${prevDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Previous day">
+          <Link href={`/dashboard/bookings?date=${prevDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Previous day">
             <ChevronLeft size={16} />
           </Link>
           <input
             type="date"
             value={date}
-            onChange={(e) => e.target.value && router.push(`/bookings?date=${e.target.value}`)}
+            onChange={(e) => e.target.value && router.push(`/dashboard/bookings?date=${e.target.value}`)}
             className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-base outline-none focus:ring-2 focus:ring-ring sm:flex-none"
           />
-          <Link href={`/bookings?date=${nextDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Next day">
+          <Link href={`/dashboard/bookings?date=${nextDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Next day">
             <ChevronRight size={16} />
           </Link>
           <button
@@ -489,7 +489,7 @@ export function BookingsView({
           {counterButton}
           {canRecordBackdated && (
             <Link
-              href="/bookings/backdated"
+              href="/dashboard/bookings/backdated"
               className="inline-flex items-center gap-1.5 rounded-md border border-transparent bg-accent px-3 py-2 text-base font-medium text-accent-foreground transition hover:bg-accent/70"
             >
               <History size={16} /> Record past booking
@@ -525,7 +525,7 @@ export function BookingsView({
         <div className="mt-10 rounded-lg border border-dashed p-10 text-center">
           <p className="text-sm text-muted-foreground">
             No bookable resources yet.{' '}
-            <Link href="/settings/resources/units" className="font-medium text-foreground underline">
+            <Link href="/dashboard/settings/resources/units" className="font-medium text-foreground underline">
               Add resources
             </Link>{' '}
             to start taking bookings.
@@ -755,7 +755,7 @@ export function BookingsView({
                     </button>
                     {(b.status === 'confirmed' || b.status === 'checked_in') && (
                       <Link
-                        href={`/pos/${b.bookingId}`}
+                        href={`/dashboard/pos/${b.bookingId}`}
                         aria-label={`Bill booking ${b.bookingNumber}`}
                         title="Bill"
                         className="rounded-lg border border-emerald-500/40 p-2.5 text-emerald-600 transition hover:bg-emerald-500/10 dark:text-emerald-400"
@@ -867,7 +867,7 @@ export function BookingsView({
                               bill — same gate the detail drawer's Bill link uses. */}
                           {(b.status === 'confirmed' || b.status === 'checked_in') && (
                             <Link
-                              href={`/pos/${b.bookingId}`}
+                              href={`/dashboard/pos/${b.bookingId}`}
                               aria-label={`Bill booking ${b.bookingNumber}`}
                               title="Bill"
                               className="rounded-lg border border-emerald-500/40 p-2 text-emerald-600 transition hover:bg-emerald-500/10 dark:text-emerald-400"

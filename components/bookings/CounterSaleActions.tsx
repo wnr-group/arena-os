@@ -28,7 +28,7 @@ export function CounterSaleActions({
     <div className="flex items-center gap-2">
       {invoiceId && (
         <Link
-          href={`/invoices/${invoiceId}`}
+          href={`/dashboard/invoices/${invoiceId}`}
           className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-sm font-medium hover:bg-muted"
         >
           <Printer size={14} /> Reprint

@@ -142,7 +142,7 @@ export function ReservationsView({
         <div className="flex items-center gap-2">
           {isManager && (
             <Link
-              href="/settings/reservations"
+              href="/dashboard/settings/reservations"
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
             >
               <Settings2 size={15} /> Settings
@@ -158,15 +158,15 @@ export function ReservationsView({
       </div>
 
       <div className="mt-5 flex items-center gap-2">
-        <Link href={`/reservations?date=${shift(date, -1)}`} aria-label="Previous day" className="rounded-md border border-border p-2 hover:bg-muted">
+        <Link href={`/dashboard/reservations?date=${shift(date, -1)}`} aria-label="Previous day" className="rounded-md border border-border p-2 hover:bg-muted">
           <ChevronLeft size={16} />
         </Link>
         <span className="min-w-36 text-center text-base font-semibold">{dateTitle(date, today)}</span>
-        <Link href={`/reservations?date=${shift(date, 1)}`} aria-label="Next day" className="rounded-md border border-border p-2 hover:bg-muted">
+        <Link href={`/dashboard/reservations?date=${shift(date, 1)}`} aria-label="Next day" className="rounded-md border border-border p-2 hover:bg-muted">
           <ChevronRight size={16} />
         </Link>
         {date !== today && (
-          <Link href="/reservations" className="ml-1 text-sm font-medium text-primary hover:underline">
+          <Link href="/dashboard/reservations" className="ml-1 text-sm font-medium text-primary hover:underline">
             Back to today
           </Link>
         )}
@@ -269,7 +269,7 @@ export function ReservationsView({
           onSeated={(tableName) => {
             setSeating(null)
             toast.success(`${tableName} seated.`)
-            router.push('/floor')
+            router.push('/dashboard/floor')
           }}
         />
       )}

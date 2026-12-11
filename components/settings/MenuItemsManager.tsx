@@ -151,7 +151,7 @@ export function MenuItemsManager({
     if (categoryId !== 'all') params.set('category', categoryId)
     if (status !== 'all') params.set('status', status)
     const qs = params.toString()
-    return qs ? `/menu/items?${qs}` : '/menu/items'
+    return qs ? `/dashboard/menu/items?${qs}` : '/dashboard/menu/items'
   }
 
   /** Run a server action, surfacing its error via toast/state or refreshing + calling onSuccess. */
@@ -177,7 +177,7 @@ export function MenuItemsManager({
 
   function resetFilters() {
     setSearch('')
-    router.push('/menu/items')
+    router.push('/dashboard/menu/items')
   }
 
   /** "86" / un-86 — a fast flip between available and out_of_stock, never
@@ -323,7 +323,7 @@ export function MenuItemsManager({
       {categories.length === 0 ? (
         <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
           Add a{' '}
-          <Link href="/menu/categories" className="font-medium text-primary hover:underline">
+          <Link href="/dashboard/menu/categories" className="font-medium text-primary hover:underline">
             menu category
           </Link>{' '}
           first before adding items.
@@ -870,7 +870,7 @@ function ItemModal({
               {allModifierGroups.length === 0 ? (
                 <p className="mt-1 text-sm text-muted-foreground">
                   No modifier groups yet — add one in{' '}
-                  <Link href="/menu/modifiers" className="font-medium text-primary hover:underline">
+                  <Link href="/dashboard/menu/modifiers" className="font-medium text-primary hover:underline">
                     Menu → Modifiers
                   </Link>
                   .

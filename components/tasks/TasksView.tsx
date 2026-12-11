@@ -74,7 +74,7 @@ export function TasksView({
     if (status !== 'all') params.set('status', status)
     if (next.page && next.page > 1) params.set('page', String(next.page))
     const qs = params.toString()
-    return qs ? `/tasks?${qs}` : '/tasks'
+    return qs ? `/dashboard/tasks?${qs}` : '/dashboard/tasks'
   }
 
   function handleStatusChange(task: TaskRow, status: TaskStatus) {

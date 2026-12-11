@@ -344,7 +344,7 @@ export function WaitlistView({
           onSeated={() => {
             setSeating(null)
             toast.success(`${seating.name} seated.`)
-            router.push('/floor')
+            router.push('/dashboard/floor')
           }}
         />
       )}

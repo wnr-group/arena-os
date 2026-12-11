@@ -164,7 +164,7 @@ export function KitchenQueue({ tickets, menuItems }: { tickets: KotTicket[]; men
                 </div>
                 <div className="flex items-center gap-2">
                   <Link
-                    href={`/kitchen/${ticket.kotId}/print`}
+                    href={`/dashboard/kitchen/${ticket.kotId}/print`}
                     aria-label={`Print ticket ${ticket.kotNumber}`}
                     className="text-muted-foreground transition hover:text-foreground"
                   >

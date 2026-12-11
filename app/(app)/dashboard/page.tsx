@@ -4,8 +4,8 @@ import { getActiveContext } from '@/lib/tenant/context'
 import { ROLE_LABELS, isManager } from '@/lib/auth/roles'
 import { getOnboardingProgress } from '@/lib/onboarding/checklist'
 import { OnboardingChecklist } from '@/components/onboarding/OnboardingChecklist'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { visibleNavGroups, type NavGroupId } from '@/lib/nav/tenant-nav'
+import { getEnabledNavModules } from '@/lib/nav/enabled-modules'
 
 /** Eyebrow, heading and one plain-language paragraph per sidebar section. */
 const STEPS: Partial<Record<NavGroupId, { eyebrow: string; title: string; blurb: string }>> = {
@@ -31,7 +31,7 @@ export default async function DashboardPage() {
 
   // Same inputs the sidebar filters with, so every card here is a page this
   // member can actually open.
-  const enabledModules = (await hasEntitlement(ctx, 'module.expenses')) ? ['module.expenses'] : []
+  const enabledModules = await getEnabledNavModules(ctx)
   const groups = visibleNavGroups({ role, industry: tenant.industry, enabledModules }).filter(
     (g) => g.id !== 'dashboard' && STEPS[g.id],
   )
@@ -47,14 +47,14 @@ export default async function DashboardPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            href="/bookings"
+            href="/dashboard/bookings"
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-90"
           >
             Open bookings <ArrowRight size={15} aria-hidden />
           </Link>
           {isManager(role) && (
             <Link
-              href="/settings/resources"
+              href="/dashboard/settings/resources"
               className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-semibold transition hover:bg-accent hover:text-primary"
             >
               <Boxes size={15} aria-hidden /> Manage resources

@@ -357,7 +357,7 @@ export function WalkinWizard({
         setPending(false)
       } else {
         toast.success(`Walk-in ${r.bookingNumber} started.`)
-        router.push('/bookings')
+        router.push('/dashboard/bookings')
       }
     } catch {
       // The server action itself rejected (network drop, deploy mismatch) —

@@ -300,7 +300,7 @@ function PublishBar({
       </div>
       <div className="flex items-center gap-2">
         <Link
-          href="/settings/website/preview"
+          href="/dashboard/settings/website/preview"
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3.5 py-2.5 text-base font-medium text-foreground transition hover:bg-muted"

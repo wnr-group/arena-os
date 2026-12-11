@@ -67,7 +67,7 @@ export function CustomerProfile({
   return (
     <div className="mx-auto max-w-5xl px-6 py-6">
       <Link
-        href="/customers"
+        href="/dashboard/customers"
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft size={15} /> All customers

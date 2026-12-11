@@ -462,7 +462,7 @@ function SessionCard({
       {checkedOut ? (
         <div className="mt-3 flex items-center gap-2">
           <a
-            href={`/pos/${s.bookingId}`}
+            href={`/dashboard/pos/${s.bookingId}`}
             className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90"
           >
             <ReceiptText size={15} /> Pay

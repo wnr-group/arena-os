@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   NAV_ITEMS,
+  NAV_MODULE_KEYS,
   breadcrumbsFor,
   resolveActiveItem,
   sectionTabsFor,
@@ -17,47 +18,60 @@ assert.ok(NAV_ITEMS.every((i) => !('children' in i)))
 assert.equal(new Set(NAV_ITEMS.map((i) => i.href)).size, NAV_ITEMS.length)
 
 // Role gating.
-const owner = hrefs(ctx('owner', 'gaming_cafe', ['module.expenses']))
-assert.ok(owner.includes('/settings/billing') && owner.includes('/settings/payroll/salary-structures') && owner.includes('/expenses'))
-const manager = hrefs(ctx('manager'))
-assert.ok(!manager.includes('/settings/billing') && !manager.includes('/settings/business') && manager.includes('/reports/pnl'))
-assert.ok(!manager.includes('/expenses'), 'plan module hides Expenses')
+const owner = hrefs(ctx('owner', 'gaming_cafe', ['module.expenses', 'module.payroll']))
+assert.ok(owner.includes('/dashboard/settings/billing') && owner.includes('/dashboard/settings/payroll/salary-structures') && owner.includes('/dashboard/expenses'))
+const manager = hrefs(ctx('manager', 'gaming_cafe', ['module.reports']))
+assert.ok(!manager.includes('/dashboard/settings/billing') && !manager.includes('/dashboard/settings/business') && manager.includes('/dashboard/reports/pnl'))
+assert.ok(!manager.includes('/dashboard/expenses'), 'plan module hides Expenses')
+
+// Plan gating: a workspace with no modules sees none of the plan-gated entries.
+const none = hrefs(ctx('owner', 'restaurant'))
+for (const h of ['/dashboard/reservations', '/dashboard/waitlist', '/dashboard/orders/takeaway', '/dashboard/inventory', '/dashboard/settings/events', '/dashboard/settings/payroll/salary-structures', '/dashboard/reports', '/dashboard/reports/sales', '/dashboard/reports/restaurant', '/dashboard/reports/tips', '/dashboard/reports/pnl', '/dashboard/reports/events', '/dashboard/reports/employees', '/dashboard/reports/payroll', '/dashboard/settings/sections', '/dashboard/settings/takeaway-delivery', '/dashboard/settings/tips', '/dashboard/expenses', '/dashboard/income']) {
+  assert.ok(!none.includes(h), `${h} hidden without its plan module`)
+}
+// ...and every gated entry appears once its module(s) are granted.
+const gated = NAV_ITEMS.filter((i) => i.module)
+const everything = hrefs(ctx('owner', 'restaurant', NAV_MODULE_KEYS))
+assert.ok(gated.every((i) => everything.includes(i.href)), 'all gated entries visible with every module')
+// A list means every module: the events report needs reports AND events.
+assert.ok(!hrefs(ctx('owner', 'restaurant', ['module.reports'])).includes('/dashboard/reports/events'))
+assert.ok(hrefs(ctx('owner', 'restaurant', ['module.reports', 'module.events'])).includes('/dashboard/reports/events'))
 const cashier = hrefs(ctx('cashier'))
-assert.ok(!cashier.includes('/reports') && !cashier.includes('/settings/team') && cashier.includes('/customers') && cashier.includes('/attendance'))
+assert.ok(!cashier.includes('/dashboard/reports') && !cashier.includes('/dashboard/settings/team') && cashier.includes('/dashboard/customers') && cashier.includes('/dashboard/attendance'))
 
 // Industry gating.
-assert.ok(!hrefs(ctx('owner', 'restaurant')).includes('/sessions'))
-assert.ok(hrefs(ctx('owner', 'restaurant')).includes('/floor'))
-assert.ok(!hrefs(ctx('owner', 'gaming_cafe')).includes('/floor'))
+assert.ok(!hrefs(ctx('owner', 'restaurant')).includes('/dashboard/sessions'))
+assert.ok(hrefs(ctx('owner', 'restaurant')).includes('/dashboard/floor'))
+assert.ok(!hrefs(ctx('owner', 'gaming_cafe')).includes('/dashboard/floor'))
 
 // Longest match: exactly one active entry, parent routes don't steal children.
 const all = NAV_ITEMS
-assert.equal(resolveActiveItem('/reports', all)?.href, '/reports')
-assert.equal(resolveActiveItem('/reports/pnl', all)?.href, '/reports/pnl')
-assert.equal(resolveActiveItem('/reports/employees', all)?.href, '/reports/employees')
-assert.equal(resolveActiveItem('/bookings/scan', all)?.href, '/bookings/scan')
-assert.equal(resolveActiveItem('/bookings', all)?.href, '/bookings')
-assert.equal(resolveActiveItem('/customers/abc', all)?.href, '/customers')
-assert.equal(resolveActiveItem('/menu/items', all)?.href, '/menu')
-assert.equal(resolveActiveItem('/settings/resources/units', all)?.href, '/settings/resources')
-assert.equal(resolveActiveItem('/settings/promo-codes', all)?.label, 'Pricing & Offers')
-assert.equal(resolveActiveItem('/settings/payroll/runs', all)?.label, 'Payroll')
-assert.equal(resolveActiveItem('/settings/events/xyz/bracket', all)?.href, '/settings/events')
+assert.equal(resolveActiveItem('/dashboard/reports', all)?.href, '/dashboard/reports')
+assert.equal(resolveActiveItem('/dashboard/reports/pnl', all)?.href, '/dashboard/reports/pnl')
+assert.equal(resolveActiveItem('/dashboard/reports/employees', all)?.href, '/dashboard/reports/employees')
+assert.equal(resolveActiveItem('/dashboard/bookings/scan', all)?.href, '/dashboard/bookings/scan')
+assert.equal(resolveActiveItem('/dashboard/bookings', all)?.href, '/dashboard/bookings')
+assert.equal(resolveActiveItem('/dashboard/customers/abc', all)?.href, '/dashboard/customers')
+assert.equal(resolveActiveItem('/dashboard/menu/items', all)?.href, '/dashboard/menu')
+assert.equal(resolveActiveItem('/dashboard/settings/resources/units', all)?.href, '/dashboard/settings/resources')
+assert.equal(resolveActiveItem('/dashboard/settings/promo-codes', all)?.label, 'Pricing & Offers')
+assert.equal(resolveActiveItem('/dashboard/settings/payroll/runs', all)?.label, 'Payroll')
+assert.equal(resolveActiveItem('/dashboard/settings/events/xyz/bracket', all)?.href, '/dashboard/settings/events')
 
 // Section tabs: shown for tabbed pages, role/industry filtered, absent elsewhere.
-assert.equal(sectionTabsFor('/menu/items', ctx('owner', 'restaurant'))?.tabs.length, 3)
-assert.equal(sectionTabsFor('/menu/items', ctx('owner'))?.tabs.length, 2)
-assert.equal(sectionTabsFor('/settings/loyalty', ctx('manager'))?.tabs.length, 4)
-assert.equal(sectionTabsFor('/reports', ctx('owner')), null)
+assert.equal(sectionTabsFor('/dashboard/menu/items', ctx('owner', 'restaurant'))?.tabs.length, 3)
+assert.equal(sectionTabsFor('/dashboard/menu/items', ctx('owner'))?.tabs.length, 2)
+assert.equal(sectionTabsFor('/dashboard/settings/loyalty', ctx('manager'))?.tabs.length, 4)
+assert.equal(sectionTabsFor('/dashboard/reports', ctx('owner')), null)
 
 // Breadcrumbs.
 assert.deepEqual(breadcrumbsFor('/dashboard'), [{ label: 'Overview' }])
-assert.deepEqual(breadcrumbsFor('/reports/pnl').map((c) => c.label), ['Overview', 'Reports & Insights', 'Profit & Loss'])
-assert.deepEqual(breadcrumbsFor('/menu/items').map((c) => c.label), ['Overview', 'Catalog', 'Menu', 'Items'])
+assert.deepEqual(breadcrumbsFor('/dashboard/reports/pnl').map((c) => c.label), ['Overview', 'Reports & Insights', 'Profit & Loss'])
+assert.deepEqual(breadcrumbsFor('/dashboard/menu/items').map((c) => c.label), ['Overview', 'Catalog', 'Menu', 'Items'])
 assert.deepEqual(
-  breadcrumbsFor('/customers/0b6e5f2a-1111-4222-8333-444455556666').map((c) => c.label),
+  breadcrumbsFor('/dashboard/customers/0b6e5f2a-1111-4222-8333-444455556666').map((c) => c.label),
   ['Overview', 'Customers & Offers', 'Customers', 'Details'],
 )
-assert.equal(breadcrumbsFor('/reports/pnl').at(-1)?.href, undefined)
+assert.equal(breadcrumbsFor('/dashboard/reports/pnl').at(-1)?.href, undefined)
 
 console.log('tenant-nav: all assertions passed')

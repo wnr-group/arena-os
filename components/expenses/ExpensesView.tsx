@@ -231,7 +231,7 @@ function FilterBar({
     if (to) qs.set('to', to)
     if (category) qs.set('category', category)
     if (vendor) qs.set('vendor', vendor)
-    startTransition(() => router.push(qs.size ? `/expenses?${qs}` : '/expenses'))
+    startTransition(() => router.push(qs.size ? `/dashboard/expenses?${qs}` : '/dashboard/expenses'))
   }
 
   function clear() {
@@ -239,7 +239,7 @@ function FilterBar({
     setTo('')
     setCategory('')
     setVendor('')
-    startTransition(() => router.push('/expenses'))
+    startTransition(() => router.push('/dashboard/expenses'))
   }
 
   return (

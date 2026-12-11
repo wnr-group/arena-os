@@ -60,7 +60,7 @@ export function PayrollRunsManager({
   }, [payslips])
 
   function goToPeriod(next: string) {
-    router.push(`/settings/payroll/runs?period=${next}`)
+    router.push(`/dashboard/settings/payroll/runs?period=${next}`)
   }
 
   function handleRun() {
@@ -212,7 +212,7 @@ function PayslipTableRow({ row, money }: { row: PayslipRow; money: (n: number | 
         </td>
         <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
           <Link
-            href={`/payslips/${row.id}`}
+            href={`/dashboard/payslips/${row.id}`}
             className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
           >
             <FileText size={14} /> View

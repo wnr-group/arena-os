@@ -28,8 +28,8 @@ function fail(e: unknown): Result {
 }
 
 function revalidateWebsitePaths() {
-  revalidatePath('/settings/website')
-  revalidatePath('/settings/website/preview')
+  revalidatePath('/dashboard/settings/website')
+  revalidatePath('/dashboard/settings/website/preview')
 }
 
 // ── sections ────────────────────────────────────────────────────────────────

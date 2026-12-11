@@ -152,7 +152,7 @@ export function TopBarActions({
           stillAlarmed.add(s.bookingId)
           if (!alarmedRef.current.has(s.bookingId)) {
             toast.error(`Time's up — ${s.resourceName} (${label})`, {
-              action: { label: 'View sessions', onClick: () => router.push('/sessions') },
+              action: { label: 'View sessions', onClick: () => router.push('/dashboard/sessions') },
             })
           }
           continue
@@ -168,7 +168,7 @@ export function TopBarActions({
               audioRef.current?.play().catch(() => {})
             }
             toast.warning(`${s.warningMinutes} min left — ${s.resourceName} (${label})`, {
-              action: { label: 'View sessions', onClick: () => router.push('/sessions') },
+              action: { label: 'View sessions', onClick: () => router.push('/dashboard/sessions') },
             })
           }
         }

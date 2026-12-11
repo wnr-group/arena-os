@@ -23,7 +23,7 @@ export async function saveOpeningBalance(
     await withUser(ctx.user.id, (tx) =>
       setOpeningBalance(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, input),
     )
-    revalidatePath('/reports/pnl')
+    revalidatePath('/dashboard/reports/pnl')
     return {}
   } catch (e) {
     if (e instanceof AuthError || e instanceof EntitlementError || e instanceof OpeningBalanceError) {

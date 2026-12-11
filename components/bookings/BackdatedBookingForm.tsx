@@ -234,7 +234,7 @@ export function BackdatedBookingForm({
         return
       }
       toast.success(`Recorded ${r.bookingNumber} · invoice ${r.invoiceNumber}`)
-      router.push(`/pos/${r.bookingId}`)
+      router.push(`/dashboard/pos/${r.bookingId}`)
     })
   }
 
@@ -244,7 +244,7 @@ export function BackdatedBookingForm({
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
-      <Link href="/bookings" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <Link href="/dashboard/bookings" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft size={14} /> Bookings
       </Link>
       <h1 className="mt-3 text-2xl font-semibold">Record a past booking</h1>

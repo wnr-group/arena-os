@@ -95,7 +95,7 @@ export function PlatformInvoiceList({ invoices }: { invoices: Row[] }) {
                   </td>
                   <td className="whitespace-nowrap px-4 py-2 text-right">
                     <Link
-                      href={`/settings/billing/invoices/${inv.id}`}
+                      href={`/dashboard/settings/billing/invoices/${inv.id}`}
                       className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition hover:bg-muted"
                     >
                       <FileText size={12} /> View

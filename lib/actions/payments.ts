@@ -98,13 +98,13 @@ export async function recordPayment(
 
     // The POS screen is keyed by booking, so revalidate the invoice's own
     // booking page. bookingId is read server-side from the invoice, never sent.
-    if (result.bookingId) revalidatePath(`/pos/${result.bookingId}`)
-    revalidatePath('/bookings')
+    if (result.bookingId) revalidatePath(`/dashboard/pos/${result.bookingId}`)
+    revalidatePath('/dashboard/bookings')
     // A settling tender can complete the booking (or, for a restaurant, flip a
     // table to "needs cleaning") — refresh the floor map and kitchen too, same
     // as the old manual completion did.
-    revalidatePath('/floor')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/floor')
+    revalidatePath('/dashboard/kitchen')
 
     return {
       paymentId: result.paymentId,
@@ -207,7 +207,7 @@ export async function createDepositOrder(
       actor: { tenantId: ctx.tenant.id, membershipId: ctx.membershipId },
     })
 
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return { checkout }
   } catch (e) {
     return failDeposit(e)
@@ -280,8 +280,8 @@ export async function topUpCustomerWallet(
       )
     })
 
-    revalidatePath(`/customers/${v.customerId}`)
-    revalidatePath('/customers')
+    revalidatePath(`/dashboard/customers/${v.customerId}`)
+    revalidatePath('/dashboard/customers')
     return { balance: result.balance, invoiceNumber: result.invoiceNumber }
   } catch (e) {
     return failWallet(e, 'top-up')
@@ -317,10 +317,10 @@ export async function payInvoiceFromWallet(
       return { ...r, bookingCompleted }
     })
 
-    if (result.bookingId) revalidatePath(`/pos/${result.bookingId}`)
-    revalidatePath('/bookings')
-    revalidatePath('/floor')
-    revalidatePath('/kitchen')
+    if (result.bookingId) revalidatePath(`/dashboard/pos/${result.bookingId}`)
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/floor')
+    revalidatePath('/dashboard/kitchen')
     return { balance: result.balance, settled: result.settled, bookingCompleted: result.bookingCompleted }
   } catch (e) {
     return failWallet(e, 'payment')

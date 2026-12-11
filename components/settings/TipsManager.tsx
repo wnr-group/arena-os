@@ -144,7 +144,7 @@ export function TipsManager({
       <section>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold">Monthly payout</h2>
-          <select className={field} value={period} onChange={(e) => router.push(`/settings/tips?period=${e.target.value}`)}>
+          <select className={field} value={period} onChange={(e) => router.push(`/dashboard/settings/tips?period=${e.target.value}`)}>
             {months.map((m) => (
               <option key={m} value={m}>
                 {m}

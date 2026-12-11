@@ -62,7 +62,7 @@ export function CustomersView({
     const t = setTimeout(() => {
       applied.current = term
       start(() => {
-        router.replace(term.trim() ? `/customers?q=${encodeURIComponent(term.trim())}` : '/customers')
+        router.replace(term.trim() ? `/dashboard/customers?q=${encodeURIComponent(term.trim())}` : '/dashboard/customers')
       })
     }, SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(t)
@@ -75,7 +75,7 @@ export function CustomersView({
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1
   const last = Math.min(page * pageSize, total)
   const pageHref = (p: number) =>
-    `/customers?${new URLSearchParams({ ...(query ? { q: query } : {}), ...(p > 1 ? { page: String(p) } : {}) })}`
+    `/dashboard/customers?${new URLSearchParams({ ...(query ? { q: query } : {}), ...(p > 1 ? { page: String(p) } : {}) })}`
 
   function openDialog() {
     setNotice(null)
@@ -179,7 +179,7 @@ export function CustomersView({
                       {/* The name is the link target rather than the whole row,
                           so the cell text stays selectable and the link is
                           reachable by keyboard. */}
-                      <Link href={`/customers/${c.id}`} className="hover:underline">
+                      <Link href={`/dashboard/customers/${c.id}`} className="hover:underline">
                         {c.name || (
                           <span className="font-normal text-muted-foreground">No name</span>
                         )}
@@ -261,7 +261,7 @@ export function CustomersView({
             // (newest first), and highlight it.
             applied.current = ''
             setTerm('')
-            router.replace(`/customers?highlight=${customerId}`)
+            router.replace(`/dashboard/customers?highlight=${customerId}`)
             router.refresh()
           }}
         />

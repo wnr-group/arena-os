@@ -192,8 +192,8 @@ export async function createPublicReservation(raw: z.input<typeof reserveInput>)
           ),
         )
         dispatchBookingMessage(created.id, 'confirmed')
-        revalidatePath('/reservations')
-        revalidatePath('/floor')
+        revalidatePath('/dashboard/reservations')
+        revalidatePath('/dashboard/floor')
         return {
           confirmation: {
             bookingNumber: created.bookingNumber,

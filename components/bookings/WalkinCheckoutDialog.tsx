@@ -145,7 +145,7 @@ export function WalkinCheckoutDialog({
         return
       }
       toast.success(`Tab closed for ${booking.bookingNumber} — review the bill.`)
-      router.push(`/pos/${booking.bookingId}`)
+      router.push(`/dashboard/pos/${booking.bookingId}`)
     })
   }
 

@@ -80,7 +80,7 @@ export function BookingWizard({
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <Link
-        href="/bookings"
+        href="/dashboard/bookings"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition hover:text-foreground"
       >
         <ArrowLeft size={16} /> Back to bookings

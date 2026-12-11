@@ -622,7 +622,7 @@ export function FutureWizard({
         setPending(false)
       } else {
         toast.success(`Booking ${r.bookingNumber} created.`)
-        router.push('/bookings')
+        router.push('/dashboard/bookings')
       }
     } catch {
       // The server action itself rejected (network drop, deploy mismatch) —
@@ -897,7 +897,7 @@ export function FutureWizard({
                       {canChangeSettings && (
                         <>
                           {' '}- change in{' '}
-                          <Link href="/settings/hours" className="font-medium underline underline-offset-2">
+                          <Link href="/dashboard/settings/hours" className="font-medium underline underline-offset-2">
                             Settings &rarr; Hours
                           </Link>
                         </>

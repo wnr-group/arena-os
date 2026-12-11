@@ -33,8 +33,8 @@ const hash = (secret: string) => createHash('sha256').update(secret, 'utf8').dig
 const newSecret = () => randomBytes(24).toString('base64url')
 
 function done(): Result {
-  revalidatePath('/kitchen')
-  revalidatePath('/kitchen/printers')
+  revalidatePath('/dashboard/kitchen')
+  revalidatePath('/dashboard/kitchen/printers')
   return {}
 }
 
@@ -266,7 +266,7 @@ export async function reprintKitchenTicket(kotId: string): Promise<Result & { qu
       return enqueueKitchenTicketsForOrderCore(tx, ctx.tenant.id, k.orderId, 'reprint', ctx.membershipId)
     })
     if (n === 0) return { error: 'No kitchen printer is set up — use the browser print link.' }
-    revalidatePath('/kitchen/printers')
+    revalidatePath('/dashboard/kitchen/printers')
     return { queued: n }
   } catch (e) {
     return fail(e)

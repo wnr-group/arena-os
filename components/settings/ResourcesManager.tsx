@@ -134,7 +134,7 @@ export function ResourcesManager({
     if (typeId !== 'all') params.set('type', typeId)
     if (status !== 'all') params.set('status', status)
     const qs = params.toString()
-    return qs ? `/settings/resources/units?${qs}` : '/settings/resources/units'
+    return qs ? `/dashboard/settings/resources/units?${qs}` : '/dashboard/settings/resources/units'
   }
 
   /** Run a server action, surfacing its error via toast or refreshing + calling onSuccess. */
@@ -160,7 +160,7 @@ export function ResourcesManager({
 
   function resetFilters() {
     setSearch('')
-    router.push('/settings/resources/units')
+    router.push('/dashboard/settings/resources/units')
   }
 
   async function handleDelete(row: ResourceRow) {
@@ -186,7 +186,7 @@ export function ResourcesManager({
     return (
       <p className="mt-8 rounded-md border border-dashed p-4 text-base text-muted-foreground">
         Add a{' '}
-        <Link href="/settings/resources/types" className="font-medium text-primary hover:underline">
+        <Link href="/dashboard/settings/resources/types" className="font-medium text-primary hover:underline">
           resource type
         </Link>{' '}
         first before adding resources.
@@ -386,7 +386,7 @@ export function ResourcesManager({
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
                         <Link
-                          href={`/settings/resources/units/${row.id}/qr`}
+                          href={`/dashboard/settings/resources/units/${row.id}/qr`}
                           className={btn}
                           aria-label="View / print QR"
                         >
@@ -563,7 +563,7 @@ function ResourceCard({
         }`}
       >
         <Link
-          href={`/settings/resources/units/${row.id}/qr`}
+          href={`/dashboard/settings/resources/units/${row.id}/qr`}
           className="rounded-md border border-border/60 bg-background/90 p-1.5 text-foreground shadow-sm backdrop-blur-sm hover:text-primary"
           aria-label="View / print QR"
         >
@@ -866,7 +866,7 @@ function ResourceModal({
 
                 <p className="text-xs text-muted-foreground">
                   {selectedType?.imageUrl ? (
-                    <>Photo comes from the resource type — set it on <Link href="/settings/resources/types" className="font-medium text-primary hover:underline">{selectedType.name}</Link>.</>
+                    <>Photo comes from the resource type — set it on <Link href="/dashboard/settings/resources/types" className="font-medium text-primary hover:underline">{selectedType.name}</Link>.</>
                   ) : (
                     <>No photo yet — add one on the resource type to show it here.</>
                   )}

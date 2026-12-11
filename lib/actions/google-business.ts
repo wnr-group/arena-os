@@ -68,7 +68,7 @@ export async function saveGoogleOAuthClientAction(
 
     await withUser(ctx.user.id, (tx) => saveGoogleOAuthClient(ctx.tenant.id, v, tx))
 
-    revalidatePath('/settings/business')
+    revalidatePath('/dashboard/settings/business')
     return { success: true }
   } catch (e) {
     return fail(e)
@@ -94,7 +94,7 @@ export async function disconnectGoogleBusiness(): Promise<Result> {
       await deleteGoogleConnection(ctx.tenant.id, tx)
       await deleteCachedGoogleReviews(ctx.tenant.id, tx)
     })
-    revalidatePath('/settings/business')
+    revalidatePath('/dashboard/settings/business')
     revalidatePath('/')
     return { success: true }
   } catch (e) {
@@ -153,7 +153,7 @@ export async function syncGoogleReviewsNow(): Promise<
       { minIntervalMs: 60_000 },
     )
 
-    revalidatePath('/settings/business')
+    revalidatePath('/dashboard/settings/business')
     if (!r.connected) {
       return { error: 'Authorise with Google before syncing.' }
     }
