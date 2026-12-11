@@ -149,14 +149,14 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard/settings/payroll/salary-structures', label: 'Payroll', icon: Calculator, group: 'finance', can: isOwner, match: ['/dashboard/settings/payroll'], module: 'module.payroll' },
 
   // ── Reports & Insights ──────────────────────────────────────────────────
-  { href: '/dashboard/reports', label: 'Revenue & Bookings', icon: BarChart3, group: 'reports', can: isManager, module: 'module.reports' },
-  { href: '/dashboard/reports/sales', label: 'Food & Memberships', icon: UtensilsCrossed, group: 'reports', can: isManager, module: 'module.reports' },
-  { href: '/dashboard/reports/restaurant', label: 'Restaurant', icon: Armchair, group: 'reports', can: isManager, industries: RESTAURANT, module: 'module.reports' },
+  { href: '/dashboard/reports', label: 'Revenue & Bookings', icon: BarChart3, group: 'reports', can: isManager },
+  { href: '/dashboard/reports/sales', label: 'Food & Memberships', icon: UtensilsCrossed, group: 'reports', can: isManager },
+  { href: '/dashboard/reports/restaurant', label: 'Restaurant', icon: Armchair, group: 'reports', can: isManager, industries: RESTAURANT },
   { href: '/dashboard/reports/tips', label: 'Tips', icon: HandCoins, group: 'reports', can: isManager, industries: RESTAURANT, module: 'module.tips' },
-  { href: '/dashboard/reports/pnl', label: 'Profit & Loss', icon: Scale, group: 'reports', can: isManager, module: 'module.reports' },
-  { href: '/dashboard/reports/events', label: 'Event Report', icon: CalendarDays, group: 'reports', can: isManager, module: ['module.reports', 'module.events'] },
-  { href: '/dashboard/reports/employees', label: 'Employee Report', icon: Users, group: 'reports', can: isManager, module: 'module.reports' },
-  { href: '/dashboard/reports/payroll', label: 'Payroll Cost', icon: Calculator, group: 'reports', can: isManager, module: 'module.reports' },
+  { href: '/dashboard/reports/pnl', label: 'Profit & Loss', icon: Scale, group: 'reports', can: isManager },
+  { href: '/dashboard/reports/events', label: 'Event Report', icon: CalendarDays, group: 'reports', can: isManager, module: 'module.events' },
+  { href: '/dashboard/reports/employees', label: 'Employee Report', icon: Users, group: 'reports', can: isManager },
+  { href: '/dashboard/reports/payroll', label: 'Payroll Cost', icon: Calculator, group: 'reports', can: isManager },
 
   // ── Settings ────────────────────────────────────────────────────────────
   { href: '/dashboard/settings/business', label: 'Business Profile', icon: Building2, group: 'settings', can: isOwner },

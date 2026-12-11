@@ -35,10 +35,6 @@ export default async function PnlReportPage({ searchParams }: { searchParams: Pr
   const ctx = await getActiveContext()
   if (!ctx) return null // the layout already guards a missing session
   if (!isManager(ctx.role)) redirect('/dashboard')
-  // Plan gate (M16 #2). PRESENTATION ONLY — getPnlReport() calls
-  // requireEntitlement() itself and throws. This only turns that refusal into
-  // a redirect instead of an error page.
-  if (!(await hasEntitlement(ctx, 'module.reports'))) redirect('/dashboard')
 
   const tz = ctx.tenant.timezone
   const currency = ctx.tenant.currency

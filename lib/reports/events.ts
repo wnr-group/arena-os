@@ -11,7 +11,7 @@ import { round2 } from '@/lib/billing/pricing'
  * THE EVENTS REPORT (M15 #8) — attendance and entry-fee revenue per event.
  *
  * Built on the M6 reporting layer, not beside it: same DateRange, same
- * ReportAccessError, same `module.reports` entitlement gate, same
+ * ReportAccessError, same
  * aggregate-in-Postgres discipline, same CSV helpers at the page. There is no
  * second reporting architecture here.
  *

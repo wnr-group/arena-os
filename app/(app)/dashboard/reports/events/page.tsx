@@ -31,7 +31,7 @@ export default async function EventsReportPage({ searchParams }: { searchParams:
   if (!ctx) return null
   if (!isManager(ctx.role)) redirect('/dashboard')
   // Presentation only — the actions/readers enforce the plan module themselves.
-  if (!(await hasEntitlement(ctx, 'module.reports')) || !(await hasEntitlement(ctx, 'module.events'))) redirect('/dashboard')
+  if (!(await hasEntitlement(ctx, 'module.events'))) redirect('/dashboard')
 
   const tz = ctx.tenant.timezone
   const currency = ctx.tenant.currency

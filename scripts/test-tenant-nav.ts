@@ -20,22 +20,24 @@ assert.equal(new Set(NAV_ITEMS.map((i) => i.href)).size, NAV_ITEMS.length)
 // Role gating.
 const owner = hrefs(ctx('owner', 'gaming_cafe', ['module.expenses', 'module.payroll']))
 assert.ok(owner.includes('/dashboard/settings/billing') && owner.includes('/dashboard/settings/payroll/salary-structures') && owner.includes('/dashboard/expenses'))
-const manager = hrefs(ctx('manager', 'gaming_cafe', ['module.reports']))
+const manager = hrefs(ctx('manager'))
 assert.ok(!manager.includes('/dashboard/settings/billing') && !manager.includes('/dashboard/settings/business') && manager.includes('/dashboard/reports/pnl'))
 assert.ok(!manager.includes('/dashboard/expenses'), 'plan module hides Expenses')
 
 // Plan gating: a workspace with no modules sees none of the plan-gated entries.
 const none = hrefs(ctx('owner', 'restaurant'))
-for (const h of ['/dashboard/reservations', '/dashboard/waitlist', '/dashboard/orders/takeaway', '/dashboard/inventory', '/dashboard/settings/events', '/dashboard/settings/payroll/salary-structures', '/dashboard/reports', '/dashboard/reports/sales', '/dashboard/reports/restaurant', '/dashboard/reports/tips', '/dashboard/reports/pnl', '/dashboard/reports/events', '/dashboard/reports/employees', '/dashboard/reports/payroll', '/dashboard/settings/sections', '/dashboard/settings/takeaway-delivery', '/dashboard/settings/tips', '/dashboard/expenses', '/dashboard/income']) {
+for (const h of ['/dashboard/reservations', '/dashboard/waitlist', '/dashboard/orders/takeaway', '/dashboard/inventory', '/dashboard/settings/events', '/dashboard/settings/payroll/salary-structures', '/dashboard/reports/tips', '/dashboard/reports/events', '/dashboard/settings/sections', '/dashboard/settings/takeaway-delivery', '/dashboard/settings/tips', '/dashboard/expenses', '/dashboard/income']) {
   assert.ok(!none.includes(h), `${h} hidden without its plan module`)
 }
 // ...and every gated entry appears once its module(s) are granted.
 const gated = NAV_ITEMS.filter((i) => i.module)
 const everything = hrefs(ctx('owner', 'restaurant', NAV_MODULE_KEYS))
 assert.ok(gated.every((i) => everything.includes(i.href)), 'all gated entries visible with every module')
-// A list means every module: the events report needs reports AND events.
-assert.ok(!hrefs(ctx('owner', 'restaurant', ['module.reports'])).includes('/dashboard/reports/events'))
-assert.ok(hrefs(ctx('owner', 'restaurant', ['module.reports', 'module.events'])).includes('/dashboard/reports/events'))
+// Reports are open to every plan; only the events report also needs the events module.
+for (const h of ['/dashboard/reports', '/dashboard/reports/sales', '/dashboard/reports/restaurant', '/dashboard/reports/pnl', '/dashboard/reports/employees', '/dashboard/reports/payroll']) {
+  assert.ok(none.includes(h), `${h} is shown on every plan`)
+}
+assert.ok(hrefs(ctx('owner', 'restaurant', ['module.events'])).includes('/dashboard/reports/events'))
 const cashier = hrefs(ctx('cashier'))
 assert.ok(!cashier.includes('/dashboard/reports') && !cashier.includes('/dashboard/settings/team') && cashier.includes('/dashboard/customers') && cashier.includes('/dashboard/attendance'))
 

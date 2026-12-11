@@ -2,7 +2,6 @@ import 'server-only'
 import { sql } from 'drizzle-orm'
 import { withUser } from '@/db'
 import type { ActiveContext } from '@/lib/tenant/context'
-import { requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { cashMovements, movementForKind, movementRefundsOut, movementShareOf } from './revenue-basis'
 import type { CsvColumn } from './csv'
@@ -103,9 +102,6 @@ export async function getDailyRevenue(
   options: { range: DateRange; branchId?: string | null; channel?: 'walkin' | 'reserved' | null },
 ): Promise<DailyRevenueRow[]> {
   requireReportAccess(ctx)
-  // Module gate (M16 #2): the plan must include Reports. Authoritative —
-  // the pages redirect for presentation, this is what actually refuses.
-  await requireEntitlement(ctx, 'module.reports')
   const { range, branchId, channel } = options
 
   // Grouped by channel too (M21 #7) — at most one row per (branch, day,

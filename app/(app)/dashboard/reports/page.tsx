@@ -3,7 +3,6 @@ import { StatCard } from '@/components/ui/StatCard'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { CalendarDays, Clock, IndianRupee, Percent } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { getRevenueDashboard } from '@/lib/reports/revenue'
 import type { DailyRevenueTotals } from '@/lib/reports/daily-revenue'
@@ -37,10 +36,6 @@ export default async function RevenueReportPage({ searchParams }: { searchParams
   const ctx = await getActiveContext()
   if (!ctx) return null // the layout already guards a missing session
   if (!isManager(ctx.role)) redirect('/dashboard')
-  // Plan gate (M16 #2). PRESENTATION ONLY — the readers below and every
-  // action in this module call requireEntitlement() themselves and throw.
-  // This only turns that refusal into a redirect instead of an error page.
-  if (!(await hasEntitlement(ctx, 'module.reports'))) redirect('/dashboard')
 
   const tz = ctx.tenant.timezone
   const currency = ctx.tenant.currency
