@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils/cn'
 import { publicSiteFont } from '@/lib/fonts'
 import { Breadcrumbs } from './Breadcrumbs'
 import { PLATFORM_NAV, isActive } from './nav'
-import { ThemeToggle } from './ThemeToggle'
 import { UserMenu } from './UserMenu'
 
 export const SIDEBAR_COOKIE = 'arena_admin_sidebar'
@@ -189,7 +188,6 @@ export function PlatformShell({
           </button>
           <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
             <Breadcrumbs />
-            <ThemeToggle />
           </div>
         </header>
         <main id="main" className="mx-auto w-full min-w-0 max-w-[84rem] flex-1 overflow-x-clip px-3 py-6 sm:px-6 sm:py-8">
