@@ -17,6 +17,7 @@ import {
   Contact,
   CreditCard,
   Globe,
+  MessageSquare,
   HandCoins,
   Layers,
   LayoutDashboard,

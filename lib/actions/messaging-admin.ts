@@ -42,7 +42,7 @@ async function actor(): Promise<PlatformActor> {
 function refresh(tenantId: string) {
   revalidatePath('/admin/messaging')
   revalidatePath(`/admin/companies/${tenantId}`)
-  revalidatePath('/settings/messaging')
+  revalidatePath('/dashboard/settings/messaging')
 }
 
 const enableInput = z.object({ tenantId: z.string().uuid(), enabled: z.boolean() })
