@@ -57,7 +57,12 @@ export function Sidebar({
   }
 
   return (
-    <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3">
+    <nav
+      aria-label="Main"
+      className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3"
+      // Inline so it applies even before the stylesheet rule does: thumb is a faint tint, track is the sidebar colour.
+      style={{ scrollbarWidth: 'thin', scrollbarColor: 'color-mix(in srgb, var(--accent-foreground) 22%, var(--accent)) var(--accent)' }}
+    >
       {groups.map((group, gi) => {
         const dropdown = group.dropdown && !collapsed ? group.dropdown : null
         const open = Boolean(openGroups[group.id])
