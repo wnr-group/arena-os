@@ -4,7 +4,7 @@ import { sweepTenantHolds } from '@/lib/booking/payment-hold'
 import { canManageIncomingOrders, canManageKitchen, canManageWalkins, isManager } from '@/lib/auth/roles'
 import { withUser } from '@/db'
 import { branches } from '@/db/schema'
-import { listResources, getWorkingHours, listDayBookings, listRangeBookings, listEventBlocks, addDays } from '@/lib/booking/data'
+import { listResources, getWorkingHours, listDayBookings, listRangeBookings, listEventBlocks, addDays, RANGE_PAGE_SIZE } from '@/lib/booking/data'
 import { todayInZone, weekdayInZone, zonedTimeToUtc } from '@/lib/booking/time'
 import { parseRangePreset, resolveRange } from '@/lib/booking/ranges'
 import { listMenuItems, listMostOrderedItemIds, listMenuItemModifierGroups, groupModifierGroupsByMenuItem } from '@/lib/menu/data'
@@ -17,7 +17,8 @@ import { BookingsView, type OrderSummary } from '@/components/bookings/BookingsV
 import { BookingsRangeView } from '@/components/bookings/BookingsRangeView'
 import { BookingsRangeList } from '@/components/bookings/BookingsRangeList'
 import { EventBlocksStrip, type EventBlockRow } from '@/components/bookings/EventBlocksStrip'
-import { Pager } from '@/components/portal/Pager'
+import { PaginationBar } from '@/components/ui/PaginationBar'
+import { parsePageSize } from '@/lib/pagination'
 import { rangeSpan, rangeSummary } from '@/components/bookings/RangePresetBar'
 import { CounterOrderButton } from '@/components/orders/CounterOrderButton'
 import { CounterSalesList } from '@/components/bookings/CounterSalesList'
@@ -93,7 +94,7 @@ function isRealDate(raw: unknown): raw is string {
 export default async function BookingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; range?: string; page?: string }>
+  searchParams: Promise<{ date?: string; range?: string; page?: string; size?: string }>
 }) {
   const ctx = await getActiveContext()
   if (!ctx) return null
@@ -174,14 +175,13 @@ export default async function BookingsPage({
     const eventBlocks = toRows(await listEventBlocks(ctx, branch.id, range.startUtc, range.endUtc))
     const result = await listRangeBookings(ctx, branch.id, range.startUtc, range.endUtc, {
       page: Number(sp.page),
+      pageSize: parsePageSize(sp.size, RANGE_PAGE_SIZE),
     })
     const { ordersByBooking, paymentStates, depositStates } = await loadBookingExtras(
       ctx,
       result.rows.map((r) => r.bookingId),
       isRestaurant,
     )
-    const pageCount = Math.max(1, Math.ceil(result.total / result.pageSize))
-    const rangeHref = (n: number) => `/dashboard/bookings?range=${range.preset}${n > 1 ? `&page=${n}` : ''}`
     return (
       <BookingsRangeView branchName={branch.name} preset={range.preset} summary={rangeSummary(range)} counterButton={counterButton} counterSales={counterSales}>
         <EventBlocksStrip blocks={eventBlocks} timeZone={tz} />
@@ -222,10 +222,15 @@ export default async function BookingsPage({
           canReschedule={isManager(ctx.role)}
           showFoodOrdering={showFoodOrdering}
           footer={
-            <Pager
-              info={{ page: result.page, pageSize: result.pageSize, total: result.total, pageCount }}
+            <PaginationBar
+              page={result.page}
+              pageSize={result.pageSize}
+              total={result.total}
               label="Bookings"
-              hrefFor={rangeHref}
+              basePath="/dashboard/bookings"
+              query={{ range: range.preset }}
+              defaultPageSize={RANGE_PAGE_SIZE}
+              className="border-t px-5 py-3"
             />
           }
         />

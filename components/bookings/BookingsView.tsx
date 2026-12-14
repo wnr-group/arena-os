@@ -1,8 +1,9 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from 'react'
 import { StatCard } from '@/components/ui/StatCard'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { PaginationBar } from '@/components/ui/PaginationBar'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -220,6 +221,8 @@ export function BookingsView({
   const [orderDialog, setOrderDialog] = useState<{ bookingId?: string; bookingLabel?: string } | null>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | string>('all')
+  const [tablePage, setTablePage] = useState(1)
+  const [tablePageSize, setTablePageSize] = useState(25)
   const [refreshing, startRefresh] = useTransition()
 
   // One row per booking (a booking can span multiple resource slots).
@@ -334,6 +337,18 @@ export function BookingsView({
       return true
     })
   }, [bookingsList, search, statusFilter])
+
+  // Client-side paging: every booking of the day is already loaded, so slice it
+  // here. Back to page 1 whenever the filters or the day change what is listed.
+  useEffect(() => {
+    setTablePage(1)
+  }, [search, statusFilter, date])
+  const tablePageCount = Math.max(1, Math.ceil(filteredBookings.length / tablePageSize))
+  const currentTablePage = Math.min(tablePage, tablePageCount)
+  const pagedBookings = useMemo(
+    () => filteredBookings.slice((currentTablePage - 1) * tablePageSize, currentTablePage * tablePageSize),
+    [filteredBookings, currentTablePage, tablePageSize],
+  )
 
   const span = Math.max(60, closeMin - openMin)
   /** Convert a minute-of-day into a left-offset percentage across the timeline's open/close span. */
@@ -700,7 +715,7 @@ export function BookingsView({
                 description={bookingsList.length === 0 ? 'Bookings made online or by your team will appear here. Use the arrows to check another day.' : 'Clear the search or filters above to see every booking for the day.'}
               />
             )}
-            {filteredBookings.map((b) => (
+            {pagedBookings.map((b) => (
               <div key={b.bookingId} className="rounded-xl border border-border bg-card p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -797,7 +812,7 @@ export function BookingsView({
                       </td>
                     </tr>
                   )}
-                  {filteredBookings.map((b) => (
+                  {pagedBookings.map((b) => (
                     <tr key={b.bookingId} className="transition hover:bg-muted/20">
                       <td className="px-4 py-3 font-medium">{b.bookingNumber}</td>
                       <td className="px-4 py-3">
@@ -883,6 +898,19 @@ export function BookingsView({
               </table>
             </div>
           </div>
+
+          <PaginationBar
+            page={currentTablePage}
+            pageSize={tablePageSize}
+            total={filteredBookings.length}
+            label="Bookings"
+            onPageChange={setTablePage}
+            onPageSizeChange={(n) => {
+              setTablePageSize(n)
+              setTablePage(1)
+            }}
+            className="rounded-xl border border-border bg-card px-4 py-3"
+          />
         </div>
       )}
 
