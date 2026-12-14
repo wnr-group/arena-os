@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { LogOut, Menu, X, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar'
 import { Breadcrumbs } from '@/components/Breadcrumbs'
+import { DocumentTitle } from '@/components/DocumentTitle'
 import { SectionTabsProvider } from '@/components/SectionTabs'
 import { NavProgress } from '@/components/NavProgress'
 import { TopBarActions } from '@/components/TopBarActions'
@@ -243,6 +244,7 @@ export function AppShell({
           </button>
           <div className="min-w-0 flex-1">
             <Breadcrumbs />
+            <DocumentTitle tenantName={tenantName} />
           </div>
           <TopBarActions walkinsEnabled={walkinsEnabled} branchId={branchId} />
         </header>
