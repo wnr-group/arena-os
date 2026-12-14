@@ -256,15 +256,15 @@ export function BackdatedBookingForm({
         </>
       )}
       <p className={`${embedded ? '' : 'mt-1 '}text-sm text-muted-foreground`}>
-        For a session that already happened but was never logged (up to {MAX_DAYS_BACK} days back). It is saved as
-        completed, billed and paid in one step, and marked as entered late. It may overlap other bookings, and you can
-        change the charge.
+        Use this to add a session that already happened but was never entered. You can go back up to {MAX_DAYS_BACK} days.
       </p>
-      <p className="mt-2 text-sm text-muted-foreground">
-        The sale counts in your revenue reports on the day of the session, so reports for that earlier day (or month)
-        will change. The invoice itself is dated today, so for GST it falls in today&apos;s period. The cash is recorded
-        as taken today, and a refund of this sale counts on the day it is refunded.
-      </p>
+      <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+        <li>The booking is saved as finished, with the bill made and payment recorded in one go.</li>
+        <li>It is marked &ldquo;entered late&rdquo;, and it can overlap other bookings.</li>
+        <li>You can change the price if you charged something different.</li>
+        <li>In sales reports, the amount counts on the day of the session, so that day&apos;s numbers will change.</li>
+        <li>The invoice and the payment are dated today, not the session day.</li>
+      </ul>
 
       <div className="mt-6 space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
