@@ -695,7 +695,7 @@ html:has(.marketing-root) {
  * primary (filled) and outlined actions share one height, weight and radius,
  * and nothing in a table header or button is ever uppercase. The sidebar's
  * active link (aria-current) is excluded; it has its own sizing. */
-.dashboard-shell :is(button, a):is([class*='bg-primary'][class*='text-primary-foreground'], [class*='rounded'][class*='border'][class*='px-'][class*='py-']):not([aria-current], [role='tab'], [class*='rounded-full'], [class*='w-full']) {
+.dashboard-shell :is(button, a):is([class*='bg-primary'][class*='text-primary-foreground'], [class*='rounded'][class*='border'][class*='px-'][class*='py-']):not([aria-current], [role='tab'], [data-date], [class*='rounded-full'], [class*='w-full']) {
   display: inline-flex;
   align-items: center;
   justify-content: center;

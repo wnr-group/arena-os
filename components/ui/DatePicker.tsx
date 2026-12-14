@@ -34,7 +34,9 @@ function monthLabel(key: string): string {
 }
 
 const chipBase =
-  'flex flex-col items-center gap-0.5 rounded-2xl border px-2 py-3 transition-all duration-200 active:scale-95'
+  'flex flex-col items-center gap-0.5 rounded-lg border px-2 py-3 transition-all duration-200 active:scale-95'
+/** Inline so the global dashboard-button sizing rule (fixed 36px, one row) can't squash the two-line chip. */
+const chipSize: React.CSSProperties = { height: 'auto', paddingBlock: '0.5rem', borderRadius: '0.5rem', flexDirection: 'column', gap: '0.125rem' }
 const chipOn = 'border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20'
 const chipOff = 'border-border bg-card text-foreground hover:border-primary/40'
 
@@ -81,6 +83,7 @@ export function DatePicker({
               type="button"
               aria-pressed={isSelected}
               onClick={() => onChange(d)}
+              style={chipSize}
               className={
                 staff
                   ? `flex flex-col items-center gap-0.5 rounded-xl border px-1 py-2.5 transition-all duration-200 active:scale-95 ${
@@ -243,6 +246,7 @@ function LongPicker({
                         disabled={isClosed}
                         title={isClosed ? 'Closed' : undefined}
                         onClick={() => onChange(d)}
+                        style={chipSize}
                         className={`${chipBase} w-14 shrink-0 px-1 ${isSelected ? chipOn : chipOff} ${
                           isClosed ? 'cursor-not-allowed opacity-45 line-through' : ''
                         }`}

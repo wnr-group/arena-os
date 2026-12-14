@@ -636,7 +636,7 @@ export function FutureWizard({
 
   return (
     <div className="space-y-6">
-      <div className="mx-auto max-w-2xl">
+      <div className="mx-auto max-w-3xl">
         <StepProgress steps={STEPS} current={step} />
       </div>
 
@@ -656,7 +656,7 @@ export function FutureWizard({
                   {/* Same tile shape/size as the type-picker grid below — just
                       one card, permanently "selected", nothing to click. */}
                   <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                    <div className="relative flex flex-col items-start gap-2 rounded-xl border border-primary bg-accent/60 p-4 text-left shadow-[0_4px_16px_-6px_rgba(139,34,66,0.35)] ring-1 ring-primary/30">
+                    <div className="relative flex flex-col items-start gap-2 rounded-lg border border-primary bg-accent/40 p-4 text-left ring-1 ring-primary">
                       <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                         <Gamepad2 size={18} />
                       </span>
@@ -776,33 +776,37 @@ export function FutureWizard({
             )}
 
             {takesPlayers && selectedType && (
-              <div className="max-w-xs">
-                <label className={wizardLabel}>Players</label>
-                <div className="mt-1 flex items-center gap-2">
+              <div className="flex w-full max-w-md items-center justify-between gap-4 rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <div className="min-w-0">
+                  <label className={wizardLabel}>Players</label>
+                  <p className="text-xs text-muted-foreground">
+                    {isPerHead
+                      ? `${selectedType.name} is priced per player — minimum ${selectedType.minPlayers}.`
+                      : `${selectedType.name} includes ${selectedType.includedPlayers} player${selectedType.includedPlayers === 1 ? '' : 's'} — each extra player adds ${formatMoney(extraRate, currency)} / hr.`}
+                  </p>
+                </div>
+                <div className="inline-flex shrink-0 items-center overflow-hidden rounded-md border border-border-strong bg-card">
                   <button
                     type="button"
+                    aria-label="Fewer players"
                     onClick={() => setHeadCount((h) => Math.max(minHeadCount, h - 1))}
                     disabled={headCount <= minHeadCount}
-                    className="rounded-lg border border-border px-3 py-2 text-sm font-medium transition hover:bg-muted disabled:opacity-40"
+                    className="flex size-9 items-center justify-center text-base transition hover:bg-muted disabled:opacity-40"
                   >
                     −
                   </button>
-                  <span className="flex-1 rounded-lg border border-border bg-accent/40 px-3 py-2 text-center text-base font-semibold text-foreground">
+                  <span className="w-10 text-center text-sm font-semibold tabular-nums text-foreground" aria-live="polite">
                     {headCount}
                   </span>
                   <button
                     type="button"
+                    aria-label="More players"
                     onClick={() => setHeadCount((h) => h + 1)}
-                    className="rounded-lg border border-border px-3 py-2 text-sm font-medium transition hover:bg-muted"
+                    className="flex size-9 items-center justify-center text-base transition hover:bg-muted"
                   >
                     +
                   </button>
                 </div>
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  {isPerHead
-                    ? `${selectedType.name} is priced per player — minimum ${selectedType.minPlayers}.`
-                    : `${selectedType.name} includes ${selectedType.includedPlayers} player${selectedType.includedPlayers === 1 ? '' : 's'} — each extra player adds ${formatMoney(extraRate, currency)} / hr.`}
-                </p>
               </div>
             )}
           </div>
@@ -1043,7 +1047,7 @@ export function FutureWizard({
         )}
 
         {step === 2 && (
-          <div className="mx-auto max-w-xl rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
+          <div className="mx-auto max-w-3xl rounded-xl border border-border bg-card p-6 shadow-sm sm:p-8">
             <h2 className="text-lg font-semibold">Who&apos;s this for?</h2>
 
             <div className="mt-5 space-y-4">
@@ -1107,7 +1111,7 @@ export function FutureWizard({
         )}
 
         {step === 3 && (
-          <div className="mx-auto max-w-xl rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
+          <div className="mx-auto max-w-3xl rounded-xl border border-border bg-card p-6 shadow-sm sm:p-8">
             <h2 className="text-lg font-semibold">Confirm booking</h2>
             <p className="mt-1 text-sm text-muted-foreground">Check the details before booking.</p>
 

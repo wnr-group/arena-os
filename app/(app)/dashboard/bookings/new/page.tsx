@@ -106,7 +106,22 @@ export default async function NewBookingPage({
 
   const today = todayInZone(ctx.tenant.timezone)
   const initialDate = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today
-  const initialTab: 'walkin' | 'future' = sp.tab === 'future' || !walkinEnabled ? 'future' : 'walkin'
+  // "Past booking" = recordBackdatedBooking, which re-checks requireManager() itself.
+  const pastEnabled = isManager(ctx.role)
+  const pastResources = pastEnabled
+    ? resources.map((r) => ({
+        id: r.id,
+        name: r.name,
+        typeName: r.typeName,
+        pricingMode: r.pricingMode,
+        minPlayers: r.minPlayers,
+        includedPlayers: r.includedPlayers,
+        hasSurcharge: r.pricingMode === 'per_resource' && r.extraPlayerRate !== null,
+        setups: r.setups.map((s) => ({ id: s.id, name: s.name })),
+      }))
+    : []
+  const initialTab: 'walkin' | 'future' | 'past' =
+    sp.tab === 'past' && pastEnabled ? 'past' : sp.tab === 'future' || !walkinEnabled ? 'future' : 'walkin'
 
   return (
     <BookingWizard
@@ -125,6 +140,8 @@ export default async function NewBookingPage({
       resources={resources}
       walkinEnabled={walkinEnabled}
       advancePaymentEnabled={advancePaymentEnabled}
+      pastEnabled={pastEnabled}
+      pastResources={pastResources}
     />
   )
 }

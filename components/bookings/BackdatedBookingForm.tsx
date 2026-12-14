@@ -40,12 +40,15 @@ export function BackdatedBookingForm({
   currency,
   today,
   resources,
+  embedded = false,
 }: {
   branchId: string
   timeZone: string
   currency: string
   today: string
   resources: BackdatedResource[]
+  /** Rendered inside the New booking page: no back link, title or page padding. */
+  embedded?: boolean
 }) {
   const router = useRouter()
   const confirm = useConfirm()
@@ -243,12 +246,16 @@ export function BackdatedBookingForm({
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
-      <Link href="/dashboard/bookings" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft size={14} /> Bookings
-      </Link>
-      <h1 className="mt-3 text-2xl font-semibold">Record a past booking</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
+    <div className={embedded ? 'mx-auto max-w-3xl rounded-xl border border-border bg-card p-6 shadow-sm sm:p-8' : 'mx-auto max-w-2xl px-4 py-4 sm:px-6 sm:py-6'}>
+      {!embedded && (
+        <>
+          <Link href="/dashboard/bookings" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+            <ArrowLeft size={14} /> Bookings
+          </Link>
+          <h1 className="mt-3 text-2xl font-semibold">Record a past booking</h1>
+        </>
+      )}
+      <p className={`${embedded ? '' : 'mt-1 '}text-sm text-muted-foreground`}>
         For a session that already happened but was never logged (up to {MAX_DAYS_BACK} days back). It is saved as
         completed, billed and paid in one step, and marked as entered late. It may overlap other bookings, and you can
         change the charge.
