@@ -25,7 +25,7 @@ export function SkeletonPage({
       role="status"
       aria-busy="true"
       aria-label={label}
-      className={cn('page-enter mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8', className)}
+      className={cn('page-enter px-4 py-8 sm:px-6 lg:px-8', className)}
     >
       <span className="sr-only">Loading…</span>
       {children}
@@ -131,5 +131,60 @@ export function SkeletonCardGrid({ count = 6 }: { count?: number }) {
         </div>
       ))}
     </div>
+  )
+}
+
+/** Search box, filter chips and an action button — the row most list pages put under the header. */
+export function SkeletonToolbar({ search = true, chips = 0, action = false }: { search?: boolean; chips?: number; action?: boolean }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-center gap-3">
+      {search ? <Skeleton className="h-10 min-w-[220px] flex-1 rounded-lg sm:max-w-sm" /> : null}
+      {chips > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {Array.from({ length: chips }).map((_, i) => (
+            <Skeleton key={i} className="h-8 w-20 rounded-full" />
+          ))}
+        </div>
+      ) : null}
+      {action ? <Skeleton className="ml-auto h-10 w-32 rounded-lg" /> : null}
+    </div>
+  )
+}
+
+/**
+ * Whole-page skeleton for the common list page: header, optional stat cards,
+ * optional search/filter row, then a table. Each route's loading.tsx passes only
+ * the parts its real page has, so the skeleton matches that page's structure.
+ */
+export function SkeletonListPage({
+  label,
+  action = false,
+  stats = 0,
+  search = false,
+  chips = 0,
+  toolbarAction = false,
+  rows = 8,
+  cols = 5,
+}: {
+  label: string
+  action?: boolean
+  stats?: number
+  search?: boolean
+  chips?: number
+  toolbarAction?: boolean
+  rows?: number
+  cols?: number
+}) {
+  return (
+    <SkeletonPage label={label}>
+      <SkeletonHeader action={action} />
+      {stats > 0 ? (
+        <div className="mb-6">
+          <SkeletonStatCards count={stats} />
+        </div>
+      ) : null}
+      {search || chips > 0 || toolbarAction ? <SkeletonToolbar search={search} chips={chips} action={toolbarAction} /> : null}
+      <SkeletonTable rows={rows} cols={cols} />
+    </SkeletonPage>
   )
 }
