@@ -1,5 +1,6 @@
 'use server'
 
+import { dispatchBookingMessage } from '@/lib/messaging/dispatch'
 import { revalidatePath } from 'next/cache'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -86,8 +87,9 @@ export async function createReservation(
         'staff',
       ),
     )
-    revalidatePath('/reservations')
-    revalidatePath('/floor')
+    dispatchBookingMessage(r.id, 'confirmed')
+    revalidatePath('/dashboard/reservations')
+    revalidatePath('/dashboard/floor')
     return { bookingId: r.id, bookingNumber: r.bookingNumber }
   } catch (e) {
     return fail(e)
@@ -118,8 +120,8 @@ export async function seatReservation(
         v,
       ),
     )
-    revalidatePath('/reservations')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/reservations')
+    revalidatePath('/dashboard/floor')
     return { bookingId: r.bookingId, tableName: r.tableName, coverCount: r.coverCount, warning: r.nextReservationWarning ?? undefined }
   } catch (e) {
     if (e instanceof ReservationConflictError) return { error: e.message, reservationConflict: true }
@@ -133,6 +135,7 @@ export async function cancelReservation(input: z.input<typeof cancelInput>): Pro
   try {
     const ctx = await requireReservationStaff()
     const v = cancelInput.parse(input)
+    let cancelledNow = false
     await withUser(ctx.user.id, async (tx) => {
       const [b] = await tx
         .select({ id: bookings.id, status: bookings.status, reservedFor: bookings.reservedFor, resourceId: bookings.resourceId })
@@ -143,6 +146,7 @@ export async function cancelReservation(input: z.input<typeof cancelInput>): Pro
       if (!b || !b.reservedFor) throw new BookingError('Reservation not found.')
       if (b.resourceId) throw new BookingError('This party is already seated.')
       if (b.status === 'cancelled') return
+      cancelledNow = true
       if (b.status !== 'confirmed' && b.status !== 'no_show') {
         throw new BookingError(`This reservation is ${b.status.replace('_', ' ')} and can’t be cancelled.`)
       }
@@ -160,8 +164,9 @@ export async function cancelReservation(input: z.input<typeof cancelInput>): Pro
         after: { status: 'cancelled', reason: v.reason },
       })
     })
-    revalidatePath('/reservations')
-    revalidatePath('/floor')
+    if (cancelledNow) dispatchBookingMessage(v.bookingId, 'cancelled')
+    revalidatePath('/dashboard/reservations')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)
@@ -196,8 +201,8 @@ export async function markReservationNoShow(bookingId: string): Promise<Result> 
         after: { status: 'no_show', marked: 'manual' },
       })
     })
-    revalidatePath('/reservations')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/reservations')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)
@@ -210,8 +215,8 @@ export async function lapseNoShows(): Promise<Result & { lapsed?: number }> {
     const ctx = await requireReservationStaff()
     const r = await withUser(ctx.user.id, (tx) => lapseNoShowReservationsCore(tx, ctx.tenant.id))
     if (r.lapsed > 0) {
-      revalidatePath('/reservations')
-      revalidatePath('/floor')
+      revalidatePath('/dashboard/reservations')
+      revalidatePath('/dashboard/floor')
     }
     return { lapsed: r.lapsed }
   } catch (e) {
@@ -280,10 +285,10 @@ export async function saveReservationSettings(input: z.input<typeof settingsInpu
     await withUser(ctx.user.id, (tx) =>
       applyReservationSettings(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
-    revalidatePath('/settings/reservations')
-    revalidatePath('/waitlist')
-    revalidatePath('/reservations')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/settings/reservations')
+    revalidatePath('/dashboard/waitlist')
+    revalidatePath('/dashboard/reservations')
+    revalidatePath('/dashboard/floor')
     revalidatePath('/', 'layout')
     return {}
   } catch (e) {

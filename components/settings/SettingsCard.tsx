@@ -23,9 +23,9 @@ export function SettingsCard({
   footer?: ReactNode
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-      <header className="flex items-start gap-4 px-5 pt-5 sm:px-6 sm:pt-6">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+    <section className="page-enter overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-shadow hover:shadow-md hover:shadow-primary/5">
+      <header className="flex items-start gap-4 border-b border-border bg-gradient-to-r from-accent/50 to-transparent px-5 py-4 sm:px-6">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
           <Icon size={20} aria-hidden />
         </span>
         <div className="min-w-0">

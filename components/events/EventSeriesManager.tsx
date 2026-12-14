@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2, Pause, Play, Plus, Repeat, Trash2, X } from 'lucide-react'
@@ -74,7 +75,6 @@ export type SeriesSkip = {
 const input =
   'w-full rounded-lg border border-border bg-background px-3 py-2.5 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30'
 const label = 'text-sm font-medium text-muted-foreground'
-const btn = 'rounded-lg px-3.5 py-2.5 text-sm font-medium transition disabled:opacity-50'
 
 /** "Tuesdays at 19:00" / "The 15th at 19:00" — the schedule in words. */
 function describe(s: Series): string {

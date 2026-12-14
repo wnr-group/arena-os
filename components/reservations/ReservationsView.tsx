@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
+import { EmptyState } from '@/components/ui/EmptyState'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarPlus, ChevronLeft, ChevronRight, Phone, Settings2, Users } from 'lucide-react'
+import { CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Phone, Settings2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { cancelReservation, markReservationNoShow } from '@/lib/actions/reservations'
 import { reservationDisplayState, type ReservationStatusLabel } from '@/lib/reservations/rules'
@@ -129,18 +130,19 @@ export function ReservationsView({
     .reduce((n, x) => n + (x.r.partySize ?? 0), 0)
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <div className="px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Reservations</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {upcomingCount} to come · {coversExpected} guests expected
           </p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Tables guests have booked ahead. When a party arrives, seat them at a free table; mark no-shows once the grace time has passed.</p>
         </div>
         <div className="flex items-center gap-2">
           {isManager && (
             <Link
-              href="/settings/reservations"
+              href="/dashboard/settings/reservations"
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
             >
               <Settings2 size={15} /> Settings
@@ -156,23 +158,27 @@ export function ReservationsView({
       </div>
 
       <div className="mt-5 flex items-center gap-2">
-        <Link href={`/reservations?date=${shift(date, -1)}`} aria-label="Previous day" className="rounded-md border border-border p-2 hover:bg-muted">
+        <Link href={`/dashboard/reservations?date=${shift(date, -1)}`} aria-label="Previous day" className="rounded-md border border-border p-2 hover:bg-muted">
           <ChevronLeft size={16} />
         </Link>
         <span className="min-w-36 text-center text-base font-semibold">{dateTitle(date, today)}</span>
-        <Link href={`/reservations?date=${shift(date, 1)}`} aria-label="Next day" className="rounded-md border border-border p-2 hover:bg-muted">
+        <Link href={`/dashboard/reservations?date=${shift(date, 1)}`} aria-label="Next day" className="rounded-md border border-border p-2 hover:bg-muted">
           <ChevronRight size={16} />
         </Link>
         {date !== today && (
-          <Link href="/reservations" className="ml-1 text-sm font-medium text-primary hover:underline">
+          <Link href="/dashboard/reservations" className="ml-1 text-sm font-medium text-primary hover:underline">
             Back to today
           </Link>
         )}
       </div>
 
       {rows.length === 0 ? (
-        <div className="mt-6 rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          No reservations for this day.
+        <div className="mt-6">
+          <EmptyState
+            icon={CalendarClock}
+            title="No reservations for this day"
+            description="Guests who book a table online will show up here. You can also add one yourself with the button above."
+          />
         </div>
       ) : (
         <ul className="mt-5 space-y-2.5">
@@ -263,7 +269,7 @@ export function ReservationsView({
           onSeated={(tableName) => {
             setSeating(null)
             toast.success(`${tableName} seated.`)
-            router.push('/floor')
+            router.push('/dashboard/floor')
           }}
         />
       )}

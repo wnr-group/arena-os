@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -9,7 +10,6 @@ import { MANUAL_MOVEMENT_TYPES, STOCK_UNITS, buildFoodCostRows, foodCostBand, is
 import { formatMoney } from '@/lib/format'
 
 const field = 'rounded-md border bg-background px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-ring'
-const btn = 'rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50'
 
 export type StockItemView = { id: string; name: string; unit: string; quantity: number; reorderLevel: number; unitCost: number | null; active: boolean }
 export type ModifierOptionView = { optionId: string; groupId: string; groupName: string; optionName: string }
@@ -103,7 +103,7 @@ function StockTab({ branchId, items, movements, timeZone }: { branchId: string; 
         <h2 className="text-base font-semibold">Stock on hand</h2>
         <div className="mt-3 overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-[640px] text-sm">
-            <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>
                 <th className="px-3 py-2">Item</th>
                 <th className="px-3 py-2 text-right">On hand</th>
@@ -116,7 +116,7 @@ function StockTab({ branchId, items, movements, timeZone }: { branchId: string; 
               {items.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">
-                    No stock items yet.
+                    No stock items yet. Add an ingredient or product you want to keep count of.
                   </td>
                 </tr>
               )}
@@ -399,7 +399,7 @@ function FoodCostTab({
     <div className="space-y-4">
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[560px] text-sm">
-          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+          <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-2">Dish</th>
               <th className="px-3 py-2 text-right">Price</th>

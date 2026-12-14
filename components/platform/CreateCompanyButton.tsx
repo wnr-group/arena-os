@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Loader2, Plus, X } from 'lucide-react'
 import { createCompany } from '@/lib/actions/platform'
 
-const input = 'w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
+const input = 'w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring'
 const label = 'text-xs font-medium text-muted-foreground'
 
 const INDUSTRIES = [
@@ -91,16 +91,16 @@ export function CreateCompanyButton({ plans }: { plans: CreatablePlan[] }) {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition hover:bg-primary-hover"
       >
         <Plus size={16} /> New company
       </button>
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setOpen(false)}>
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border bg-card p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border bg-card p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">New company</h2>
+              <h2 className="text-lg font-extrabold tracking-[-0.02em]">New company</h2>
               <button onClick={() => setOpen(false)} aria-label="Close" className="text-muted-foreground hover:text-foreground">
                 <X size={18} />
               </button>
@@ -147,7 +147,7 @@ export function CreateCompanyButton({ plans }: { plans: CreatablePlan[] }) {
                 </div>
               </div>
 
-              <div className="rounded-md border border-dashed p-3">
+              <div className="rounded-lg border border-dashed p-3">
                 <p className="text-xs font-medium text-muted-foreground">First owner account</p>
                 <div className="mt-2 grid grid-cols-2 gap-3">
                   <div>
@@ -172,7 +172,7 @@ export function CreateCompanyButton({ plans }: { plans: CreatablePlan[] }) {
                 M16 entitlement gates are fail-closed — so there is deliberately
                 no "assign later" option here.
               */}
-              <div className="rounded-md border border-dashed p-3">
+              <div className="rounded-lg border border-dashed p-3">
                 <p className="text-xs font-medium text-muted-foreground">Subscription</p>
                 {plans.length === 0 ? (
                   <p className="mt-2 text-sm text-muted-foreground">
@@ -211,7 +211,7 @@ export function CreateCompanyButton({ plans }: { plans: CreatablePlan[] }) {
 
               {error && <p className="text-sm text-destructive">{error}</p>}
               {warning && (
-                <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-sm text-amber-700 dark:text-amber-400">
+                <p className="rounded-lg border border-warning/40 bg-warning-bg p-2.5 text-sm text-warning">
                   {warning}
                 </p>
               )}
@@ -219,7 +219,7 @@ export function CreateCompanyButton({ plans }: { plans: CreatablePlan[] }) {
               <button
                 onClick={submit}
                 disabled={pending || !name || !slug || !ownerEmail || !ownerName || ownerPassword.length < 8 || !planId}
-                className="flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition hover:bg-primary-hover disabled:opacity-50"
               >
                 {pending && <Loader2 size={15} className="animate-spin" />}
                 {pending ? 'Creating…' : 'Create company'}

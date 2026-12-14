@@ -122,7 +122,7 @@ export function SectionsManager({ branchId, servers, config }: { branchId: strin
         <h2 className="text-base font-semibold">Tables</h2>
         <div className="mt-3 overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>
                 <th className="px-3 py-2">Table</th>
                 <th className="px-3 py-2">Section</th>

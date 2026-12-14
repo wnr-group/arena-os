@@ -211,7 +211,7 @@ export function TimedWalkinDialog({
         return
       }
       toast.success(`${booking.bookingNumber} checked out — review the bill.`)
-      router.push(`/pos/${booking.bookingId}`)
+      router.push(`/dashboard/pos/${booking.bookingId}`)
     })
   }
 

@@ -82,8 +82,8 @@ export async function createTypedOrder(input: z.input<typeof createInput>): Prom
         { ...v, pickupAt: v.pickupAt ? new Date(v.pickupAt) : null },
       ),
     )
-    revalidatePath('/orders/takeaway')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/orders/takeaway')
+    revalidatePath('/dashboard/kitchen')
     return { orderId: result.id, orderNumber: result.orderNumber }
   } catch (e) {
     // A double-tap that raced past the pre-check: hand back the winner's order.
@@ -115,8 +115,8 @@ export async function handoverOrder(input: z.input<typeof handoverInput>): Promi
     const ctx = await requireStaff()
     const v = handoverInput.parse(input)
     await withUser(ctx.user.id, (tx) => handoverTypedOrderCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v))
-    revalidatePath('/orders/takeaway')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/orders/takeaway')
+    revalidatePath('/dashboard/kitchen')
     return {}
   } catch (e) {
     return fail(e)
@@ -140,7 +140,7 @@ export async function collectOrderPayment(
     const r = await withUser(ctx.user.id, (tx) =>
       collectTypedOrderPaymentCore(tx, { tenantId: ctx.tenant.id, timezone: ctx.tenant.timezone, membershipId: ctx.membershipId }, v),
     )
-    revalidatePath('/orders/takeaway')
+    revalidatePath('/dashboard/orders/takeaway')
     return { invoiceId: r.invoiceId, invoiceNumber: r.invoiceNumber, total: r.total, alreadyPaid: r.alreadyPaid }
   } catch (e) {
     return fail(e)
@@ -153,8 +153,8 @@ export async function cancelTypedOrder(orderId: string): Promise<Result> {
     const ctx = await requireStaff()
     const id = z.string().uuid().parse(orderId)
     await withUser(ctx.user.id, (tx) => cancelTypedOrderCore(tx, { tenantId: ctx.tenant.id }, id))
-    revalidatePath('/orders/takeaway')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/orders/takeaway')
+    revalidatePath('/dashboard/kitchen')
     return {}
   } catch (e) {
     return fail(e)
@@ -176,8 +176,8 @@ export async function saveTypedOrderSettings(input: z.input<typeof settingsInput
     await requireEntitlement(ctx, MODULE)
     const v = settingsInput.parse(input)
     await withUser(ctx.user.id, (tx) => saveTypedOrderSettingsCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v))
-    revalidatePath('/settings/takeaway-delivery')
-    revalidatePath('/orders/takeaway')
+    revalidatePath('/dashboard/settings/takeaway-delivery')
+    revalidatePath('/dashboard/orders/takeaway')
     return {}
   } catch (e) {
     return fail(e)

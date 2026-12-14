@@ -1,3 +1,5 @@
+import { notFound } from 'next/navigation'
+import { hasPublicEntitlement } from '@/lib/platform/entitlement-guard'
 import Link from 'next/link'
 import { CalendarDays, MapPin, Users } from 'lucide-react'
 import { requireCustomer } from '@/lib/auth/customer-guard'
@@ -37,6 +39,7 @@ export default async function MyEventsPage() {
   const customer = await requireCustomer('/account/events')
   const slug = await currentTenantSlug()
   const tenant = slug ? await getPublicTenantBySlug(slug) : null
+  if (!tenant || !(await hasPublicEntitlement(tenant.id, 'module.events'))) notFound()
 
   const registrations = await listMyEventRegistrations(customer.id)
   const timezone = tenant?.timezone ?? 'Asia/Kolkata'

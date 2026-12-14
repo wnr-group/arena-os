@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
+import { btn } from '@/lib/ui/button'
 import { Plus, Minus, X, Search, Loader2, ShoppingCart, Zap, PackageCheck, PackageX } from 'lucide-react'
 import { createOrder } from '@/lib/actions/orders'
 import { setMenuItemAvailability } from '@/lib/actions/menu'
@@ -75,7 +76,6 @@ function cartLineKey(menuItemId: string, optionIds: string[], seatNo: number | n
 
 const input =
   'w-full rounded-lg border border-border bg-background px-3 py-2.5 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30'
-const btn = 'rounded-lg px-3.5 py-2.5 text-base font-medium transition disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Modal for taking a food/drink order against a booking — menu picker, quantities, optional seat tagging. */
 export function TakeOrderDialog({

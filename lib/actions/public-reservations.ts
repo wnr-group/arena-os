@@ -1,5 +1,6 @@
 'use server'
 
+import { dispatchBookingMessage } from '@/lib/messaging/dispatch'
 import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { z } from 'zod'
@@ -190,8 +191,9 @@ export async function createPublicReservation(raw: z.input<typeof reserveInput>)
             'public',
           ),
         )
-        revalidatePath('/reservations')
-        revalidatePath('/floor')
+        dispatchBookingMessage(created.id, 'confirmed')
+        revalidatePath('/dashboard/reservations')
+        revalidatePath('/dashboard/floor')
         return {
           confirmation: {
             bookingNumber: created.bookingNumber,

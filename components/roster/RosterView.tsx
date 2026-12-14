@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronLeft, ChevronRight, Loader2, Plus, X } from 'lucide-react'
@@ -34,7 +35,6 @@ const input =
   'w-full rounded-lg border border-border bg-background px-3 py-2.5 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30'
 const label = 'text-sm font-medium text-muted-foreground'
 const errorText = 'mt-1 text-sm text-destructive'
-const btn = 'rounded-lg px-3.5 py-2.5 text-base font-medium transition disabled:cursor-not-allowed disabled:opacity-50'
 
 function formatTime(t: string) {
   const [h, m] = t.split(':').map(Number)
@@ -120,13 +120,13 @@ export function RosterView({
           {prettyDate(days[0], 'UTC')} – {prettyDate(days[6], 'UTC')}
         </p>
         <div className="flex items-center gap-2">
-          <Link href={`/roster?date=${prevDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Previous week">
+          <Link href={`/dashboard/roster?date=${prevDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Previous week">
             <ChevronLeft size={16} />
           </Link>
-          <Link href={`/roster?date=${today}`} className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted">
+          <Link href={`/dashboard/roster?date=${today}`} className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted">
             This week
           </Link>
-          <Link href={`/roster?date=${nextDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Next week">
+          <Link href={`/dashboard/roster?date=${nextDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Next week">
             <ChevronRight size={16} />
           </Link>
         </div>

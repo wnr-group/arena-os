@@ -1,12 +1,13 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ComponentType } from 'react'
+import { useMemo, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
 import { Plus, Pencil, Ban, RotateCcw, X, TicketPercent, CheckCircle2, XCircle, Infinity as InfinityIcon, Loader2 } from 'lucide-react'
 import { upsertPromoCode, setPromoCodeActive } from '@/lib/actions/promo-codes'
 import { formatMoney } from '@/lib/format'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
 
 export type PromoRow = {
   id: string
@@ -23,7 +24,6 @@ type Modal = { mode: 'add' } | { mode: 'edit'; row: PromoRow }
 type Run = (fn: () => Promise<{ error?: string }>, onSuccess?: () => void, onSettled?: () => void) => void
 
 const input = 'w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
-const btn = 'rounded-md px-3 py-2 text-sm font-medium transition disabled:opacity-50'
 
 /**
  * Display status, derived from the row — the database keeps only `is_active`,
@@ -140,7 +140,7 @@ export function PromoCodesManager({ promos, currency }: { promos: PromoRow[]; cu
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">All promo codes</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">All promo codes</h2>
         <button
           className={`${btn} inline-flex items-center gap-1.5 bg-primary text-primary-foreground`}
           onClick={() => setModal({ mode: 'add' })}
@@ -152,7 +152,7 @@ export function PromoCodesManager({ promos, currency }: { promos: PromoRow[]; cu
       <div className="overflow-hidden rounded-xl border border-border">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-left text-base">
-            <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-sm text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Code</th>
                 <th className="px-4 py-3 font-medium">Discount</th>
@@ -445,25 +445,3 @@ function Field({
   )
 }
 
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 transition-all duration-300 hover:-translate-y-1 hover:shadow-md ${card}`}>
-      <div className="inline-flex size-8 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={16} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tabular-nums text-foreground">{value}</p>
-      <p className="text-xs text-muted-foreground">{label}</p>
-    </div>
-  )
-}

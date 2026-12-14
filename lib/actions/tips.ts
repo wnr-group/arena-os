@@ -35,8 +35,8 @@ async function run<T>(fn: (ctx: Ctx, actor: { tenantId: string; membershipId: st
     if (ctx.tenant.industry !== 'restaurant') throw new AuthError('Tips management is for restaurant venues.')
     await requireEntitlement(ctx, MODULE)
     const data = await fn(ctx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId })
-    revalidatePath('/settings/tips')
-    revalidatePath('/reports/tips')
+    revalidatePath('/dashboard/settings/tips')
+    revalidatePath('/dashboard/reports/tips')
     return { data }
   } catch (e) {
     return fail(e)

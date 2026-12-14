@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { withUser } from '@/db'
 import { advancePaidTotals } from './advance-ledger'
@@ -58,11 +58,8 @@ export function listResourceTypes(ctx: ActiveContext) {
   )
 }
 
-/** Resources for a branch, joined with their type (name + effective rate). */
-export function listResources(ctx: ActiveContext, branchId: string) {
-  return withUser(ctx.user.id, (tx) =>
-    tx
-      .select({
+/** Columns shared by every resources reader — one joined shape, whichever way it is sliced. */
+const resourceColumns = {
         id: resources.id,
         name: resources.name,
         status: resources.status,
@@ -85,12 +82,79 @@ export function listResources(ctx: ActiveContext, branchId: string) {
         qrToken: resources.qrToken,
         minSeats: resources.minSeats,
         maxSeats: resources.maxSeats,
-      })
+}
+
+/** Resources for a branch, joined with their type (name + effective rate). */
+export function listResources(ctx: ActiveContext, branchId: string) {
+  return withUser(ctx.user.id, (tx) =>
+    tx
+      .select(resourceColumns)
       .from(resources)
       .innerJoin(resourceTypes, eq(resourceTypes.id, resources.resourceTypeId))
       .where(and(eq(resources.tenantId, ctx.tenant.id), eq(resources.branchId, branchId)))
       .orderBy(asc(resources.sortOrder), asc(resources.name)),
   )
+}
+
+export const RESOURCES_PAGE_SIZE = 24
+
+export type ResourceStatusFilter = 'available' | 'maintenance' | 'inactive'
+export const RESOURCE_STATUSES: readonly ResourceStatusFilter[] = ['available', 'maintenance', 'inactive']
+
+/** Counts per status across the whole branch — independent of search, type and status filters. */
+export type ResourceStats = { total: number; available: number; maintenance: number; inactive: number }
+
+function escapeLike(term: string): string {
+  return term.replace(/[\\%_]/g, (c) => `\\${c}`)
+}
+
+/**
+ * One page of a branch's resources for the settings units page. Search, type
+ * and status narrow only the rows; the stat counts always describe the whole
+ * branch so the cards don't move while the table is filtered.
+ */
+export function listResourcesPage(
+  ctx: ActiveContext,
+  branchId: string,
+  opts: { q?: string; typeId?: string; status?: ResourceStatusFilter; page?: number; pageSize?: number } = {},
+) {
+  const pageSize = opts.pageSize ?? RESOURCES_PAGE_SIZE
+  const scope = and(eq(resources.tenantId, ctx.tenant.id), eq(resources.branchId, branchId))
+  const term = opts.q?.trim()
+  const like = term ? `%${escapeLike(term)}%` : null
+  const where = and(
+    scope,
+    opts.typeId ? eq(resources.resourceTypeId, opts.typeId) : undefined,
+    opts.status ? eq(resources.status, opts.status) : undefined,
+    like ? or(ilike(resources.name, like), ilike(resources.description, like)) : undefined,
+  )
+
+  return withUser(ctx.user.id, async (tx) => {
+    const [stats] = await tx
+      .select({
+        total: sql<number>`count(*)::int`,
+        available: sql<number>`count(*) filter (where ${resources.status} = 'available')::int`,
+        maintenance: sql<number>`count(*) filter (where ${resources.status} = 'maintenance')::int`,
+        inactive: sql<number>`count(*) filter (where ${resources.status} = 'inactive')::int`,
+      })
+      .from(resources)
+      .where(scope)
+
+    const [{ n: total }] = await tx.select({ n: sql<number>`count(*)::int` }).from(resources).where(where)
+    const pageCount = Math.max(1, Math.ceil(total / pageSize))
+    const page = Math.min(Math.max(1, opts.page ?? 1), pageCount)
+
+    const rows = await tx
+      .select(resourceColumns)
+      .from(resources)
+      .innerJoin(resourceTypes, eq(resourceTypes.id, resources.resourceTypeId))
+      .where(where)
+      .orderBy(asc(resources.sortOrder), asc(resources.name), asc(resources.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize)
+
+    return { rows, stats: stats as ResourceStats, total, page, pageSize, pageCount }
+  })
 }
 
 /**
@@ -99,7 +163,8 @@ export function listResources(ctx: ActiveContext, branchId: string) {
  * units settings page's per-unit "Setups" editor. Grouped by resourceId on
  * the client; ordering here just needs to be stable within a resource.
  */
-export function listResourceSetups(ctx: ActiveContext, branchId: string) {
+export function listResourceSetups(ctx: ActiveContext, branchId: string, resourceIds?: string[]) {
+  if (resourceIds && resourceIds.length === 0) return Promise.resolve([])
   return withUser(ctx.user.id, async (tx) => {
     const rows = await tx
       .select({
@@ -113,7 +178,13 @@ export function listResourceSetups(ctx: ActiveContext, branchId: string) {
       })
       .from(resourceSetups)
       .innerJoin(resources, eq(resources.id, resourceSetups.resourceId))
-      .where(and(eq(resourceSetups.tenantId, ctx.tenant.id), eq(resources.branchId, branchId)))
+      .where(
+        and(
+          eq(resourceSetups.tenantId, ctx.tenant.id),
+          eq(resources.branchId, branchId),
+          resourceIds ? inArray(resourceSetups.resourceId, resourceIds) : undefined,
+        ),
+      )
       .orderBy(asc(resourceSetups.sortOrder), asc(resourceSetups.name))
     // M35 #7/#9: photos (cover first) — one batched query for every setup.
     // `photos` carries the row ids the settings editor needs to remove/reorder;

@@ -200,7 +200,7 @@ export type CreateCustomerFn = (
  */
 export const createRazorpayCustomer: CreateCustomerFn = async (credentials, params) => {
   assertNotes(params.notes)
-  const customer = await request<Partial<RazorpayCustomer>>(credentials, 'POST', '/customers', {
+  const customer = await request<Partial<RazorpayCustomer>>(credentials, 'POST', '/dashboard/customers', {
     name: params.name.slice(0, 50),
     email: params.email,
     ...(params.contact ? { contact: params.contact } : {}),

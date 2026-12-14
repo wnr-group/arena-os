@@ -1,5 +1,6 @@
 'use server'
 
+import { dispatchBookingMessage } from '@/lib/messaging/dispatch'
 import { revalidatePath } from 'next/cache'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -167,7 +168,8 @@ export async function createBooking(input: z.input<typeof createInput>): Promise
       return created
     })
 
-    revalidatePath('/bookings')
+    dispatchBookingMessage(result.id, 'confirmed')
+    revalidatePath('/dashboard/bookings')
     return { bookingId: result.id, bookingNumber: result.bookingNumber }
   } catch (e) {
     return fail(e)
@@ -302,7 +304,9 @@ export async function startWalkin(input: z.input<typeof startWalkinInput>): Prom
       ),
     )
 
-    revalidatePath('/bookings')
+    // Sent only when the walk-in left a phone number (the sender no-ops otherwise).
+    dispatchBookingMessage(result.id, 'confirmed')
+    revalidatePath('/dashboard/bookings')
     return { bookingId: result.id, bookingNumber: result.bookingNumber }
   } catch (e) {
     return fail(e)
@@ -450,8 +454,8 @@ export async function checkoutWalkin(input: z.input<typeof checkoutWalkinInput>)
       checkoutWalkinCore(tx, { tenantId: ctx.tenant.id, timezone: ctx.tenant.timezone, membershipId: ctx.membershipId }, v),
     )
 
-    revalidatePath('/bookings')
-    revalidatePath(`/pos/${result.bookingId}`)
+    revalidatePath('/dashboard/bookings')
+    revalidatePath(`/dashboard/pos/${result.bookingId}`)
     return { bookingId: result.bookingId, total: result.total }
   } catch (e) {
     return fail(e)
@@ -486,7 +490,7 @@ export async function extendWalkin(input: z.input<typeof extendWalkinInput>): Pr
 
     const result = await withUser(ctx.user.id, (tx) => extendWalkinCore(tx, { tenantId: ctx.tenant.id }, v))
 
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return result
   } catch (e) {
     // 23P01 here specifically means the extension would now overlap
@@ -532,7 +536,7 @@ export async function correctWalkinEndTime(
       correctWalkinEndTimeCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
 
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return result
   } catch (e) {
     // 23P01: a LATER end would now overlap another booking on this device
@@ -564,8 +568,8 @@ export async function reopenWalkin(bookingId: string): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       reopenWalkinCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, bookingId),
     )
-    revalidatePath('/bookings')
-    revalidatePath('/sessions')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/sessions')
     return {}
   } catch (e) {
     return fail(e)
@@ -658,7 +662,8 @@ export async function seatTable(input: z.input<typeof seatTableInput>): Promise<
       ),
     )
 
-    revalidatePath('/floor')
+    dispatchBookingMessage(result.id, 'confirmed')
+    revalidatePath('/dashboard/floor')
     return { bookingId: result.id, bookingNumber: result.bookingNumber }
   } catch (e) {
     // M20: the one failure the floor answers with a "seat anyway" button.
@@ -685,7 +690,7 @@ export async function requestBill(bookingId: string): Promise<Result> {
       throw new AuthError('Table service is not enabled for this business.')
     }
     await withUser(ctx.user.id, (tx) => requestBillCore(tx, { tenantId: ctx.tenant.id }, bookingId))
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)
@@ -711,7 +716,7 @@ export async function transferTable(input: z.input<typeof transferTableInput>): 
     await withUser(ctx.user.id, (tx) =>
       transferTableCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     if (e instanceof ReservationConflictError) return { error: e.message, reservationConflict: true }
@@ -737,7 +742,7 @@ export async function mergeTables(input: z.input<typeof mergeTablesInput>): Prom
     await withUser(ctx.user.id, (tx) =>
       mergeTablesCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)
@@ -769,7 +774,7 @@ export async function splitTable(input: z.input<typeof splitTableInput>): Promis
     const result = await withUser(ctx.user.id, (tx) =>
       splitTableCore(tx, { tenantId: ctx.tenant.id, timezone: ctx.tenant.timezone, membershipId: ctx.membershipId }, v),
     )
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/floor')
     return { bookingId: result.id, bookingNumber: result.bookingNumber }
   } catch (e) {
     if (e instanceof ReservationConflictError) return { error: e.message, reservationConflict: true }
@@ -825,6 +830,9 @@ export async function setBookingStatus<S extends BookingStatus>(
     const ctx = await requireContext()
     const now = new Date()
     const set: Partial<typeof bookings.$inferInsert> = { status }
+    // Set below, inside the transaction, only when THIS call cancelled a booking
+    // the customer had been told was confirmed.
+    let notifyCancelled = false
     if (status === 'checked_in') set.checkedInAt = now
     else if (status === 'completed') set.completedAt = now
     else if (status === 'cancelled') {
@@ -906,6 +914,8 @@ export async function setBookingStatus<S extends BookingStatus>(
           .for('update')
           .limit(1)
         if (locked?.status === 'cancelled') return
+        // An unpaid online hold was never confirmed to the customer: nothing to retract.
+        notifyCancelled = locked?.status !== 'pending_payment'
 
         // A paid online deposit is money the venue now owes back, whatever the
         // industry or amount — same flag the customer portal cancel raises
@@ -956,9 +966,10 @@ export async function setBookingStatus<S extends BookingStatus>(
         await cancelOpenOrdersForBooking(tx, { tenantId: ctx.tenant.id }, id)
       }
     })
-    revalidatePath('/bookings')
-    revalidatePath('/kitchen')
-    revalidatePath('/floor')
+    if (notifyCancelled) dispatchBookingMessage(id, 'cancelled')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/kitchen')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)
@@ -982,7 +993,7 @@ export async function undoCheckIn(id: string): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       undoCheckInCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, id),
     )
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -1193,9 +1204,9 @@ export async function rescheduleBooking(raw: z.input<typeof rescheduleInput>): P
         timeZone: ctx.tenant.timezone,
       })
     }
-    revalidatePath('/bookings')
-    revalidatePath('/sessions')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/sessions')
+    revalidatePath('/dashboard/floor')
     return { newTotal: plan.newTotal.toFixed(2) }
   } catch (e) {
     return fail(e)
@@ -1268,7 +1279,7 @@ export async function checkInBookingByToken(raw: string): Promise<CheckInResult>
 
     if (!result) return { error: 'No booking found for that code.' }
 
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return {
       booking: {
         bookingNumber: result.row.bookingNumber,

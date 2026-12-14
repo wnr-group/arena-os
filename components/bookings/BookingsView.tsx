@@ -1,6 +1,9 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from 'react'
+import { StatCard } from '@/components/ui/StatCard'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { PaginationBar } from '@/components/ui/PaginationBar'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -20,7 +23,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { TakeOrderDialog, type CategoryOption, type MenuItemOption } from '@/components/orders/TakeOrderDialog'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
+
 import { formatMoney, timeInZone, prettyDate } from '@/lib/format'
 import { RangePresetBar } from './RangePresetBar'
 import { BookingDetailPanel, advanceGapOf, type OrderSummary } from './BookingDetailPanel'
@@ -218,6 +221,8 @@ export function BookingsView({
   const [orderDialog, setOrderDialog] = useState<{ bookingId?: string; bookingLabel?: string } | null>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | string>('all')
+  const [tablePage, setTablePage] = useState(1)
+  const [tablePageSize, setTablePageSize] = useState(25)
   const [refreshing, startRefresh] = useTransition()
 
   // One row per booking (a booking can span multiple resource slots).
@@ -333,6 +338,18 @@ export function BookingsView({
     })
   }, [bookingsList, search, statusFilter])
 
+  // Client-side paging: every booking of the day is already loaded, so slice it
+  // here. Back to page 1 whenever the filters or the day change what is listed.
+  useEffect(() => {
+    setTablePage(1)
+  }, [search, statusFilter, date])
+  const tablePageCount = Math.max(1, Math.ceil(filteredBookings.length / tablePageSize))
+  const currentTablePage = Math.min(tablePage, tablePageCount)
+  const pagedBookings = useMemo(
+    () => filteredBookings.slice((currentTablePage - 1) * tablePageSize, currentTablePage * tablePageSize),
+    [filteredBookings, currentTablePage, tablePageSize],
+  )
+
   const span = Math.max(60, closeMin - openMin)
   /** Convert a minute-of-day into a left-offset percentage across the timeline's open/close span. */
   const pct = (min: number) => ((clamp(min) - openMin) / span) * 100
@@ -393,7 +410,7 @@ export function BookingsView({
       params.set('tab', 'future')
     }
     if (resourceId) params.set('resourceId', resourceId)
-    return `/bookings/new?${params.toString()}`
+    return `/dashboard/bookings/new?${params.toString()}`
   }
 
   function paymentCell(bookingId: string) {
@@ -444,18 +461,19 @@ export function BookingsView({
             {date === today && ' · Today'}
             {closed && ' · Closed'}
           </p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Every booking for the day, by resource and time. Use the arrows or the date picker to look at another day.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/bookings?date=${prevDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Previous day">
+          <Link href={`/dashboard/bookings?date=${prevDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Previous day">
             <ChevronLeft size={16} />
           </Link>
           <input
             type="date"
             value={date}
-            onChange={(e) => e.target.value && router.push(`/bookings?date=${e.target.value}`)}
+            onChange={(e) => e.target.value && router.push(`/dashboard/bookings?date=${e.target.value}`)}
             className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-base outline-none focus:ring-2 focus:ring-ring sm:flex-none"
           />
-          <Link href={`/bookings?date=${nextDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Next day">
+          <Link href={`/dashboard/bookings?date=${nextDate}`} className="rounded-md border p-2 hover:bg-muted" aria-label="Next day">
             <ChevronRight size={16} />
           </Link>
           <button
@@ -486,7 +504,7 @@ export function BookingsView({
           {counterButton}
           {canRecordBackdated && (
             <Link
-              href="/bookings/backdated"
+              href="/dashboard/bookings/backdated"
               className="inline-flex items-center gap-1.5 rounded-md border border-transparent bg-accent px-3 py-2 text-base font-medium text-accent-foreground transition hover:bg-accent/70"
             >
               <History size={16} /> Record past booking
@@ -522,7 +540,7 @@ export function BookingsView({
         <div className="mt-10 rounded-lg border border-dashed p-10 text-center">
           <p className="text-sm text-muted-foreground">
             No bookable resources yet.{' '}
-            <Link href="/settings/resources/units" className="font-medium text-foreground underline">
+            <Link href="/dashboard/settings/resources/units" className="font-medium text-foreground underline">
               Add resources
             </Link>{' '}
             to start taking bookings.
@@ -691,11 +709,13 @@ export function BookingsView({
           {/* phone / small tablet: one card per booking */}
           <div className="space-y-3 md:hidden">
             {filteredBookings.length === 0 && (
-              <p className="rounded-xl border border-border px-4 py-10 text-center text-base text-muted-foreground">
-                {bookingsList.length === 0 ? 'No bookings for this day.' : 'No bookings match your filters.'}
-              </p>
+              <EmptyState
+                icon={CalendarDays}
+                title={bookingsList.length === 0 ? 'No bookings for this day' : 'No bookings match your filters'}
+                description={bookingsList.length === 0 ? 'Bookings made online or by your team will appear here. Use the arrows to check another day.' : 'Clear the search or filters above to see every booking for the day.'}
+              />
             )}
-            {filteredBookings.map((b) => (
+            {pagedBookings.map((b) => (
               <div key={b.bookingId} className="rounded-xl border border-border bg-card p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -750,7 +770,7 @@ export function BookingsView({
                     </button>
                     {(b.status === 'confirmed' || b.status === 'checked_in') && (
                       <Link
-                        href={`/pos/${b.bookingId}`}
+                        href={`/dashboard/pos/${b.bookingId}`}
                         aria-label={`Bill booking ${b.bookingNumber}`}
                         title="Bill"
                         className="rounded-lg border border-emerald-500/40 p-2.5 text-emerald-600 transition hover:bg-emerald-500/10 dark:text-emerald-400"
@@ -767,7 +787,7 @@ export function BookingsView({
           <div className="hidden overflow-hidden rounded-xl border border-border md:block">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-base">
-                <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+                <thead className="bg-muted/40 text-sm text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 font-medium">Booking</th>
                     <th className="px-4 py-3 font-medium">Customer</th>
@@ -782,12 +802,17 @@ export function BookingsView({
                 <tbody className="divide-y divide-border">
                   {filteredBookings.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="px-4 py-10 text-center text-base text-muted-foreground">
-                        {bookingsList.length === 0 ? 'No bookings for this day.' : 'No bookings match your filters.'}
+                      <td colSpan={8} className="px-4 py-6">
+                        <EmptyState
+                icon={CalendarDays}
+                title={bookingsList.length === 0 ? 'No bookings for this day' : 'No bookings match your filters'}
+                description={bookingsList.length === 0 ? 'Bookings made online or by your team will appear here. Use the arrows to check another day.' : 'Clear the search or filters above to see every booking for the day.'}
+                className="border-0 bg-transparent py-6"
+              />
                       </td>
                     </tr>
                   )}
-                  {filteredBookings.map((b) => (
+                  {pagedBookings.map((b) => (
                     <tr key={b.bookingId} className="transition hover:bg-muted/20">
                       <td className="px-4 py-3 font-medium">{b.bookingNumber}</td>
                       <td className="px-4 py-3">
@@ -857,7 +882,7 @@ export function BookingsView({
                               bill — same gate the detail drawer's Bill link uses. */}
                           {(b.status === 'confirmed' || b.status === 'checked_in') && (
                             <Link
-                              href={`/pos/${b.bookingId}`}
+                              href={`/dashboard/pos/${b.bookingId}`}
                               aria-label={`Bill booking ${b.bookingNumber}`}
                               title="Bill"
                               className="rounded-lg border border-emerald-500/40 p-2 text-emerald-600 transition hover:bg-emerald-500/10 dark:text-emerald-400"
@@ -873,6 +898,19 @@ export function BookingsView({
               </table>
             </div>
           </div>
+
+          <PaginationBar
+            page={currentTablePage}
+            pageSize={tablePageSize}
+            total={filteredBookings.length}
+            label="Bookings"
+            onPageChange={setTablePage}
+            onPageSizeChange={(n) => {
+              setTablePageSize(n)
+              setTablePage(1)
+            }}
+            className="rounded-xl border border-border bg-card px-4 py-3"
+          />
         </div>
       )}
 
@@ -934,29 +972,6 @@ function ViewTab({ active, onClick, children }: { active: boolean; onClick: () =
       {children}
       <span className={`absolute inset-x-0 -bottom-px h-0.5 rounded-full transition ${active ? 'bg-primary' : 'bg-transparent'}`} />
     </button>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}>
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
-    </div>
   )
 }
 

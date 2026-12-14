@@ -54,7 +54,7 @@ export async function clockIn(): Promise<Result> {
       }
     })
 
-    revalidatePath('/attendance')
+    revalidatePath('/dashboard/attendance')
     return {}
   } catch (e) {
     return fail(e)
@@ -79,7 +79,7 @@ export async function clockOut(): Promise<Result> {
       await tx.update(attendance).set({ clockOut: new Date() }).where(eq(attendance.id, existing.id))
     })
 
-    revalidatePath('/attendance')
+    revalidatePath('/dashboard/attendance')
     return {}
   } catch (e) {
     return fail(e)
@@ -146,7 +146,7 @@ export async function managerSaveAttendance(input: z.input<typeof correctionInpu
       }
     })
 
-    revalidatePath('/attendance')
+    revalidatePath('/dashboard/attendance')
     return {}
   } catch (e) {
     return fail(e)
@@ -159,7 +159,7 @@ export async function managerDeleteAttendance(id: string): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       tx.delete(attendance).where(and(eq(attendance.id, id), eq(attendance.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/attendance')
+    revalidatePath('/dashboard/attendance')
     return {}
   } catch (e) {
     return fail(e)

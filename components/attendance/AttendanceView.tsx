@@ -1,13 +1,14 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ComponentType } from 'react'
+import { useMemo, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
 import { Clock, LogIn, LogOut, Pencil, Plus, Loader2, UserCheck, UserX, X } from 'lucide-react'
 import { clockIn, clockOut, managerSaveAttendance, managerDeleteAttendance } from '@/lib/actions/attendance'
 import { ROLE_LABELS, type MemberRole } from '@/lib/auth/roles'
 import { timeInZone } from '@/lib/format'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
 
 type AttendanceRow = {
   membershipId: string
@@ -26,7 +27,6 @@ const input =
   'w-full rounded-lg border border-border bg-background px-3 py-2.5 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30'
 const label = 'text-sm font-medium text-muted-foreground'
 const errorText = 'mt-1 text-sm text-destructive'
-const btn = 'rounded-lg px-3.5 py-2.5 text-base font-medium transition disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Attendance page: today's clock-in/out for the signed-in staffer, or the full roster for a manager. */
 export function AttendanceView({
@@ -149,7 +149,7 @@ export function AttendanceView({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
+            <h2 className="text-base font-semibold text-muted-foreground">
               Today&apos;s attendance
             </h2>
             <button
@@ -163,7 +163,7 @@ export function AttendanceView({
           <div className="overflow-hidden rounded-xl border border-border">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[680px] text-left text-base">
-                <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+                <thead className="bg-muted/40 text-sm text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 font-medium">Staff</th>
                     <th className="px-4 py-3 font-medium">Role</th>
@@ -240,29 +240,6 @@ export function AttendanceView({
           onClose={() => setModal(null)}
         />
       )}
-    </div>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}>
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
     </div>
   )
 }

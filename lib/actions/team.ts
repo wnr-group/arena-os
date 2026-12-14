@@ -99,7 +99,7 @@ export async function inviteStaff(input: z.input<typeof inviteInput>): Promise<R
         })
     })
 
-    revalidatePath('/settings/team')
+    revalidatePath('/dashboard/settings/team')
     return {}
   } catch (e) {
     return fail(e)
@@ -123,7 +123,7 @@ export async function updateMemberRole(membershipId: string, role: MemberRole): 
         .set({ role })
         .where(and(eq(memberships.id, membershipId), eq(memberships.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/settings/team')
+    revalidatePath('/dashboard/settings/team')
     return {}
   } catch (e) {
     return fail(e)
@@ -138,7 +138,7 @@ export async function removeMember(membershipId: string): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       tx.delete(memberships).where(and(eq(memberships.id, membershipId), eq(memberships.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/settings/team')
+    revalidatePath('/dashboard/settings/team')
     return {}
   } catch (e) {
     return fail(e)

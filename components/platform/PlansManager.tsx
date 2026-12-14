@@ -54,7 +54,7 @@ type Plan = {
 }
 
 const input =
-  'w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
+  'w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring'
 const label = 'text-xs font-medium text-muted-foreground'
 
 /** How a stored jsonb scalar reads in the table. null is the "unlimited" case. */
@@ -94,7 +94,7 @@ function gatewayState(plan: Plan): { label: string; tone: 'ok' | 'partial' | 'no
 
 const BADGE_TONE = {
   ok: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
-  partial: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
+  partial: 'bg-amber-500/15 text-warning',
   none: 'bg-muted text-muted-foreground',
   brand: 'bg-primary/10 text-primary',
 } as const
@@ -186,7 +186,7 @@ export function PlansManager({ plans }: { plans: Plan[] }) {
     <div>
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Plans</h1>
+          <h1 className="text-[1.65rem] font-extrabold leading-tight tracking-[-0.03em]">Plans</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {plans.length} plan{plans.length === 1 ? '' : 's'} · what businesses pay Arena OS.
             Entitlements are data — add any key you like.
@@ -195,7 +195,7 @@ export function PlansManager({ plans }: { plans: Plan[] }) {
         <button
           type="button"
           onClick={() => setCreating((c) => !c)}
-          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition hover:bg-primary-hover"
         >
           {creating ? <X size={15} /> : <Plus size={15} />}
           {creating ? 'Cancel' : 'New plan'}
@@ -203,13 +203,13 @@ export function PlansManager({ plans }: { plans: Plan[] }) {
       </div>
 
       {error && (
-        <p className="mt-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+        <p className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
           {error}
         </p>
       )}
 
       {creating && (
-        <div className="mt-4 rounded-lg border p-4">
+        <div className="mt-4 rounded-2xl border p-4 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className={label} htmlFor="plan-name">Name</label>
@@ -238,7 +238,7 @@ export function PlansManager({ plans }: { plans: Plan[] }) {
                 },
               )
             }
-            className="mt-3 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+            className="mt-3 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition hover:bg-primary-hover disabled:opacity-50"
           >
             {pending ? 'Creating…' : 'Create plan'}
           </button>
@@ -348,8 +348,8 @@ function PlanComparison({ plans }: { plans: Plan[] }) {
   const valueFor = (plan: Plan, key: string) => plan.entitlements.find((e) => e.key === key)
 
   return (
-    <section className="mt-8 overflow-hidden rounded-lg border bg-card">
-      <h2 className="border-b px-4 py-3 text-sm font-semibold">
+    <section className="mt-8 overflow-hidden rounded-2xl border bg-card">
+      <h2 className="border-b px-5 py-3.5 text-sm font-bold tracking-tight">
         Compare plans
         <span className="ml-2 text-xs font-normal text-muted-foreground">
           Active plans only. An empty cell means the key is absent — which denies the feature,
@@ -364,8 +364,8 @@ function PlanComparison({ plans }: { plans: Plan[] }) {
       <div className="w-full overflow-x-auto">
         <table className="min-w-full text-sm">
           <thead>
-            <tr className="border-b text-left text-xs text-muted-foreground">
-              <th className="px-4 py-2 font-medium">Entitlement</th>
+            <tr className="border-b bg-muted/60 text-left text-[0.7rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
+              <th className="px-5 py-3 font-bold">Entitlement</th>
               {shown.map((p) => (
                 <th key={p.id} className="whitespace-nowrap px-4 py-2 text-right font-medium">
                   {p.name}
@@ -476,7 +476,7 @@ function PlanCard({
           </div>
 
           <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
-            <span className="text-lg font-semibold tabular-nums">
+            <span className="text-lg font-extrabold tracking-[-0.02em] tabular-nums">
               {money(plan.currency, plan.monthlyPrice)}
             </span>
             <span className="text-muted-foreground">/month</span>
@@ -508,7 +508,7 @@ function PlanCard({
             type="button"
             onClick={() => setEditing((v) => !v)}
             aria-expanded={editing}
-            className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition hover:bg-muted"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-muted"
           >
             {editing ? <X size={15} /> : <Pencil size={15} />}
             {editing ? 'Close' : 'Edit'}
@@ -518,7 +518,7 @@ function PlanCard({
             disabled={pending}
             onClick={onToggleActive}
             title={plan.active ? 'Retire this plan' : 'Reinstate this plan'}
-            className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition hover:bg-muted disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-40"
           >
             <Power size={15} /> {plan.active ? 'Retire' : 'Reinstate'}
           </button>
@@ -543,14 +543,14 @@ function PlanCard({
             type="button"
             disabled={pending || !dirty}
             onClick={() => onSave({ name, monthlyPrice: monthly, annualPrice: annual })}
-            className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition hover:bg-primary-hover disabled:opacity-40"
           >
             <Check size={15} /> Save
           </button>
         </div>
       )}
 
-      <div className="p-4">
+      <div className="p-5">
         <table className="w-full text-sm">
           <tbody>
             {plan.entitlements.length === 0 ? (
@@ -619,7 +619,7 @@ function PlanCard({
               setNewKey('')
               setNewValue('')
             }}
-            className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition hover:bg-muted disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-40"
           >
             <Plus size={15} /> Set
           </button>
@@ -638,7 +638,7 @@ function PlanCard({
           platform key and webhook secrets live at /admin/billing and are never
           returned to a browser at all.
         */}
-        <div className="mt-5 rounded-md border border-dashed p-3">
+        <div className="mt-5 rounded-lg border border-dashed p-3">
           <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Link2 size={13} className="text-primary" />
             Razorpay Subscription plans
@@ -673,7 +673,7 @@ function PlanCard({
                   gatewayAnnualPlanId: gwAnnual,
                 })
               }
-              className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition hover:bg-muted disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-40"
             >
               <Check size={15} /> Link
             </button>
