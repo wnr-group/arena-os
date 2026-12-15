@@ -32,6 +32,11 @@ export default async function EmployeeReportPage({ searchParams }: { searchParam
 
       <DateRangeFilter basePath="/dashboard/reports/employees" from={from} to={to} today={today} />
 
+      <p className="mt-4 text-sm text-muted-foreground">
+        Sales Collected is cash taken in the period minus refunds given in the period. A refund is always deducted
+        from the cashier who originally collected the payment, even if someone else issued it or it happens later.
+      </p>
+
       <div className="mt-6 overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
         <table className="w-full text-left text-base">
           <thead>
