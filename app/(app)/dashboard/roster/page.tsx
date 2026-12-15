@@ -2,70 +2,83 @@ import { getActiveContext } from '@/lib/tenant/context'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { isManager } from '@/lib/auth/roles'
 import { getPrimaryBranch } from '@/lib/attendance/data'
-import { listActiveMembers } from '@/lib/memberships/data'
-import { listRosterShifts, listMyShifts } from '@/lib/roster/data'
-import { upsertRoster } from '@/lib/actions/roster'
-import { addDays } from '@/lib/booking/data'
-import { todayInZone, weekdayInZone } from '@/lib/booking/time'
-import { RosterView } from '@/components/roster/RosterView'
+import { getRosterBoard } from '@/lib/roster/data'
+import { todayInZone } from '@/lib/booking/time'
+import { addDaysISO, datesInRange, isValidDate, weekStartOf } from '@/lib/roster/rules'
+import { RosterBoard, type RosterView } from '@/components/roster/RosterBoard'
 
-export default async function RosterPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
+type Search = { date?: string; view?: string; branch?: string }
+
+/** First day of the month containing `date`, moved by `months`. */
+function monthFirst(date: string, months = 0): string {
+  const [y, m] = date.split('-').map(Number)
+  const t = new Date(Date.UTC(y, m - 1 + months, 1))
+  return t.toISOString().slice(0, 10)
+}
+
+export default async function RosterPage({ searchParams }: { searchParams: Promise<Search> }) {
   const ctx = await getActiveContext()
   if (!ctx) return null
-  const tz = ctx.tenant.timezone
   const sp = await searchParams
-  const anchor = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? '') ? sp.date! : todayInZone(tz)
-  const dow = weekdayInZone(anchor, tz) // 0=Sun..6=Sat
-  const weekStart = addDays(anchor, -((dow + 6) % 7)) // Monday on/before `anchor`
+  const today = todayInZone(ctx.tenant.timezone)
+  const anchor = sp.date && isValidDate(sp.date) ? sp.date : today
+  const view: RosterView = sp.view === 'month' || sp.view === 'day' ? sp.view : 'week'
 
-  const manager = isManager(ctx.role)
-  const branch = await getPrimaryBranch(ctx)
-  if (!branch) return <div className="p-6 text-sm text-muted-foreground">No branch configured.</div>
+  const primary = await getPrimaryBranch(ctx)
+  if (!primary) return <div className="p-6 text-sm text-muted-foreground">No branch configured.</div>
 
-  const members = await listActiveMembers(ctx)
-
-  let rosterId: string | null = null
-  let shifts: Awaited<ReturnType<typeof listRosterShifts>> = []
-  if (manager) {
-    const r = await upsertRoster({ branchId: branch.id, weekStart })
-    if (r.id) {
-      rosterId = r.id
-      shifts = await listRosterShifts(ctx, r.id)
-    }
+  let from: string
+  let to: string
+  let prev: string
+  let next: string
+  if (view === 'day') {
+    from = to = anchor
+    prev = addDaysISO(anchor, -1)
+    next = addDaysISO(anchor, 1)
+  } else if (view === 'month') {
+    const first = monthFirst(anchor)
+    const lastOfMonth = addDaysISO(monthFirst(anchor, 1), -1)
+    from = weekStartOf(first)
+    to = addDaysISO(weekStartOf(lastOfMonth), 6)
+    prev = monthFirst(anchor, -1)
+    next = monthFirst(anchor, 1)
+  } else {
+    from = weekStartOf(anchor)
+    to = addDaysISO(from, 6)
+    prev = addDaysISO(anchor, -7)
+    next = addDaysISO(anchor, 7)
   }
-  const myShifts = manager ? [] : await listMyShifts(ctx, weekStart)
-  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(weekStart, i))
+
+  const wanted = sp.branch && /^[0-9a-f-]{36}$/i.test(sp.branch) ? sp.branch : (ctx.branchId ?? primary.id)
+  const board = (await getRosterBoard(ctx, wanted, from, to)) ?? (await getRosterBoard(ctx, primary.id, from, to))
+  if (!board) return <div className="p-6 text-sm text-muted-foreground">No branch configured.</div>
+
+  const canEdit = isManager(ctx.role)
+  const exportHref = canEdit
+    ? `/dashboard/roster/export?${new URLSearchParams({ branch: board.branch.id, from, to }).toString()}`
+    : null
 
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
-      <PageHeader title="Roster"
-        description={`Plan the week's shifts for ${branch.name}. Use the arrows to move between weeks.`}
+      <PageHeader
+        title="Roster"
+        description={
+          canEdit
+            ? 'Plan who works when. Set a weekly pattern once, then adjust individual days as needed.'
+            : 'Your upcoming shifts.'
+        }
       />
-      <RosterView
-        days={days}
-        prevDate={addDays(weekStart, -7)}
-        nextDate={addDays(weekStart, 7)}
-        today={todayInZone(tz)}
-        isManagerView={manager}
-        rosterId={rosterId}
-        members={members.map((m) => ({ id: m.id, name: m.fullName || m.email || 'Unnamed', role: m.role }))}
-        shifts={shifts.map((s) => ({
-          id: s.id,
-          membershipId: s.membershipId,
-          memberName: s.memberName,
-          memberRole: s.memberRole,
-          shiftDate: s.shiftDate,
-          type: s.type,
-          starts: s.starts,
-          ends: s.ends,
-        }))}
-        myShifts={myShifts.map((s) => ({
-          id: s.id,
-          shiftDate: s.shiftDate,
-          type: s.type,
-          starts: s.starts,
-          ends: s.ends,
-        }))}
+      <RosterBoard
+        board={board}
+        view={view}
+        anchor={anchor}
+        days={datesInRange(from, to)}
+        weekStart={weekStartOf(anchor)}
+        today={today}
+        prev={prev}
+        next={next}
+        canEdit={canEdit}
+        exportHref={exportHref}
       />
     </div>
   )

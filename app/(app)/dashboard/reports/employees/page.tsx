@@ -33,6 +33,9 @@ export default async function EmployeeReportPage({ searchParams }: { searchParam
       <DateRangeFilter basePath="/dashboard/reports/employees" from={from} to={to} today={today} />
 
       <p className="mt-4 text-sm text-muted-foreground">
+        Days Absent counts rostered working days before today with no clock-in; weekly offs, cancelled shifts and unassigned days are never counted.
+      </p>
+      <p className="mt-2 text-sm text-muted-foreground">
         Sales Collected is cash taken in the period minus refunds given in the period. A refund is always deducted
         from the cashier who originally collected the payment, even if someone else issued it or it happens later.
       </p>
@@ -46,13 +49,14 @@ export default async function EmployeeReportPage({ searchParams }: { searchParam
               <th className="px-4 py-3 font-semibold text-right">Sales Collected</th>
               <th className="px-4 py-3 font-semibold text-right">Bookings Created</th>
               <th className="px-4 py-3 font-semibold text-right">Days Present</th>
+              <th className="px-4 py-3 font-semibold text-right">Days Absent</th>
               <th className="px-4 py-3 font-semibold text-right">Hours Worked</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-base text-muted-foreground">
+                <td colSpan={7} className="px-4 py-8 text-center text-base text-muted-foreground">
                   No active employees.
                 </td>
               </tr>
@@ -69,6 +73,7 @@ export default async function EmployeeReportPage({ searchParams }: { searchParam
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums">{r.bookingsCreated}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{r.daysPresent}</td>
+                <td className={`px-4 py-3 text-right tabular-nums ${r.daysAbsent > 0 ? 'font-medium text-destructive' : ''}`}>{r.daysAbsent}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{r.hoursWorked.toFixed(1)}</td>
               </tr>
             ))}
