@@ -340,6 +340,25 @@ async function main() {
   check('…with no staff actor', audit.rows[0]?.actor_membership_id === null)
   check('…naming the customer who did it', audit.rows[0]?.after.customerId === alice)
 
+  // ── M44 #1: a billed booking is refused until staff void the invoice ──
+  const billed = await makeBooking(alice, 'confirmed', '10 days', '10 days 2 hours', '300.00')
+  const billedInv = await owner.query<{ id: string }>(
+    `insert into invoices (tenant_id,branch_id,booking_id,invoice_number,status,subtotal,tax_total,total)
+     values ($1,$2,$3,'PB-LIVE-1','issued','300','0','300') returning id`,
+    [tenantId, branchId, billed],
+  )
+  const refused = await withCustomer(alice, (tx) =>
+    cancelOwnBooking(tx, { bookingId: billed, tenantId, customerId: alice }),
+  )
+  check('a booking with a live invoice cannot be cancelled online', !refused.ok && refused.reason === 'billed')
+  const billedRow = await owner.query<{ status: string }>("select status from bookings where id = $1", [billed])
+  check('…and stays confirmed', billedRow.rows[0].status === 'confirmed')
+  await owner.query("update invoices set status = 'void' where id = $1", [billedInv.rows[0].id])
+  const afterVoid = await withCustomer(alice, (tx) =>
+    cancelOwnBooking(tx, { bookingId: billed, tenantId, customerId: alice }),
+  )
+  check('once the invoice is void the customer can cancel', afterVoid.ok === true)
+
   // ── already cancelled ──
   const twice = await withCustomer(alice, (tx) =>
     cancelOwnBooking(tx, { bookingId: cancellable, tenantId, customerId: alice }),
