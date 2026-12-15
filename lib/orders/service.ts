@@ -794,7 +794,7 @@ async function writeAudit(
  * FOR UPDATE on both reads: a concurrent bill being raised on the same
  * booking blocks against this exact row instead of racing it.
  */
-async function lockActiveOrderItem(tx: Db, tenantId: string, orderItemId: string, opts: { allowCounter?: boolean } = {}) {
+async function lockActiveOrderItem(tx: Db, tenantId: string, orderItemId: string, opts: { allowCounter?: boolean; refuseTyped?: boolean } = {}) {
   const [row] = await tx
     .select({
       itemId: orderItems.id,
@@ -818,6 +818,12 @@ async function lockActiveOrderItem(tx: Db, tenantId: string, orderItemId: string
   // Counter sales are corrected only through lib/orders/counter.ts, which has its own role
   // gate and billed/served rules; every other caller (generic edit/remove, void/comp) is refused.
   if (row.orderType === 'counter' && !opts.allowCounter) throw new OrderError('A counter sale is corrected from Counter sales.')
+  // The generic edit/remove is a typo fix on a table/booking tab. A takeaway or delivery order
+  // is a customer-facing order that is priced, paid and (for delivery) dispatched on its own, so
+  // quietly rewriting a line would desync it from what was charged. Void/comp is unaffected.
+  if (opts.refuseTyped && (row.orderType === 'takeaway' || row.orderType === 'delivery')) {
+    throw new OrderError('A takeaway or delivery order cannot be edited here — use void or comp instead.')
+  }
   if (row.voidStatus !== 'active') {
     throw new OrderError(`This item has already been ${row.voidStatus}.`)
   }
@@ -1024,7 +1030,7 @@ export async function editOrderItemQuantityCore(
     return removeOrderItemCore(tx, actor, { orderItemId: input.orderItemId, allowServed: input.allowServed, allowCounter: input.allowCounter })
   }
 
-  const row = await lockActiveOrderItem(tx, actor.tenantId, input.orderItemId, { allowCounter: input.allowCounter })
+  const row = await lockActiveOrderItem(tx, actor.tenantId, input.orderItemId, { allowCounter: input.allowCounter, refuseTyped: true })
   if (!input.allowServed) await assertKotNotServed(tx, actor.tenantId, row.orderId)
   const newLineTotal = (Number(row.unitPrice) * input.newQty).toFixed(2)
 
@@ -1058,7 +1064,7 @@ export async function removeOrderItemCore(
   actor: AuditActor,
   input: RemoveOrderItemInput,
 ): Promise<OrderLineCorrectionResult> {
-  const row = await lockActiveOrderItem(tx, actor.tenantId, input.orderItemId, { allowCounter: input.allowCounter })
+  const row = await lockActiveOrderItem(tx, actor.tenantId, input.orderItemId, { allowCounter: input.allowCounter, refuseTyped: true })
   if (!input.allowServed) await assertKotNotServed(tx, actor.tenantId, row.orderId)
 
   await tx.delete(orderItems).where(and(eq(orderItems.id, row.itemId), eq(orderItems.tenantId, actor.tenantId)))

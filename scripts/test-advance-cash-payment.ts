@@ -365,8 +365,11 @@ async function main() {
     // in a script that seeds the ledger by hand.
     const beforeCancel = await bookingRow(coveredBookingId)
     check("sanity: that booking's tenders are really already consumed", beforeCancel.consumed === true)
+    const blocked = await setBookingStatus(coveredBookingId, 'cancelled', 'Refund correction')
+    check('cancelling a booking with a live invoice is refused until it is voided', !!blocked.error, blocked)
+    await owner.query(`update invoices set status='void' where booking_id=$1`, [coveredBookingId])
     const cancelled2 = await setBookingStatus(coveredBookingId, 'cancelled', 'Refund correction')
-    check('cancelling an already-completed, already-settled booking still succeeds', !cancelled2.error, cancelled2)
+    check('once the invoice is void, cancelling the settled booking succeeds', !cancelled2.error, cancelled2)
     check(
       'deposit_review_required stays false — that advance is already on a real payment record, not orphaned',
       (await bookingRow(coveredBookingId)).deposit_review_required === false,

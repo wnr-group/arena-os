@@ -7,10 +7,10 @@ import { z } from 'zod'
 import { POS_PAYMENT_METHODS } from '@/lib/billing/payments'
 import { withUser } from '@/db'
 import { bookings, bookingSlots, paymentIntents } from '@/db/schema'
-import { hasUnconsumedAdvance } from '@/lib/booking/advance-ledger'
+import { advancePaidTotal, hasUnconsumedAdvance } from '@/lib/booking/advance-ledger'
 import { sweepTenantHolds } from '@/lib/booking/payment-hold'
 import { GridRefusedError, resolveGridOverride } from '@/lib/booking/slot-grid'
-import { writeAudit } from '@/lib/billing/invoice'
+import { findLiveBilling, writeAudit } from '@/lib/billing/invoice'
 import { planReschedule, rescheduleBookingCore } from '@/lib/booking/reschedule'
 import { maxAdvanceDaysOrDefault, slotStepOrDefault } from '@/lib/booking/settings-server'
 import { todayInZone } from '@/lib/booking/time'
@@ -852,13 +852,14 @@ export async function setBookingStatus<S extends BookingStatus>(
       // M36 #3: an unpaid online booking is held, not confirmed — staff can
       // cancel it (to free the slot) but cannot check it in, complete it or
       // mark it no-show until the webhook confirms the payment.
+      const [before] = await tx
+        .select({ status: bookings.status })
+        .from(bookings)
+        .where(and(eq(bookings.id, id), eq(bookings.tenantId, ctx.tenant.id)))
+        .limit(1)
+      if (!before) throw new BookingError('Booking not found.')
       if (status !== 'cancelled') {
-        const [cur] = await tx
-          .select({ status: bookings.status })
-          .from(bookings)
-          .where(and(eq(bookings.id, id), eq(bookings.tenantId, ctx.tenant.id)))
-          .limit(1)
-        if (cur?.status === 'pending_payment') {
+        if (before.status === 'pending_payment') {
           throw new BookingError('This booking is awaiting the customer’s online payment — it can only be cancelled until the payment arrives.')
         }
       }
@@ -914,6 +915,17 @@ export async function setBookingStatus<S extends BookingStatus>(
           .for('update')
           .limit(1)
         if (locked?.status === 'cancelled') return
+
+        // A live (non-void) invoice means the booking has been billed, usually
+        // paid. Cancelling it would leave a live invoice for a booking that never
+        // happened, so refuse and send staff to the refund -> void flow, which is
+        // manager-only and audited on its own (lib/actions/refunds.ts).
+        if (await findLiveBilling(tx, ctx.tenant.id, id)) {
+          throw new BookingError(
+            'This booking has a bill. Refund its payments and void the invoice first, then cancel the booking.',
+          )
+        }
+
         // An unpaid online hold was never confirmed to the customer: nothing to retract.
         notifyCancelled = locked?.status !== 'pending_payment'
 
@@ -933,6 +945,13 @@ export async function setBookingStatus<S extends BookingStatus>(
           )
           .limit(1)
         if (paid) set.depositReviewRequired = true
+
+        // Cancelling a booking that holds the customer's money (an online deposit
+        // or a cash/card/UPI advance) commits the venue to a refund, so it is a
+        // manager decision — a cashier cannot walk a paid booking away.
+        if (!isManager(ctx.role) && (paid || (await advancePaidTotal(tx, ctx.tenant.id, id)) > 0)) {
+          throw new BookingError('Only a manager can cancel a booking that has been paid for.')
+        }
       }
 
       // M26 #6: mirror the online-deposit safety net (lib/portal/cancel.ts's
@@ -957,6 +976,19 @@ export async function setBookingStatus<S extends BookingStatus>(
       }
 
       await tx.update(bookings).set(set).where(and(eq(bookings.id, id), eq(bookings.tenantId, ctx.tenant.id)))
+
+      await writeAudit(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, {
+        action: `booking.${status}`,
+        entityType: 'booking',
+        entityId: id,
+        before: { status: before?.status ?? null },
+        after: {
+          status,
+          ...(status === 'cancelled'
+            ? { reason: set.cancellationReason, deposit_review_required: set.depositReviewRequired ?? false }
+            : {}),
+        },
+      })
 
       // Cancelling a booking must not leave the kitchen cooking for it, or a
       // food order sitting there waiting to be billed for a booking that
