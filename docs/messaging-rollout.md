@@ -19,14 +19,20 @@ Anything missing → that channel is skipped and logged "not configured"; nothin
 | `MSG91_WA_TEMPLATE_CONFIRMED`, `_CANCELLED` | approved WhatsApp template names |
 | `MSG91_SMS_SENDER`, `MSG91_SMS_ENTITY_ID` | DLT header + principal entity id |
 | `MSG91_SMS_TEMPLATE_CONFIRMED`, `_CANCELLED` | MSG91 flow ids of the DLT templates |
-| `MSG91_WEBHOOK_SECRET` | shared secret in the callback URL (required for the webhook) |
+| `MSG91_WEBHOOK_SECRET` | shared secret the callback sends in a header (required for the webhook) |
 
 The SMS wording in `lib/messaging/text.ts` and the WhatsApp variable order (name, booking no., time) must match the approved templates exactly.
 
 ## 3. MSG91 delivery-callback URL
 Register for both WhatsApp and SMS delivery reports:
 
-    https://<production-host>/api/webhooks/msg91?token=<MSG91_WEBHOOK_SECRET>
+    https://<production-host>/api/webhooks/msg91
+
+and have MSG91 send the secret as a request header on every callback:
+
+    x-webhook-token: <MSG91_WEBHOOK_SECRET>      (or  Authorization: Bearer <MSG91_WEBHOOK_SECRET>)
+
+Do not put the secret in the URL (`?token=`): it is refused, and a URL ends up in access logs. If you previously registered a `?token=` URL, re-register the callback with the header before deploying this version, or delivery reports will stop being applied (every callback returns 401).
 
 Wrong or missing token → 401; unknown message id → 404 (so MSG91 retries a callback that raced our write); everything else 200.
 

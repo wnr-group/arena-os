@@ -7,11 +7,18 @@ import { applyDeliveryUpdate, sendSmsBackup } from '@/lib/messaging/send'
  * POST /api/webhooks/msg91 — delivery-status callbacks for booking messages.
  *
  * ── Authentication ──────────────────────────────────────────────────────────
- * MSG91 does not sign callbacks, so the URL carries a shared secret that only
- * the gateway account and this deployment know: register
- * `https://<host>/api/webhooks/msg91?token=<MSG91_WEBHOOK_SECRET>` (or send it
- * as the `x-webhook-token` header). With no secret configured every request is
- * refused — fail closed. A forged callback gets 401 and touches nothing.
+ * MSG91 does not sign callbacks, so the request carries a shared secret that
+ * only the gateway account and this deployment know, in a HEADER:
+ * `x-webhook-token: <MSG91_WEBHOOK_SECRET>` (or `Authorization: Bearer <secret>`).
+ * Configure it as a custom header on the callback at MSG91.
+ *
+ * It is deliberately NOT accepted in the query string: a URL is written to
+ * access logs, proxies and monitoring, so a secret there leaks to everyone who
+ * can read them. A request that only has `?token=` is refused like any other
+ * unauthenticated one.
+ *
+ * With no secret configured every request is refused — fail closed. A forged
+ * callback gets 401 and touches nothing.
  *
  * ── Idempotency and timing ──────────────────────────────────────────────────
  * MSG91 retries a callback up to 4 times and gives up on one that takes over 8
@@ -26,7 +33,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const given = request.headers.get('x-webhook-token') ?? request.nextUrl.searchParams.get('token')
+  const bearer = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
+  const given = request.headers.get('x-webhook-token') ?? bearer
   if (!secretMatches(given, process.env.MSG91_WEBHOOK_SECRET)) {
     return NextResponse.json({ status: 'unauthorized' }, { status: 401 })
   }
