@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from 'react'
 import { History, Loader2 } from 'lucide-react'
 import { btn } from '@/lib/ui/button'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
-import { assignDailyShift, cancelShift, getShiftHistory, removeShift, saveShift } from '@/lib/actions/roster'
+import { cancelShift, getShiftHistory, removeShift, saveShift } from '@/lib/actions/roster'
 import type { BoardMember, BoardShift, BoardTemplate } from '@/lib/roster/data'
 import type { HistoryEntry } from '@/lib/roster/data'
 import { inferShiftType, isOvernight, validateShiftTimes } from '@/lib/roster/rules'
@@ -49,11 +49,15 @@ export function ShiftPanel({
   const [ends, setEnds] = useState(editing?.ends ?? '')
   const [note, setNote] = useState(editing?.note ?? '')
   const [override, setOverride] = useState('')
+  const [repeat, setRepeat] = useState(false)
   const [needsOverride, setNeedsOverride] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
   const [history, setHistory] = useState<HistoryEntry[] | null>(null)
 
+  // Repeating applies only to a NEW shift that is exactly a template's times.
+  const picked = templates.find((x) => x.id === templateId)
+  const canRepeat = !editing && kind === 'work' && !!picked && starts === picked.starts && ends === picked.ends
   const locked = !!editing && (editing.shiftDate < today || editing.status === 'cancelled')
   const timeError = useMemo(() => (kind === 'work' && starts && ends ? validateShiftTimes(starts, ends) : null), [kind, starts, ends])
   const fieldErrors = {
@@ -93,6 +97,8 @@ export function ShiftPanel({
         breakPaid: false,
         note: note || null,
         overrideReason: needsOverride ? override : null,
+        // One request, one transaction: the shift and its repeat are saved together or not at all.
+        repeatDaily: canRepeat && repeat ? true : undefined,
       })
       if (r.needsOverride) {
         setNeedsOverride(true)
@@ -100,11 +106,6 @@ export function ShiftPanel({
         return
       }
       if (r.error) return setError(r.error)
-      // A picked shift repeats every day from here on (custom times stay one-off).
-      if (templateId) {
-        const d = await assignDailyShift({ membershipId, branchId, date, templateId })
-        if (d.error) return setError(d.error)
-      }
       onSaved(editing ? 'Shift updated.' : 'Shift added.')
     })
   }
@@ -230,6 +231,24 @@ export function ShiftPanel({
             )}
             {(submitted || timeError) && fieldErrors.times && <p className="text-sm text-destructive">{fieldErrors.times}</p>}
           </>
+        )}
+
+        {canRepeat && (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={repeat}
+              onChange={(e) => setRepeat(e.target.checked)}
+              disabled={locked}
+            />
+            <span>
+              Repeat this shift every day from this date
+              <span className="block text-xs text-muted-foreground">
+                Weekly offs already set for this employee are kept. Leave unticked to add just this one day.
+              </span>
+            </span>
+          </label>
         )}
 
         <div>

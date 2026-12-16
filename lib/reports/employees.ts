@@ -120,6 +120,14 @@ export async function getEmployeeAnalytics(ctx: ActiveContext, from: string, to:
     // weekly off or an unassigned day is never an absence) on which the employee
     // has no clock-in. Only days BEFORE today count — today is still in progress —
     // and only inside the report range. Reads the roster and attendance; changes neither.
+    //
+    // It counts stored shift rows, so it is only as complete as the roster is
+    // generated. Recurring patterns are materialised ahead of time by the daily job
+    // (lib/roster/cron.ts, /api/cron/generate-roster) rather than only when a
+    // manager happens to open the roster page, so every working day has its row
+    // before it passes. A day that was never rostered is "unassigned", not absent.
+    // There is no leave/time-off record in the product yet: when there is, an
+    // approved leave day must be excluded here alongside weekly offs.
     const lastAbsentDay = [to, addDays(todayInZone(tz), -1)].sort()[0]
     const absentAgg = tx
       .select({

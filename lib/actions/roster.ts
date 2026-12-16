@@ -11,6 +11,7 @@ import {
   applyBulkCore,
   assignDailyShiftCore,
   cancelShiftCore,
+  countTemplateSyncTargets,
   previewBulkCore,
   removeShiftCore,
   RosterError,
@@ -21,6 +22,7 @@ import {
   setTemplateActiveCore,
   type BatchSummary,
   type GenerationSummary,
+  type TemplateSyncSummary,
 } from '@/lib/roster/service'
 
 /**
@@ -71,14 +73,35 @@ const saveShiftInput = z
     breakPaid: z.boolean().optional(),
     note: z.string().trim().max(500).nullish(),
     overrideReason: z.string().trim().max(300).nullish(),
+    /**
+     * Also repeat this named shift daily from this date on (see assignDailyShiftCore).
+     * Only for a NEW shift from a template: editing a shift never changes the
+     * employee's pattern. Saved in the same transaction as the shift itself, so
+     * either both happen or neither does.
+     */
+    repeatDaily: z.boolean().optional(),
+  })
+  .refine((v) => !v.repeatDaily || (v.kind === 'work' && !!v.templateId && !v.id), {
+    message: 'Only a new shift from a template can repeat daily.',
   })
 
-export async function saveShift(input: z.input<typeof saveShiftInput>): Promise<Result<{ id?: string }>> {
+export async function saveShift(input: z.input<typeof saveShiftInput>): Promise<Result<{ id?: string; summary?: GenerationSummary }>> {
   try {
     const v = saveShiftInput.parse(input)
     return await run(async (ctx, tx) => {
-      const out = await saveShiftCore(tx, actorOf(ctx), v)
-      return out.ok ? { id: out.id } : { error: out.error, needsOverride: out.needsOverride, issues: out.issues }
+      const { repeatDaily, ...shift } = v
+      const out = await saveShiftCore(tx, actorOf(ctx), shift)
+      if (!out.ok) return { error: out.error, needsOverride: out.needsOverride, issues: out.issues }
+      if (!repeatDaily) return { id: out.id }
+      // A failure here throws, which rolls the whole transaction back — the shift
+      // above is not kept without its repeat.
+      const daily = await assignDailyShiftCore(tx, actorOf(ctx), {
+        membershipId: shift.membershipId,
+        branchId: shift.branchId,
+        date: shift.date,
+        templateId: shift.templateId!,
+      })
+      return { id: out.id, summary: daily.summary }
     })
   } catch (e) {
     return fail(e)
@@ -132,13 +155,30 @@ const templateInput = z.object({
   color: z.string().trim().max(20).nullish(),
 })
 
-export async function saveShiftTemplate(input: z.input<typeof templateInput>): Promise<Result<{ id?: string }>> {
+/**
+ * Saving an EDITED template also refreshes the future shifts generated from it
+ * (see syncGeneratedShifts); `sync` reports how many and which were left alone.
+ */
+export async function saveShiftTemplate(
+  input: z.input<typeof templateInput>,
+): Promise<Result<{ id?: string; sync?: TemplateSyncSummary | null }>> {
   try {
     const v = templateInput.parse(input)
-    return { id: await run((ctx, tx) => saveTemplateCore(tx, actorOf(ctx), v)) }
+    const out = await run((ctx, tx) => saveTemplateCore(tx, actorOf(ctx), v))
+    return { id: out.id, sync: out.sync }
   } catch (e) {
     const { code } = pgError(e)
     if (code === '23505') return { error: 'A shift with that name already exists.' }
+    return fail(e)
+  }
+}
+
+/** How many future generated shifts editing this template would refresh - for the confirm. */
+export async function countTemplateFutureShifts(input: { id: string }): Promise<Result<{ count?: number }>> {
+  try {
+    const v = z.object({ id: uuid }).parse(input)
+    return { count: await run((ctx, tx) => countTemplateSyncTargets(tx, actorOf(ctx), v.id)) }
+  } catch (e) {
     return fail(e)
   }
 }

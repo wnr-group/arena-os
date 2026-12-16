@@ -125,9 +125,7 @@ update public.shifts
 -- one generated row per recurring schedule per date (idempotent generation —
 -- an overridden or cancelled row keeps its schedule id, so it is never
 -- regenerated behind the admin's back).
-create unique index if not exists uq_shifts_member_slot
-  on public.shifts (membership_id, shift_date, starts, ends)
-  where kind = 'work' and status = 'scheduled';
+-- uq_shifts_member_slot is created in section 4b, after the duplicate check.
 create unique index if not exists uq_shifts_member_off
   on public.shifts (membership_id, shift_date)
   where kind = 'weekly_off' and status = 'scheduled';
@@ -153,6 +151,73 @@ create table if not exists public.shift_history (
 );
 create index if not exists idx_shift_history_shift on public.shift_history (tenant_id, shift_id, created_at);
 create index if not exists idx_shift_history_member on public.shift_history (tenant_id, membership_id, shift_date);
+
+-- ── 4b. identical live shifts: resolve duplicates, then enforce ─────────────
+-- Before this migration public.shifts (0007) had no uniqueness at all, so a
+-- database may already hold the same employee / date / start / end twice, and
+-- creating the unique index below would then fail and block the deploy. Resolve
+-- those first, WITHOUT deleting anything: keep the oldest row and mark the later
+-- identical ones cancelled (the index is partial, so a cancelled row is outside
+-- it), with a shift_history row for each. Idempotent: once resolved there is
+-- nothing left to find.
+--
+-- The one case that is NOT resolved automatically is the same employee holding an
+-- identical slot in two DIFFERENT branches: which branch is right is a human
+-- decision, so the migration stops and says how many to look at. To find them:
+--   select membership_id, shift_date, starts, ends, array_agg(distinct branch_id)
+--     from public.shifts where kind = 'work' and status = 'scheduled'
+--    group by 1, 2, 3, 4 having count(distinct branch_id) > 1;
+-- >>> dedupe
+do $$
+declare
+  cross_branch integer;
+  resolved     integer;
+begin
+  select count(*) into cross_branch from (
+    select 1 from public.shifts
+     where kind = 'work' and status = 'scheduled'
+     group by membership_id, shift_date, starts, ends
+    having count(distinct branch_id) > 1
+  ) x;
+  if cross_branch > 0 then
+    raise exception
+      '0189: % employee shift slot(s) are duplicated across different branches; resolve them by hand (see the query in section 4b) and re-run',
+      cross_branch;
+  end if;
+
+  with ranked as (
+    select id, tenant_id, membership_id, branch_id, shift_date,
+           row_number() over (
+             partition by membership_id, shift_date, starts, ends
+             order by created_at, id
+           ) as rn
+      from public.shifts
+     where kind = 'work' and status = 'scheduled'
+  ),
+  cancelled as (
+    update public.shifts s
+       set status = 'cancelled', cancelled_at = now()
+      from ranked r
+     where s.id = r.id and r.rn > 1
+    returning s.id, s.tenant_id, s.membership_id, s.branch_id, s.shift_date
+  )
+  insert into public.shift_history
+    (tenant_id, shift_id, membership_id, branch_id, shift_date, action, reason)
+  select tenant_id, id, membership_id, branch_id, shift_date,
+         'deduplicated', 'migration 0189: identical to an earlier live shift for this employee and time'
+    from cancelled;
+
+  get diagnostics resolved = row_count;
+  if resolved > 0 then
+    raise notice '0189: cancelled % duplicate shift(s); see shift_history (action = deduplicated)', resolved;
+  end if;
+end $$;
+-- <<< dedupe
+
+-- One identical live shift per person per day.
+create unique index if not exists uq_shifts_member_slot
+  on public.shifts (membership_id, shift_date, starts, ends)
+  where kind = 'work' and status = 'scheduled';
 
 -- ── 5. RLS + grants ─────────────────────────────────────────────────────────
 alter table public.shift_templates         enable row level security;

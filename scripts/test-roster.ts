@@ -238,6 +238,142 @@ async function main() {
   check('shifts up to the end date stay', (await shiftsOf(dave, nextWeek(0), nextWeek(2))).length >= 3)
 
 
+  // ══ 4. saving one shift, repeating daily, and template edits ══════════════
+  console.log('\n── saving one shift never rewrites the roster ──')
+  as(T, 'manager')
+  const rowIds = async (m: string, from: string, to: string) => (await shiftsOf(m, from, to)).map((r) => `${r.shift_date}:${r.kind}:${r.id}`).join('|')
+
+  // gina: Mon-Fri Morning, Sat+Sun OFF, generated.
+  const gina = await staff(T, 'gina')
+  const gp = await A.saveRecurringSchedule({ membershipId: gina, branchId: T.main, effectiveFrom: nextWeek(0), days: week(morning.id!) })
+  check('gina has a Mon-Fri pattern with a weekly off at the weekend', !!gp.id)
+  const ginaWeekendBefore = (await shiftsOf(gina, nextWeek(5), nextWeek(6))).map((r) => `${r.shift_date}:${r.kind}:${r.id}`).join('|')
+  check('…Sat and Sun are generated Weekly Off rows', (await shiftsOf(gina, nextWeek(5), nextWeek(6))).every((r) => r.kind === 'weekly_off'))
+
+  // Editing ONE day (no repeat) changes only that day.
+  const ginaMon = (await shiftsOf(gina, nextWeek(0), nextWeek(0)))[0]
+  const othersBefore = await rowIds(gina, nextWeek(1), nextWeek(6))
+  const one = await A.saveShift({ id: ginaMon.id, membershipId: gina, branchId: T.main, date: nextWeek(0), kind: 'work', templateId: evening.id! })
+  check('editing one day saves', !!one.id, one)
+  check('…and every other day (incl. the weekend offs) is untouched, same ids', (await rowIds(gina, nextWeek(1), nextWeek(6))) === othersBefore)
+  const editRepeat = await A.saveShift({ id: ginaMon.id, membershipId: gina, branchId: T.main, date: nextWeek(0), kind: 'work', templateId: evening.id!, repeatDaily: true })
+  check('repeat-daily is refused when editing an existing shift', !!editRepeat.error, editRepeat)
+
+  // "Repeat daily" keeps the weekly offs and only rewrites the working days.
+  const rep = await A.assignDailyShift({ membershipId: gina, branchId: T.main, date: nextWeek(0), templateId: evening.id! })
+  check('assigning daily saves', !rep.error, rep)
+  check('…the weekend stays Weekly Off, the very same rows (not recreated)', (await shiftsOf(gina, nextWeek(5), nextWeek(6))).map((r) => `${r.shift_date}:${r.kind}:${r.id}`).join('|') === ginaWeekendBefore)
+  const ginaWeek = await shiftsOf(gina, nextWeek(1), nextWeek(4))
+  check('…and Tue-Fri now follow the new shift', ginaWeek.length === 4 && ginaWeek.every((r) => r.kind === 'work' && r.shift_name === 'Evening Shift'), ginaWeek)
+  check('…the hand-edited Monday is kept', (await shiftsOf(gina, nextWeek(0), nextWeek(0)))[0].id === ginaMon.id)
+  const noop = await A.assignDailyShift({ membershipId: gina, branchId: T.main, date: nextWeek(0), templateId: evening.id! })
+  const stable = await rowIds(gina, nextWeek(0), nextWeek(13))
+  const noop2 = await A.assignDailyShift({ membershipId: gina, branchId: T.main, date: nextWeek(0), templateId: evening.id! })
+  check('repeating the same shift again changes nothing (same ids)', !noop.error && !noop2.error && (await rowIds(gina, nextWeek(0), nextWeek(13))) === stable)
+
+  // An employee with no pattern: a new shift + repeat creates both, atomically.
+  const hank = await staff(T, 'hank')
+  const withRepeat = await A.saveShift({ membershipId: hank, branchId: T.main, date: nextWeek(1), kind: 'work', templateId: morning.id!, repeatDaily: true })
+  check('a new shift with repeat saves the shift and the pattern together', !!withRepeat.id && (await q<{ n: number }>(`select count(*)::int n from recurring_schedules where membership_id=$1`, [hank])).rows[0].n === 1, withRepeat)
+  check('…and the days after it are generated', (await shiftsOf(hank, nextWeek(2), nextWeek(4))).length === 3)
+
+  // Atomic: if the repeat step fails, the shift is NOT kept. Fault injected for this tenant only.
+  const ivan = await staff(T, 'ivan')
+  await q(`create or replace function public.tst_fail_recurring() returns trigger language plpgsql as $f$ begin raise exception 'injected fault'; end $f$`)
+  await q(`create trigger tst_fail_recurring before insert on public.recurring_schedules for each row when (new.tenant_id = '${T.tenantId}') execute function public.tst_fail_recurring()`)
+  let failed: { error?: string; id?: string } = {}
+  try {
+    failed = await A.saveShift({ membershipId: ivan, branchId: T.main, date: nextWeek(2), kind: 'work', templateId: morning.id!, repeatDaily: true })
+  } finally {
+    await q(`drop trigger if exists tst_fail_recurring on public.recurring_schedules`)
+    await q(`drop function if exists public.tst_fail_recurring()`)
+  }
+  check('when the repeat step fails, the save reports an error', !!failed.error && !failed.id, failed)
+  check('…and the shift itself was rolled back, not kept', (await shiftsOf(ivan, nextWeek(2), nextWeek(2))).length === 0)
+
+  console.log('\n── editing a template updates future generated shifts only ──')
+  const sync = await A.saveShiftTemplate({ branchId: null, name: 'Sync Shift', type: 'morning', starts: '08:00', ends: '16:00', breakMinutes: 0, breakPaid: false })
+  const ivy = await staff(T, 'ivy')
+  const ip = await A.saveRecurringSchedule({ membershipId: ivy, branchId: T.main, effectiveFrom: nextWeek(0), days: week(sync.id!) })
+  check('ivy has a Mon-Fri Sync Shift pattern', !!ip.id)
+  // Tue hand-edited (becomes manual), Wed cancelled, a past generated row, a manual shift on the template for another employee.
+  const ivyTue = (await shiftsOf(ivy, nextWeek(1), nextWeek(1)))[0]
+  await A.saveShift({ id: ivyTue.id, membershipId: ivy, branchId: T.main, date: nextWeek(1), kind: 'work', templateId: evening.id! })
+  const ivyWed = (await shiftsOf(ivy, nextWeek(2), nextWeek(2)))[0]
+  await A.removeShift({ id: ivyWed.id })
+  await q(`insert into shifts (tenant_id,branch_id,membership_id,shift_date,kind,type,starts,ends,shift_name,source,template_id,recurring_schedule_id) values ($1,$2,$3,$4,'work','morning','08:00','16:00','Sync Shift','recurring',$5,$6)`, [T.tenantId, T.main, ivy, addDaysISO(today, -9), sync.id!, ip.id!])
+  const jade = await staff(T, 'jade')
+  await A.saveShift({ membershipId: jade, branchId: T.main, date: nextWeek(3), kind: 'work', templateId: sync.id! })
+  const ivyOffBefore = (await shiftsOf(ivy, nextWeek(5), nextWeek(6))).map((r) => `${r.id}`).join('|')
+  const ivyMonBefore = (await shiftsOf(ivy, nextWeek(0), nextWeek(0)))[0]
+
+  const expected = (await q<{ n: number }>(
+    `select count(*)::int n from shifts where tenant_id=$1 and template_id=$2 and source='recurring' and status='scheduled' and kind='work' and shift_date >= $3`,
+    [T.tenantId, sync.id!, today],
+  )).rows[0].n
+  const counted = await A.countTemplateFutureShifts({ id: sync.id! })
+  check('the confirm count matches the future generated shifts that would change', counted.count === expected && expected > 0, { counted, expected })
+
+  const edited2 = await A.saveShiftTemplate({ id: sync.id!, branchId: null, name: 'Sync Shift Late', type: 'evening', starts: '10:00', ends: '18:00', breakMinutes: 0, breakPaid: false })
+  check('the template edit reports how many shifts it updated', edited2.sync?.updated === expected && (edited2.sync?.skipped.length ?? 0) === 0, edited2.sync)
+  const ivyMon = (await shiftsOf(ivy, nextWeek(0), nextWeek(0)))[0]
+  check('a future generated shift follows the new name and times', ivyMon.shift_name === 'Sync Shift Late' && !!ivyMon.starts?.startsWith('10:00') && !!ivyMon.ends?.startsWith('18:00'), ivyMon)
+  check('…in place: same row, not recreated', ivyMon.id === ivyMonBefore.id)
+  check('a hand-edited shift keeps its own times', (await shiftsOf(ivy, nextWeek(1), nextWeek(1)))[0].shift_name === 'Evening Shift')
+  const wedNow = (await shiftsOf(ivy, nextWeek(2), nextWeek(2)))[0]
+  check('a cancelled shift stays cancelled with its old times', wedNow.status === 'cancelled' && wedNow.shift_name === 'Sync Shift', wedNow)
+  const pastRow = (await shiftsOf(ivy, addDaysISO(today, -9), addDaysISO(today, -9)))[0]
+  check('a past shift is not touched', pastRow.shift_name === 'Sync Shift' && !!pastRow.starts?.startsWith('08:00'), pastRow)
+  const jadeRow = (await shiftsOf(jade, nextWeek(3), nextWeek(3)))[0]
+  check('a manually assigned shift on the same template is not touched', jadeRow.shift_name === 'Sync Shift' && !!jadeRow.starts?.startsWith('08:00'), jadeRow)
+  check('Weekly Off rows are not touched', (await shiftsOf(ivy, nextWeek(5), nextWeek(6))).map((r) => `${r.id}`).join('|') === ivyOffBefore)
+  const hist4 = (await q<{ n: number }>(`select count(*)::int n from shift_history where shift_id=$1 and action='template_synced'`, [ivyMon.id])).rows[0].n
+  check('each synced shift has a history entry', hist4 === 1, hist4)
+  const again = await A.saveShiftTemplate({ id: sync.id!, branchId: null, name: 'Sync Shift Late', type: 'evening', starts: '10:00', ends: '18:00', breakMinutes: 0, breakPaid: false })
+  check('saving the template again with no change updates nothing', again.sync?.updated === 0, again.sync)
+
+  // A clash: the new times would overlap another shift the employee has that day.
+  const kai = await staff(T, 'kai')
+  const early = await A.saveShiftTemplate({ branchId: null, name: 'Clash Shift', type: 'morning', starts: '06:00', ends: '10:00', breakMinutes: 0, breakPaid: false })
+  const kp = await A.saveRecurringSchedule({ membershipId: kai, branchId: T.main, effectiveFrom: nextWeek(0), days: [{ weekday: 1, kind: 'shift', templateId: early.id! }] })
+  check('kai has a Monday-only pattern', !!kp.id)
+  const clashMan = await A.saveShift({ membershipId: kai, branchId: T.main, date: nextWeek(0), kind: 'work', starts: '12:00', ends: '16:00', shiftName: 'Afternoon' })
+  check('kai also has a separate afternoon shift on that Monday', !!clashMan.id, clashMan)
+  const longer = await A.saveShiftTemplate({ id: early.id!, branchId: null, name: 'Clash Shift', type: 'morning', starts: '06:00', ends: '14:00', breakMinutes: 0, breakPaid: false })
+  const kaiMon = (await shiftsOf(kai, nextWeek(0), nextWeek(0))).find((r) => r.shift_name === 'Clash Shift')!
+  check('a shift whose new times would overlap another is left alone, and reported', !!kaiMon.ends?.startsWith('10:00') && (longer.sync?.skipped.length ?? 0) >= 1, { kaiMon, sync: longer.sync })
+  check('…while the template itself was still saved', (await q<{ ends: string }>(`select ends::text from shift_templates where id=$1`, [early.id!])).rows[0].ends.startsWith('14:00'))
+
+  console.log('\n── the daily job generates rosters nobody opened ──')
+  const { generateRosterForAllTenants } = await import('../lib/roster/cron')
+  const { ownerDb } = await import('../db')
+  const lena = await staff(T, 'lena')
+  const moe = await staff(T, 'moe')
+  const mkPattern = async (membershipId: string, status: string) => {
+    const id = (await q<{ id: string }>(
+      `insert into recurring_schedules (tenant_id,branch_id,membership_id,effective_from,status) values ($1,$2,$3,$4,$5) returning id`,
+      [T.tenantId, T.main, membershipId, addDaysISO(today, -3), status],
+    )).rows[0].id
+    for (let wd = 1; wd <= 7; wd++) {
+      await q(`insert into recurring_schedule_days (tenant_id,schedule_id,weekday,kind,template_id) values ($1,$2,$3,'shift',$4)`, [T.tenantId, id, wd, morning.id!])
+    }
+    return id
+  }
+  // Patterns written straight to the database, so nothing has generated anything.
+  await mkPattern(lena, 'active')
+  await mkPattern(moe, 'paused')
+  check('before the job there are no shifts for either employee', (await shiftsOf(lena, today, addDaysISO(today, 56))).length === 0)
+  const job1 = await generateRosterForAllTenants(ownerDb, { tenantIds: [T.tenantId] })
+  check('the job reports no failures', job1.failed === 0 && job1.tenants === 1, job1)
+  const lenaRows = await shiftsOf(lena, today, addDaysISO(today, 56))
+  check('an active pattern is generated for every upcoming day, no roster page opened', lenaRows.length >= 56, lenaRows.length)
+  check('…today included, and never before today', lenaRows[0].shift_date === today && (await shiftsOf(lena, addDaysISO(today, -3), addDaysISO(today, -1))).length === 0)
+  check('a paused pattern generates nothing', (await shiftsOf(moe, today, addDaysISO(today, 56))).length === 0)
+  const job2 = await generateRosterForAllTenants(ownerDb, { tenantIds: [T.tenantId] })
+  check('running the job again creates nothing (idempotent)', job2.created === 0 && job2.failed === 0, job2)
+  const scoped = await generateRosterForAllTenants(ownerDb, { tenantIds: [O.tenantId] })
+  check('the job can be limited to given tenants', scoped.tenants === 0, scoped)
+
   // ══ 5. bulk ════════════════════════════════════════════════════════════════
   console.log('\n── bulk ──')
   const h1 = await staff(T, 'hal')

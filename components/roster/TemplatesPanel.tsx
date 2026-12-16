@@ -3,7 +3,8 @@
 import { useState, useTransition } from 'react'
 import { Loader2, Pencil, Plus } from 'lucide-react'
 import { btn } from '@/lib/ui/button'
-import { saveShiftTemplate, setShiftTemplateActive } from '@/lib/actions/roster'
+import { countTemplateFutureShifts, saveShiftTemplate, setShiftTemplateActive } from '@/lib/actions/roster'
+import { useConfirm } from '@/components/ui/ConfirmDialog'
 import type { BoardTemplate } from '@/lib/roster/data'
 import { inferShiftType, isOvernight, validateShiftTimes } from '@/lib/roster/rules'
 import { Drawer } from './Drawer'
@@ -36,6 +37,7 @@ export function TemplatesPanel({
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
+  const confirm = useConfirm()
   const timeError = draft ? validateShiftTimes(draft.starts, draft.ends) : null
 
   function edit(t: BoardTemplate) {
@@ -49,6 +51,25 @@ export function TemplatesPanel({
     if (timeError) return setError(timeError)
     setError(null)
     start(async () => {
+      // Editing a shift also updates the future shifts generated from it (never
+      // past or hand-edited ones): say how many before doing it.
+      const original = draft.id ? templates.find((t) => t.id === draft.id) : null
+      const changed =
+        !!original &&
+        (original.name !== draft.name.trim() || original.starts !== draft.starts || original.ends !== draft.ends || original.type !== draft.type)
+      if (changed) {
+        const c = await countTemplateFutureShifts({ id: draft.id! })
+        if (c.error) return setError(c.error)
+        if ((c.count ?? 0) > 0) {
+          const ok = await confirm({
+            title: 'Update upcoming shifts?',
+            description: `This will also update ${c.count} upcoming shift${c.count === 1 ? '' : 's'} generated from this one. Past shifts and shifts you edited by hand are not changed.`,
+            confirmText: 'Save and update',
+            variant: 'default',
+          })
+          if (!ok) return
+        }
+      }
       const r = await saveShiftTemplate({
         id: draft.id,
         branchId: null,
@@ -63,7 +84,16 @@ export function TemplatesPanel({
       })
       if (r.error) return setError(r.error)
       setDraft(null)
-      onChanged(draft.id ? 'Shift updated. Existing assignments keep their original times.' : 'Shift created.')
+      const left = r.sync?.skipped.length ?? 0
+      onChanged(
+        !draft.id
+          ? 'Shift created.'
+          : r.sync && r.sync.updated > 0
+            ? `Shift updated, and ${r.sync.updated} upcoming shift${r.sync.updated === 1 ? '' : 's'} changed to match.${left ? ` ${left} could not be changed because they would overlap another shift.` : ''}`
+            : left
+              ? `Shift updated. ${left} upcoming shift${left === 1 ? '' : 's'} could not be changed because they would overlap another shift.`
+              : 'Shift updated. Past and hand-edited shifts keep their original times.',
+      )
     })
   }
 

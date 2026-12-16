@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, asc, desc, eq, gte, inArray, lte, ne, or, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, ne, or, isNull, sql, type SQL } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type * as schema from '@/db/schema'
 import {
@@ -43,7 +43,8 @@ import {
  */
 type Db = NodePgDatabase<typeof schema>
 
-export type Actor = { tenantId: string; membershipId: string }
+/** `membershipId` is null for the system itself (the daily generation job). */
+export type Actor = { tenantId: string; membershipId: string | null }
 export type ShiftSource = 'manual' | 'recurring' | 'copy' | 'bulk'
 
 /** Look this many days ahead when generating recurring shifts on demand. */
@@ -341,7 +342,139 @@ export type TemplateInput = {
   color?: string | null
 }
 
-export async function saveTemplateCore(tx: Db, actor: Actor, input: TemplateInput): Promise<string> {
+export type TemplateSyncSummary = {
+  /** Future generated shifts brought in line with the edited template. */
+  updated: number
+  /** Ones left as they were because the new times would clash, with why. */
+  skipped: { membershipId: string; date: string; message: string }[]
+}
+
+/**
+ * Generated shifts an edit of this template would refresh: still scheduled, still
+ * as generated (source `recurring` - the moment anyone edits one it becomes
+ * `manual`, and bulk / copied shifts have their own source), working, and on or
+ * after today in the shift's own branch time zone. Past, cancelled and
+ * hand-edited shifts are never candidates.
+ */
+async function templateSyncTargets(tx: Db, tenantId: string, templateId: string) {
+  const rows = await tx
+    .select({
+      id: shifts.id,
+      membershipId: shifts.membershipId,
+      branchId: shifts.branchId,
+      shiftDate: shifts.shiftDate,
+      starts: shifts.starts,
+      ends: shifts.ends,
+      shiftName: shifts.shiftName,
+      type: shifts.type,
+      breakMinutes: shifts.breakMinutes,
+      breakPaid: shifts.breakPaid,
+      note: shifts.note,
+      recurringScheduleId: shifts.recurringScheduleId,
+    })
+    .from(shifts)
+    .where(
+      and(
+        eq(shifts.tenantId, tenantId),
+        eq(shifts.templateId, templateId),
+        eq(shifts.source, 'recurring'),
+        eq(shifts.status, 'scheduled'),
+        eq(shifts.kind, 'work'),
+        // Generous lower bound; the exact "today" is per branch time zone, below.
+        gte(shifts.shiftDate, sql`(current_date - 1)`),
+      ),
+    )
+    .orderBy(asc(shifts.shiftDate), asc(shifts.id))
+  const todays = new Map<string, string>()
+  const out: typeof rows = []
+  for (const r of rows) {
+    if (!todays.has(r.branchId)) todays.set(r.branchId, todayInZone((await loadBranch(tx, tenantId, r.branchId)).timezone))
+    if (r.shiftDate >= todays.get(r.branchId)!) out.push(r)
+  }
+  return { rows: out, todays }
+}
+
+/** How many future generated shifts editing this template would refresh (for the confirm). */
+export async function countTemplateSyncTargets(tx: Db, actor: Actor, templateId: string): Promise<number> {
+  return (await templateSyncTargets(tx, actor.tenantId, templateId)).rows.length
+}
+
+/**
+ * Bring the future GENERATED shifts of a template in line with its new
+ * name / times / break / type. Updated in place (same ids, so history and any
+ * references survive) and recorded in shift_history. A shift whose new times
+ * would clash with another of the employee's shifts is left as it was and
+ * reported, rather than failing the template save.
+ */
+async function syncGeneratedShifts(
+  tx: Db,
+  actor: Actor,
+  templateId: string,
+  next: { name: string; type: TemplateRow['type']; starts: string; ends: string; breakMinutes: number; breakPaid: boolean },
+): Promise<TemplateSyncSummary> {
+  const summary: TemplateSyncSummary = { updated: 0, skipped: [] }
+  const { rows, todays } = await templateSyncTargets(tx, actor.tenantId, templateId)
+  if (rows.length === 0) return summary
+  await lockMembers(tx, actor.tenantId, rows.map((r) => r.membershipId))
+
+  for (const r of rows) {
+    const same =
+      r.shiftName === next.name &&
+      r.type === next.type &&
+      !!r.starts && hhmm(r.starts) === next.starts &&
+      !!r.ends && hhmm(r.ends) === next.ends &&
+      r.breakMinutes === next.breakMinutes &&
+      r.breakPaid === next.breakPaid
+    if (same) continue
+
+    const placement: Placement = {
+      membershipId: r.membershipId,
+      date: r.shiftDate,
+      kind: 'work',
+      starts: next.starts,
+      ends: next.ends,
+      type: next.type,
+      templateId,
+      shiftName: next.name,
+      breakMinutes: next.breakMinutes,
+      breakPaid: next.breakPaid,
+      note: r.note,
+      source: 'recurring',
+      recurringScheduleId: r.recurringScheduleId ?? undefined,
+    }
+    const [plan] = await planPlacements(tx, actor.tenantId, r.branchId, todays.get(r.branchId)!, [placement], { ignoreShiftId: r.id })
+    if (plan.status !== 'ok') {
+      summary.skipped.push({ membershipId: r.membershipId, date: r.shiftDate, message: plan.message ?? 'Conflict' })
+      continue
+    }
+    await tx
+      .update(shifts)
+      .set({
+        shiftName: next.name,
+        type: next.type,
+        starts: next.starts,
+        ends: next.ends,
+        breakMinutes: next.breakMinutes,
+        breakPaid: next.breakPaid,
+        updatedBy: actor.membershipId,
+      })
+      .where(eq(shifts.id, r.id))
+    await history(tx, actor, [{
+      shiftId: r.id,
+      membershipId: r.membershipId,
+      branchId: r.branchId,
+      shiftDate: r.shiftDate,
+      action: 'template_synced',
+      before: { name: r.shiftName, starts: r.starts, ends: r.ends, break_minutes: r.breakMinutes },
+      after: { name: next.name, starts: next.starts, ends: next.ends, break_minutes: next.breakMinutes },
+      reason: 'shift template edited',
+    }])
+    summary.updated++
+  }
+  return summary
+}
+
+export async function saveTemplateCore(tx: Db, actor: Actor, input: TemplateInput): Promise<{ id: string; sync: TemplateSyncSummary | null }> {
   const name = input.name.trim()
   if (!name) throw new RosterError('Give the shift a name.')
   const timeError = validateShiftTimes(input.starts, input.ends, input.breakMinutes)
@@ -369,12 +502,23 @@ export async function saveTemplateCore(tx: Db, actor: Actor, input: TemplateInpu
       .for('update')
       .limit(1)
     if (!before) throw new RosterError('Shift template not found.')
-    // Existing shifts snapshot the template, so this only changes FUTURE assignments.
+    // A shift snapshots its template, so an edit never rewrites past or hand-edited
+    // shifts. It DOES refresh the future shifts that were generated from it and
+    // have not been touched since (syncGeneratedShifts), so the pattern the owner
+    // edited is what actually appears on the roster.
     await tx.update(shiftTemplates).set(values).where(eq(shiftTemplates.id, input.id))
     await audit(tx, actor, 'roster.template_updated', 'shift_template', input.id,
       { name: before.name, starts: before.starts, ends: before.ends, break_minutes: before.breakMinutes },
       { name, starts: input.starts, ends: input.ends, break_minutes: input.breakMinutes })
-    return input.id
+    const sync = await syncGeneratedShifts(tx, actor, input.id, {
+      name,
+      type: input.type,
+      starts: input.starts,
+      ends: input.ends,
+      breakMinutes: input.breakMinutes,
+      breakPaid: input.breakPaid,
+    })
+    return { id: input.id, sync }
   }
 
   const [row] = await tx
@@ -382,7 +526,7 @@ export async function saveTemplateCore(tx: Db, actor: Actor, input: TemplateInpu
     .values({ ...values, tenantId: actor.tenantId, createdBy: actor.membershipId })
     .returning({ id: shiftTemplates.id })
   await audit(tx, actor, 'roster.template_created', 'shift_template', row.id, {}, { name, starts: input.starts, ends: input.ends })
-  return row.id
+  return { id: row.id, sync: null }
 }
 
 export async function setTemplateActiveCore(tx: Db, actor: Actor, id: string, isActive: boolean) {
@@ -687,15 +831,49 @@ export async function saveRecurringCore(tx: Db, actor: Actor, input: RecurringIn
   }
 
   let scheduleId = input.id
+  // Which untouched generated rows the edit invalidates: everything, a filter, or nothing.
+  let staleGenerated: 'all' | SQL | null = null
   if (scheduleId) {
     const [cur] = await tx
-      .select({ id: recurringSchedules.id, branchId: recurringSchedules.branchId, status: recurringSchedules.status })
+      .select({
+        id: recurringSchedules.id,
+        branchId: recurringSchedules.branchId,
+        membershipId: recurringSchedules.membershipId,
+        status: recurringSchedules.status,
+        effectiveFrom: recurringSchedules.effectiveFrom,
+        effectiveTo: recurringSchedules.effectiveTo,
+      })
       .from(recurringSchedules)
       .where(and(eq(recurringSchedules.id, scheduleId), eq(recurringSchedules.tenantId, actor.tenantId)))
       .for('update')
       .limit(1)
     if (!cur) throw new RosterError('Recurring schedule not found.')
     if (cur.status === 'ended') throw new RosterError('An ended schedule cannot be edited — create a new one.')
+
+    // What actually changes decides which generated rows are replaced. Rows whose
+    // weekday setting is identical, and dates still inside the range, are left
+    // exactly as they are (same ids, same history) rather than deleted and
+    // recreated.
+    const oldDays = new Map(
+      (await tx.select().from(recurringScheduleDays).where(eq(recurringScheduleDays.scheduleId, scheduleId))).map((d) => [d.weekday, d]),
+    )
+    const newDays = new Map(input.days.map((d) => [d.weekday, d]))
+    const changedWeekdays: number[] = []
+    for (let wd = 1; wd <= 7; wd++) {
+      const o = oldDays.get(wd)
+      const n = newDays.get(wd)
+      const same = !o && !n ? true : !!o && !!n && o.kind === n.kind && (o.templateId ?? null) === (n.kind === 'shift' ? n.templateId ?? null : null)
+      if (!same) changedWeekdays.push(wd)
+    }
+    // A different employee or branch changes every generated row.
+    const replaceAll = cur.membershipId !== input.membershipId || cur.branchId !== input.branchId
+    const only: SQL[] = []
+    if (changedWeekdays.length) {
+      only.push(sql`extract(isodow from ${shifts.shiftDate})::int in (${sql.join(changedWeekdays.map((w) => sql`${w}`), sql`, `)})`)
+    }
+    if (input.effectiveFrom > cur.effectiveFrom) only.push(lt(shifts.shiftDate, input.effectiveFrom))
+    if (input.effectiveTo && (!cur.effectiveTo || input.effectiveTo < cur.effectiveTo)) only.push(gt(shifts.shiftDate, input.effectiveTo))
+    staleGenerated = replaceAll ? 'all' : only.length ? or(...only)! : null
     await tx
       .update(recurringSchedules)
       .set({
@@ -708,7 +886,9 @@ export async function saveRecurringCore(tx: Db, actor: Actor, input: RecurringIn
       })
       .where(eq(recurringSchedules.id, scheduleId))
     await tx.delete(recurringScheduleDays).where(eq(recurringScheduleDays.scheduleId, scheduleId))
-    await removeUntouchedGenerated(tx, actor, scheduleId, today, 'pattern_changed')
+    if (staleGenerated) {
+      await removeUntouchedGenerated(tx, actor, scheduleId, today, 'pattern_changed', staleGenerated === 'all' ? undefined : staleGenerated)
+    }
   } else {
     const [row] = await tx
       .insert(recurringSchedules)
@@ -763,7 +943,7 @@ export async function assignDailyShiftCore(
   const from = input.date < today ? today : input.date
 
   const [cur] = await tx
-    .select({ id: recurringSchedules.id, from: recurringSchedules.effectiveFrom })
+    .select({ id: recurringSchedules.id, from: recurringSchedules.effectiveFrom, branchId: recurringSchedules.branchId })
     .from(recurringSchedules)
     .where(
       and(
@@ -776,18 +956,30 @@ export async function assignDailyShiftCore(
     .orderBy(desc(recurringSchedules.effectiveFrom))
     .limit(1)
 
+  // Keep the weekdays the employee already has OFF. "Repeat every day" means
+  // every day they work, not a decision to take their weekly off away.
+  const offDays = new Set(
+    cur
+      ? (await tx.select({ weekday: recurringScheduleDays.weekday }).from(recurringScheduleDays).where(and(eq(recurringScheduleDays.scheduleId, cur.id), eq(recurringScheduleDays.kind, 'off')))).map((d) => d.weekday)
+      : [],
+  )
   return saveRecurringCore(tx, actor, {
     id: cur?.id,
     membershipId: input.membershipId,
-    branchId: input.branchId,
+    // An existing pattern stays in its own branch; the caller's branch only decides a NEW one.
+    branchId: cur?.branchId ?? input.branchId,
     effectiveFrom: cur && cur.from < from ? cur.from : from,
     effectiveTo: null,
-    days: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, kind: 'shift' as const, templateId: input.templateId })),
+    days: [1, 2, 3, 4, 5, 6, 7].map((weekday) =>
+      offDays.has(weekday)
+        ? { weekday, kind: 'off' as const, templateId: null }
+        : { weekday, kind: 'shift' as const, templateId: input.templateId },
+    ),
   })
 }
 
 /** Delete generated shifts nobody has edited or cancelled, from `fromDate` on. */
-async function removeUntouchedGenerated(tx: Db, actor: Actor, scheduleId: string, fromDate: string, why: string) {
+async function removeUntouchedGenerated(tx: Db, actor: Actor, scheduleId: string, fromDate: string, why: string, only?: SQL) {
   const removed = await tx
     .delete(shifts)
     .where(
@@ -797,6 +989,7 @@ async function removeUntouchedGenerated(tx: Db, actor: Actor, scheduleId: string
         eq(shifts.source, 'recurring'),
         eq(shifts.status, 'scheduled'),
         gte(shifts.shiftDate, fromDate),
+        only,
       ),
     )
     .returning({ id: shifts.id, membershipId: shifts.membershipId, branchId: shifts.branchId, shiftDate: shifts.shiftDate })
