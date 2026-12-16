@@ -3,9 +3,11 @@ import {
   BarChart3,
   CalendarClock,
   CalendarDays,
+  ChevronDown,
   Cpu,
   Lightbulb,
   Lock,
+  MapPin,
   QrCode,
   ShieldCheck,
   Timer,
@@ -196,21 +198,41 @@ function QrVisual() {
   )
 }
 
-function TournamentVisual() {
-  const rows = ['Player 1', 'Player 2', 'Player 3']
+function Player({ tone }: { tone: string }) {
   return (
-    <div className={cn(miniCard, 'w-28 p-2')}>
-      <div className="flex justify-between text-[8px] font-semibold uppercase tracking-wide text-muted-foreground">
-        <span>Round 1</span>
-        <span>Winner</span>
-      </div>
-      <div className="mt-1.5 space-y-1">
-        {rows.map((r, i) => (
-          <div key={r} className="flex items-center gap-1">
-            <span className={cn('h-2.5 flex-1 rounded-sm', i === 0 ? 'bg-primary/80' : 'bg-accent')} />
-            {i === 0 && <span className="h-px w-3 bg-primary/60" />}
-          </div>
-        ))}
+    <div className="flex items-center gap-1">
+      <span className="relative size-2.5 shrink-0 overflow-hidden rounded-full" style={{ background: tone }}>
+        <span className="absolute left-1/2 top-[18%] size-1 -translate-x-1/2 rounded-full bg-white/70" />
+        <span className="absolute -bottom-0.5 left-1/2 h-1.5 w-2 -translate-x-1/2 rounded-full bg-white/60" />
+      </span>
+      <span className="text-[6.5px] font-semibold leading-none">Player</span>
+    </div>
+  )
+}
+
+function MatchBox({ tones }: { tones: [string, string] }) {
+  return (
+    <div className="w-[3.1rem] space-y-1 rounded-md border border-border bg-white px-1.5 py-1.5">
+      <Player tone={tones[0]} />
+      <Player tone={tones[1]} />
+    </div>
+  )
+}
+
+/** "Round 1 -> Winner": two first-round matches feeding one final box through a bracket connector. */
+function TournamentVisual() {
+  return (
+    <div className={cn(miniCard, 'w-[9.5rem] px-2.5 pb-2.5 pt-2')}>
+      <p className="text-[8px] font-extrabold tracking-tight">Round 1 → Winner</p>
+      <div className="mt-2 flex items-center">
+        <div className="space-y-1.5">
+          <MatchBox tones={['#3d3d56', '#b98a56']} />
+          <MatchBox tones={['#5a5a78', '#9a6a52']} />
+        </div>
+        <svg viewBox="0 0 12 44" preserveAspectRatio="none" className="h-[4.1rem] w-3 shrink-0" fill="none" aria-hidden>
+          <path d="M0 10H6V34H0M6 22H12" stroke="#d9cfd3" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <MatchBox tones={['#3d3d56', '#c98a5f']} />
       </div>
     </div>
   )
@@ -265,21 +287,36 @@ function PortalVisual() {
   )
 }
 
+/** P&L summary: branch filter pill, revenue and expenses, and paired revenue/expense bars. */
 function PnlVisual() {
+  const bars: [number, number][] = [[32, 48], [70, 40], [100, 58]]
   return (
-    <div className={cn(miniCard, 'w-40 p-2.5')}>
-      <div className="flex items-center justify-between">
-        <p className="text-[10px] font-bold">P&amp;L Summary</p>
-        <span className="rounded bg-accent px-1 text-[8px] font-semibold text-accent-foreground">All branches</span>
+    <div className={cn(miniCard, 'w-[12.5rem] px-3 pb-3 pt-2.5')}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] font-extrabold tracking-tight">P&amp;L Summary</p>
+        <span className="inline-flex items-center gap-1 rounded-md border border-border bg-white px-1.5 py-0.5 text-[7px] font-bold shadow-sm">
+          <MapPin size={7} className="text-primary" />
+          All 4 Branches
+          <ChevronDown size={7} className="text-muted-foreground" />
+        </span>
       </div>
-      <div className="mt-2 flex items-end justify-between gap-2">
-        <div className="leading-tight">
-          <p className="text-[8px] text-muted-foreground">Net profit</p>
-          <p className="text-sm font-extrabold">₹5.5L</p>
+      <div className="mt-2.5 flex items-end justify-between gap-3">
+        <div className="flex gap-3">
+          <div className="leading-tight">
+            <p className="text-[7px] text-muted-foreground">Revenue</p>
+            <p className="text-[13px] font-extrabold tracking-tight">₹5.85K</p>
+          </div>
+          <div className="leading-tight">
+            <p className="text-[7px] text-muted-foreground">Expenses</p>
+            <p className="text-[13px] font-extrabold tracking-tight text-[#c0396b]">₹2.97K</p>
+          </div>
         </div>
-        <div className="flex h-9 items-end gap-1">
-          {[40, 62, 48, 80, 100].map((h, i) => (
-            <span key={i} className={cn('w-2 rounded-t-sm', i === 4 ? 'bg-primary' : 'bg-primary/30')} style={{ height: `${h}%` }} />
+        <div className="flex h-8 items-end gap-1.5">
+          {bars.map(([rev, exp]) => (
+            <div key={rev} className="flex h-full items-end gap-px">
+              <span className="w-1.5 rounded-t-[2px] bg-primary" style={{ height: `${rev}%` }} />
+              <span className="w-1.5 rounded-t-[2px] bg-[#e3a3b5]" style={{ height: `${exp}%` }} />
+            </div>
           ))}
         </div>
       </div>
@@ -344,6 +381,7 @@ const ITEMS: Item[] = [
     description: 'Automated brackets and master folios for groups and parties.',
     visual: <TournamentVisual />,
     span: 'lg:col-span-3',
+    visualClass: 'scale-[0.8]',
   },
   {
     icon: ShieldCheck,
