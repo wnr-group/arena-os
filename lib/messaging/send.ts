@@ -181,24 +181,86 @@ async function attempt(c: Ctx, channel: MessageChannel): Promise<AttemptResult> 
     return { result: 'skipped', channel, reason }
   }
 
+  // ── 1. hand it to the gateway. ONLY a failure of this call is a send failure.
+  let sent: { providerMessageId: string }
   try {
-    const sent =
-      channel === 'whatsapp' ? await c.provider.sendWhatsApp(c.message) : await c.provider.sendSms(c.message)
-    await mark(c.db, row.id, {
-      status: 'sent',
-      creditsCharged: credits,
-      providerMessageId: sent.providerMessageId,
-    })
-    return { result: 'sent', channel }
+    sent = channel === 'whatsapp' ? await c.provider.sendWhatsApp(c.message) : await c.provider.sendSms(c.message)
   } catch (e) {
     const code = e instanceof MessagingSendError ? e.code : 'unreachable'
-    // Give the credits back FIRST: if the log write below fails, the business is
-    // not left out of pocket for a message that never went.
-    await releaseCredits(c.db, reserve.ledgerId, `send failed (${code})`)
-    await mark(c.db, row.id, { status: 'failed', skipReason: code, creditsCharged: 0 })
+    // Refund and mark failed in ONE transaction: both happen or neither does. A
+    // throw here leaves the row `queued` with the credit held — which the sweep
+    // (sweepStalledMessages) settles — instead of a half-done state a retry
+    // would skip.
+    await settleFailed(c.db, row.id, reserve.ledgerId, { skipReason: code }, `send failed (${code})`)
     console.error(`[messaging] ${channel} send failed: ${code}`)
     return { result: 'failed', channel, reason: code }
   }
+
+  // ── 2. the gateway has accepted it. From here the message IS sent: failing to
+  // write that down must never be treated as a send failure, or the credit would
+  // be refunded and an SMS sent on top of a message the customer already has.
+  await recordSent(c.db, row.id, { creditsCharged: credits, providerMessageId: sent.providerMessageId }, channel)
+  return { result: 'sent', channel }
+}
+
+/**
+ * Refund the reserve AND mark the row failed, atomically. messaging_release is
+ * idempotent, so a retry after a rolled-back attempt refunds exactly once. The
+ * status guard means only a row that is still in `from` is settled.
+ */
+async function settleFailed(
+  db: DB,
+  messageId: string,
+  reserveLedgerId: string | null,
+  patch: { skipReason: string },
+  note: string,
+  from: readonly string[] = ['queued'],
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const won = await tx
+      .update(messageLog)
+      .set({ status: 'failed', skipReason: patch.skipReason.slice(0, 60), creditsCharged: 0 })
+      .where(and(eq(messageLog.id, messageId), inArray(messageLog.status, [...from])))
+      .returning({ id: messageLog.id })
+    if (!won.length) return false
+    let ledgerId = reserveLedgerId
+    if (!ledgerId) {
+      const r = await tx.execute<{ id: string }>(sql`
+        select id from public.messaging_credit_ledger
+         where message_log_id = ${messageId}::uuid and kind = 'reserve'`)
+      ledgerId = r.rows[0]?.id ?? null
+    }
+    if (ledgerId) await releaseCredits(tx as unknown as DB, ledgerId, note)
+    return true
+  })
+}
+
+/**
+ * Write down that the gateway accepted the message, retrying a transient write
+ * failure. If it still cannot be written, the row stays `queued` with its credit
+ * held (the message DID go, so the charge is right) and the id is logged for
+ * reconciliation; the caller still reports `sent`.
+ */
+async function recordSent(
+  db: DB,
+  messageId: string,
+  patch: { creditsCharged: number; providerMessageId: string },
+  channel: MessageChannel,
+): Promise<void> {
+  const delays = [0, 150, 500]
+  for (let i = 0; i < delays.length; i++) {
+    if (delays[i]) await new Promise((r) => setTimeout(r, delays[i]))
+    try {
+      await mark(db, messageId, { status: 'sent', ...patch })
+      return
+    } catch {
+      /* retry */
+    }
+  }
+  console.error(
+    `[messaging] ${channel} message accepted by the gateway (id ${patch.providerMessageId}) but could not be recorded; ` +
+      'it will show as queued until the sweep settles it',
+  )
 }
 
 /** True when WhatsApp's outcome means the customer still has not been told. */
@@ -297,18 +359,22 @@ export async function applyDeliveryUpdate(db: DB, u: DeliveryUpdate): Promise<De
       continue
     }
 
-    const won = await db
-      .update(messageLog)
-      .set({ status: 'failed', skipReason: u.reason?.slice(0, 60) || 'delivery_failed', creditsCharged: 0 })
-      .where(and(eq(messageLog.id, row.id), inArray(messageLog.status, ['sent'])))
-      .returning({ id: messageLog.id })
-    if (!won.length) continue // already settled by an earlier callback
+    // The flip to failed and the refund are ONE transaction (settleFailed): if
+    // the refund throws, the flip rolls back, the row is still `sent`, and the
+    // gateway's retry does the whole thing again. They used to be two statements,
+    // so a refund that threw left the row `failed` with the credit held, and every
+    // retry then found nothing to do.
+    const won = await settleFailed(
+      db,
+      row.id,
+      null,
+      { skipReason: u.reason || 'delivery_failed' },
+      'delivery failed',
+      ['sent'],
+    )
 
-    // We alone moved it to failed, so we alone give the credits back.
-    const reserve = await db.execute<{ id: string }>(sql`
-      select id from public.messaging_credit_ledger
-       where message_log_id = ${row.id}::uuid and kind = 'reserve'`)
-    if (reserve.rows[0]) await releaseCredits(db, reserve.rows[0].id, 'delivery failed')
+    // Not ours: an earlier callback settled it (and gets to run the backup).
+    if (!won) continue
 
     const backup =
       row.channel === 'whatsapp' && row.bookingId
@@ -317,4 +383,51 @@ export async function applyDeliveryUpdate(db: DB, u: DeliveryUpdate): Promise<De
     result = { applied: 'failed', backup }
   }
   return result
+}
+
+// ── sweep ────────────────────────────────────────────────────────────────────
+
+/**
+ * Settle messages that never reached a final state.
+ *
+ * A row is `queued` while it is being sent. If the process dies, or the write
+ * that settles a failed send throws, it stays `queued` with its credit reserved
+ * — and because a retry finds the row already taken ("duplicate"), nothing else
+ * would ever touch it. This marks any row that has been queued longer than
+ * `olderThanMinutes` as failed ("stalled") and gives its credit back, atomically
+ * per row.
+ *
+ * It deliberately does NOT send the SMS backup: a stalled row cannot be told
+ * apart from one whose message DID go out but could not be recorded, and a second
+ * message to the customer is worse than a missed one. The credit is refunded in
+ * both cases, so the business is never charged for something unverified.
+ *
+ * Safe to run at any time and concurrently: each row is claimed FOR UPDATE SKIP
+ * LOCKED and re-checked as still `queued`.
+ */
+export async function sweepStalledMessages(
+  db: DB = ownerDb,
+  opts: { olderThanMinutes?: number; limit?: number } = {},
+): Promise<{ settled: number }> {
+  const minutes = opts.olderThanMinutes ?? 15
+  const limit = opts.limit ?? 200
+  const stale = await db.execute<{ id: string }>(sql`
+    select id from public.message_log
+     where status = 'queued' and created_at < now() - make_interval(mins => ${minutes})
+     order by created_at
+     limit ${limit}`)
+
+  let settled = 0
+  for (const { id } of stale.rows) {
+    const done = await db.transaction(async (tx) => {
+      const claimed = await tx.execute<{ id: string }>(sql`
+        select id from public.message_log
+         where id = ${id}::uuid and status = 'queued'
+           for update skip locked`)
+      if (!claimed.rows[0]) return false
+      return settleFailed(tx as unknown as DB, id, null, { skipReason: 'stalled' }, 'stalled message')
+    })
+    if (done) settled++
+  }
+  return { settled }
 }

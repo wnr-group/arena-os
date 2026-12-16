@@ -20,7 +20,7 @@ async function main() {
   const { buildSmsText, smsLength, SMS_LIMIT_GSM7, SMS_LIMIT_UCS2 } = await import('../lib/messaging/text')
   const { parseDeliveryCallback, secretMatches } = await import('../lib/messaging/callback')
   const { ownerDb } = await import('../db')
-  const { sendBookingMessage, sendSmsBackup, applyDeliveryUpdate } = await import('../lib/messaging/send')
+  const { sendBookingMessage, sendSmsBackup, applyDeliveryUpdate, sweepStalledMessages } = await import('../lib/messaging/send')
   const { MessagingSendError } = await import('../lib/messaging/provider')
   type Provider = import('../lib/messaging/provider').MessagingProvider
 
@@ -351,6 +351,89 @@ async function main() {
       'backup runs once however often it is triggered',
       f.calls.sms === 1 && (await balance()) === b4 - 1 && (await ledgerCount(b, 'reserve')) === 2,
     )
+
+    // ── failure paths: a write that throws must never strand a credit ────────
+    // Faults are injected with short-lived triggers scoped to THIS tenant, so
+    // nothing else on the database is affected.
+    const inject = async (name: string, table: string, when: string) => {
+      await q(`create or replace function public.${name}() returns trigger language plpgsql as $f$ begin raise exception 'injected fault'; end $f$`)
+      await q(`create trigger ${name} before ${when.startsWith('update') ? 'update' : 'insert'} on public.${table} for each row when (${when.replace(/^update:|^insert:/, '')}) execute function public.${name}()`)
+    }
+    const clear = async (name: string, table: string) => {
+      await q(`drop trigger if exists ${name} on public.${table}`)
+      await q(`drop function if exists public.${name}()`)
+    }
+
+    // A. a late failure callback whose refund throws: the flip must roll back
+    {
+      const bk = await booking()
+      const fa = fake()
+      await send(bk, fa.provider)
+      const pid = (await logRows(bk))[0].provider_message_id!
+      const before = await balance()
+      await inject('tst_fail_release', 'messaging_credit_ledger', `insert:new.kind = 'release' and new.tenant_id = '${tenantId}'`)
+      let threw = false
+      try {
+        await applyDeliveryUpdate(ownerDb, { providerMessageId: pid, status: 'failed', reason: 'blocked' })
+      } catch {
+        threw = true
+      }
+      await clear('tst_fail_release', 'messaging_credit_ledger')
+      check('callback whose refund throws: the error surfaces (so the gateway retries)', threw)
+      check('…the row is still `sent`, not stranded as failed', (await logRows(bk))[0].status === 'sent')
+      check('…and the credit is still held, untouched', (await balance()) === before)
+      const retry = await applyDeliveryUpdate(ownerDb, { providerMessageId: pid, status: 'failed', reason: 'blocked' })
+      check('the gateway retry then settles it: failed, with the SMS backup', retry.applied === 'failed' && retry.backup?.bookingId === bk)
+      check('…refunded exactly once', (await balance()) === before + 1 && (await releaseCount(bk)) === 1)
+    }
+
+    // B. the write that records a send throws AFTER the gateway accepted it
+    {
+      const bk = await booking()
+      const fb = fake()
+      const before = await balance()
+      await inject('tst_fail_sent', 'message_log', `update:new.status = 'sent' and new.tenant_id = '${tenantId}'`)
+      const out = await send(bk, fb.provider)
+      await clear('tst_fail_sent', 'message_log')
+      check(
+        'gateway accepted it but recording failed: reported as sent, not as a send failure',
+        out.outcome === 'attempted' && out.attempts.length === 1 && out.attempts[0].result === 'sent',
+      )
+      check('…no SMS went out on top of it', fb.calls.wa === 1 && fb.calls.sms === 0)
+      check('…and the credit was NOT refunded (the message did go)', (await balance()) === before - 1 && (await releaseCount(bk)) === 0)
+      check('…the row waits as queued for the sweep', (await logRows(bk))[0].status === 'queued')
+    }
+
+    // C. a failed send whose refund throws: the row must not be stranded for good
+    {
+      const bk = await booking()
+      const fc = fake({ waFail: true })
+      const before = await balance()
+      await inject('tst_fail_release', 'messaging_credit_ledger', `insert:new.kind = 'release' and new.tenant_id = '${tenantId}'`)
+      const out = await send(bk, fc.provider)
+      await clear('tst_fail_release', 'messaging_credit_ledger')
+      check('refund throws on a failed send: nothing half-settled', out.outcome === 'nothing' && out.reason === 'error')
+      const rows = await logRows(bk)
+      check('…the row is still queued and the credit still held', rows[0].status === 'queued' && (await balance()) === before - 1)
+      const again = await send(bk, fake().provider)
+      check('…a plain retry only sees a duplicate (this is why the sweep exists)', again.outcome === 'attempted' && again.attempts[0].result === 'duplicate')
+    }
+
+    // D. the sweep settles B and C, refunding each once, and sends nothing
+    {
+      const before = await balance()
+      const young = await sweepStalledMessages(ownerDb, { olderThanMinutes: 60 })
+      check('the sweep leaves recent rows alone', young.settled === 0 || (await balance()) === before)
+      const swept = await sweepStalledMessages(ownerDb, { olderThanMinutes: 0 })
+      check('the sweep settles the stranded rows', swept.settled >= 2)
+      check('…each refunded exactly once (2 rows, 1 credit each)', (await balance()) === before + 2, `before=${before} after=${await balance()}`)
+      const stuck = await q<{ n: number }>(`select count(*)::int n from message_log where tenant_id=$1 and status='queued'`, [tenantId])
+      check('…no row is left queued', stuck.rows[0].n === 0)
+      const reasons = await q<{ r: string }>(`select skip_reason r from message_log where tenant_id=$1 and status='failed' and skip_reason='stalled'`, [tenantId])
+      check('…marked failed with reason "stalled"', reasons.rows.length >= 2)
+      const second = await sweepStalledMessages(ownerDb, { olderThanMinutes: 0 })
+      check('running the sweep again changes nothing', second.settled === 0 && (await balance()) === before + 2)
+    }
 
     // ── a mixed run on a properly funded tenant: the ledger must add up ─────
     const M = (await q<{ id: string }>(`insert into tenants (slug,name,status) values ($1,$1,'active') returning id`, [`msgmix-${tag}`])).rows[0].id
