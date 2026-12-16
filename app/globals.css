@@ -478,27 +478,6 @@ html:has(.marketing-root) {
     linear-gradient(160deg, #1c0a17, #34122a);
 }
 
-/* Hero carousel: the active tab's bar fills over the slide's dwell time; its animationend advances the slide.
- * With reduced motion there is no animation, so no autoplay (the bar just shows full). */
-.mk-progress {
-  transform-origin: left center;
-  animation: mkProgress var(--mk-dur, 7000ms) linear forwards;
-}
-@keyframes mkProgress {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mk-progress {
-    animation: none;
-    transform: scaleX(1);
-  }
-}
-
 .mk-card-glow {
   box-shadow: 0 30px 80px -30px rgba(139, 34, 66, 0.45);
 }

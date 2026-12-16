@@ -1,4 +1,4 @@
-import { Plus_Jakarta_Sans, Inter, Instrument_Serif } from 'next/font/google'
+import { Plus_Jakarta_Sans, Inter } from 'next/font/google'
 
 /**
  * Scoped to the tenant-facing public site only (the customer homepage/hero,
@@ -27,13 +27,5 @@ export const publicSiteFont = Plus_Jakarta_Sans({
 export const dashboardFallbackFont = Inter({
   subsets: ['latin'],
   variable: '--font-inter',
-  display: 'swap',
-})
-
-/** Italic serif accent for the marketing hero headline's highlighted phrase. */
-export const heroAccentFont = Instrument_Serif({
-  subsets: ['latin'],
-  weight: '400',
-  style: 'italic',
   display: 'swap',
 })
