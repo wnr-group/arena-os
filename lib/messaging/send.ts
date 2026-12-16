@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import { ownerDb, type DB } from '@/db'
 import { bookingSlots, bookings, customers, messageLog, tenants } from '@/db/schema'
 import type { MessageChannel, MessageEvent } from './channels'
@@ -8,6 +8,7 @@ import { getOrCreateMessage } from './log'
 import { createMsg91Provider } from './msg91'
 import { MessagingSendError, type MessagingProvider, type OutboundMessage } from './provider'
 import { formatWhen } from './text'
+import { normalizePhone } from '@/lib/customers/phone'
 
 /**
  * Sends one booking message and charges credits for it — correctly.
@@ -82,15 +83,24 @@ async function loadContext(db: DB, bookingId: string, event: MessageEvent): Prom
   if (b && !eventMatchesStatus(event, b.status)) return 'wrong_state'
   if (!b || !b.phone) return b ? { ...emptyCtx(bookingId, event, b.tenantId), phone: '' } : null
 
-  let optedOut = false
-  if (b.customerId) {
-    const [c] = await db
-      .select({ smsOptIn: customers.smsOptIn })
-      .from(customers)
-      .where(eq(customers.id, b.customerId))
-      .limit(1)
-    optedOut = c ? !c.smsOptIn : false
-  }
+  // Opt-out belongs to the PERSON, not to how this booking was entered. A
+  // walk-in or a staff-entered booking carries only a phone number and no
+  // customer_id, yet the same number may belong to a customer who opted out —
+  // so look the customer up by (tenant, phone) as well as by id, and honour an
+  // opt-out from either. customers.phone is stored E.164 (migration 0014); the
+  // booking's number is whatever was typed, so match the normalised form too.
+  const normalized = normalizePhone(b.phone)
+  const phones = [...new Set([b.phone, normalized].filter((p): p is string => !!p))]
+  const owners = await db
+    .select({ smsOptIn: customers.smsOptIn })
+    .from(customers)
+    .where(
+      and(
+        eq(customers.tenantId, b.tenantId),
+        or(b.customerId ? eq(customers.id, b.customerId) : undefined, inArray(customers.phone, phones)),
+      ),
+    )
+  const optedOut = owners.some((c) => !c.smsOptIn)
 
   const [slot] = await db
     .select({ startsAt: bookingSlots.startsAt })

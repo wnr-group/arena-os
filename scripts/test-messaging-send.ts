@@ -262,6 +262,37 @@ async function main() {
       'opted-out customer: skipped, nothing sent or charged',
       f.calls.wa === 0 && (await logRows(b))[0].skip_reason === 'opted_out' && (await ledgerCount(b, 'reserve')) === 0,
     )
+    // A walk-in / staff-entered booking has a phone but NO customer_id. The same
+    // number may belong to a customer who opted out, and that must still count.
+    const walkin = async (phoneTyped: string, customerPhone: string | null, optIn: boolean) => {
+      if (customerPhone) await q(`insert into customers (tenant_id,phone,sms_opt_in) values ($1,$2,$3)`, [tenantId, customerPhone, optIn])
+      return (
+        await q<{ id: string }>(
+          `insert into bookings (tenant_id,branch_id,booking_number,customer_phone) values ($1,$2,$3,$4) returning id`,
+          [tenantId, branchId, `T-${tag}-${n++}`, phoneTyped],
+        )
+      ).rows[0].id
+    }
+    b = await walkin('+919100000001', '+919100000001', false)
+    f = fake()
+    await send(b, f.provider)
+    check(
+      'walk-in (no customer_id) whose phone belongs to an opted-out customer: skipped, nothing sent or charged',
+      f.calls.wa === 0 && f.calls.sms === 0 && (await logRows(b))[0].skip_reason === 'opted_out' && (await ledgerCount(b, 'reserve')) === 0,
+    )
+    b = await walkin('9100000002', '+919100000002', false) // typed without +91, stored E.164
+    f = fake()
+    await send(b, f.provider)
+    check('…matched through phone normalisation (9100000002 = +919100000002)', f.calls.wa === 0 && (await logRows(b))[0].skip_reason === 'opted_out')
+    b = await walkin('+919100000003', '+919100000003', true)
+    f = fake()
+    await send(b, f.provider)
+    check('walk-in whose matching customer is opted IN: sent', f.calls.wa === 1)
+    b = await walkin('+919100000004', null, true)
+    f = fake()
+    await send(b, f.provider)
+    check('walk-in with no matching customer at all: sent', f.calls.wa === 1)
+
     b = await booking(null)
     const np = await send(b, f.provider)
     check('no phone: nothing logged or sent', np.outcome === 'nothing' && (await logRows(b)).length === 0)
