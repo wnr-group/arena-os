@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm'
 import { withUser } from '@/db'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
+import { requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { ReportAccessError } from './daily-revenue'
 import type { DateRange } from './date-range'
 import { round2 } from '@/lib/billing/pricing'
@@ -11,9 +12,13 @@ import { round2 } from '@/lib/billing/pricing'
  * THE EVENTS REPORT (M15 #8) — attendance and entry-fee revenue per event.
  *
  * Built on the M6 reporting layer, not beside it: same DateRange, same
- * ReportAccessError, same
- * aggregate-in-Postgres discipline, same CSV helpers at the page. There is no
- * second reporting architecture here.
+ * ReportAccessError, same aggregate-in-Postgres discipline, same CSV helpers at
+ * the page. There is no second reporting architecture here.
+ *
+ * Reports are open to every plan, so there is no `module.reports` gate. This
+ * one reads event data, so it needs the plan's EVENTS module
+ * (`module.events`): the reader enforces it, the page's redirect is only the
+ * presentation.
  *
  * ══ WHAT COUNTS AS A REGISTRANT ═════════════════════════════════════════════
  *
@@ -117,6 +122,7 @@ export type EventReport = {
  */
 export async function getEventReport(ctx: ActiveContext, range: DateRange): Promise<EventReport> {
   requireReportAccess(ctx)
+  await requireEntitlement(ctx, 'module.events')
 
   const tz = ctx.tenant.timezone
 

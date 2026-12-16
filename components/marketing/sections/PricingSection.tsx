@@ -14,6 +14,7 @@ const ALWAYS_INCLUDED = [
   'Online storefront & website builder',
   'Kitchen, orders & table service',
   'Customers, memberships & loyalty',
+  'Reports & analytics',
 ]
 
 const LIMITS: [string, string][] = [
@@ -23,11 +24,17 @@ const LIMITS: [string, string][] = [
 ]
 
 const MODULES: Record<string, string> = {
-  'module.reports': 'Reports & analytics',
   'module.payroll': 'Payroll & payslips',
   'module.expenses': 'Expenses & P&L',
   'module.events': 'Tournaments & events',
 }
+
+/**
+ * Keys that still exist on older plan rows but no longer gate anything. Reports
+ * are open to every plan, so a stale `module.reports: false` must not render as
+ * a missing feature on the pricing cards.
+ */
+const RETIRED_KEYS = new Set(['module.reports'])
 
 /** Whole-rupee price for display ("₹2,999") — the plan cards don't need paise. */
 function wholeMoney(amount: number, currency: string) {
@@ -48,6 +55,7 @@ function featureRows(ent: Record<string, PublicEntitlementValue>) {
     rows.push({ label: v === null ? `Unlimited ${noun}` : `Up to ${v} ${noun}`, on: true })
   }
   for (const [key, value] of Object.entries(ent)) {
+    if (RETIRED_KEYS.has(key)) continue
     if (!key.startsWith('module.') && !(key in MODULES)) continue
     if (typeof value !== 'boolean') continue
     rows.push({ label: MODULES[key] ?? prettyKey(key), on: value })
