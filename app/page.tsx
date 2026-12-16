@@ -11,6 +11,7 @@ import { HappyHourFloatingWidget } from '@/components/public-booking/HappyHourFl
 import { MarketingNavbar } from '@/components/marketing/MarketingNavbar'
 import { MarketingFooter } from '@/components/marketing/MarketingFooter'
 import { Hero } from '@/components/marketing/sections/Hero'
+import { PosCarousel } from '@/components/marketing/sections/PosCarousel'
 import { IndustriesStrip } from '@/components/marketing/sections/IndustriesStrip'
 import { ModuleCards } from '@/components/marketing/sections/ModuleCards'
 import { FeatureShowcase } from '@/components/marketing/sections/FeatureShowcase'
@@ -83,6 +84,7 @@ async function PlatformHome() {
 
       <main className="flex-1">
         <Hero />
+        <PosCarousel />
         <IndustriesStrip />
         <ModuleCards />
         <FeatureShowcase />
