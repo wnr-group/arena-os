@@ -2,6 +2,7 @@ import {
   Award,
   BarChart3,
   CalendarClock,
+  CalendarDays,
   Cpu,
   Lightbulb,
   Lock,
@@ -10,6 +11,7 @@ import {
   Timer,
   Trophy,
   Wallet,
+  Wifi,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
@@ -65,23 +67,59 @@ function HappyHourVisual() {
   )
 }
 
+/** A gold VIP membership card: VIP mark, award rosette, text lines and fine foil lines across a glossy gold face. */
 function MembershipVisual() {
   return (
-    <div className="relative h-[4.25rem] w-28 overflow-hidden rounded-lg bg-gradient-to-br from-[#f3dba0] via-[#e3b565] to-[#b98a3a] p-2 shadow-md shadow-[#b98a3a]/30">
-      <div className="absolute -right-4 -top-4 size-14 rounded-full bg-white/25 blur-md" />
-      <p className="relative text-[10px] font-extrabold tracking-widest text-[#5a3d0e]">VIP</p>
-      <div className="relative mt-5 h-1 w-14 rounded-full bg-[#5a3d0e]/30" />
+    <div className="relative h-[4.9rem] w-[7.25rem] overflow-hidden rounded-xl bg-gradient-to-br from-[#f7e4a9] via-[#ebc97b] to-[#d9ae55] shadow-lg shadow-[#d9ae55]/40">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_30%_70%,rgba(255,255,255,0.45),transparent_60%)]" />
+      <svg viewBox="0 0 100 68" className="absolute inset-0 size-full" fill="none" aria-hidden>
+        <path d="M36 0 C 55 20, 75 45, 100 62" stroke="#b8892f" strokeOpacity=".45" strokeWidth=".5" />
+        <path d="M58 0 C 64 20, 73 38, 69 68" stroke="#b8892f" strokeOpacity=".4" strokeWidth=".5" />
+      </svg>
+      <p className="absolute left-3 top-2.5 text-[11px] font-extrabold leading-none tracking-tight text-[#8a5f14]">VIP</p>
+      <svg viewBox="0 0 24 24" className="absolute right-2.5 top-2 size-6" aria-hidden>
+        <circle cx="12" cy="9" r="6.5" fill="#c79a42" fillOpacity=".3" stroke="#a87a25" strokeOpacity=".5" strokeWidth=".6" />
+        <path d="M8.6 11.2 8 7.4l2.3 1.6L12 6.4l1.7 2.6L16 7.4l-.6 3.8Z" fill="#8a5f14" />
+        <path d="M9 14.6 7.2 21.5 10.2 19.4 11.7 21.5 12 15.6ZM15 14.6 16.8 21.5 13.8 19.4 12.3 21.5 12 15.6Z" fill="#8a5f14" />
+      </svg>
+      <span className="absolute bottom-3.5 left-3 h-[3px] w-[3.4rem] rounded-full bg-[#b8892f]/45" />
+      <span className="absolute bottom-2 left-3 h-[3px] w-[2.1rem] rounded-full bg-[#b8892f]/45" />
     </div>
   )
 }
 
+/** A wallet screen: balance, and the wine prepaid card (chip, tap, network mark) with the next card peeking in. */
 function RfidVisual() {
   return (
-    <div className="relative h-[4.5rem] w-28 overflow-hidden rounded-lg bg-gradient-to-br from-primary to-[#c0396b] p-2 text-white shadow-md shadow-primary/30">
-      <div className="absolute -bottom-5 -right-5 size-16 rounded-full bg-white/15" />
-      <p className="relative text-[8px] uppercase tracking-wide text-white/70">Balance</p>
-      <p className="relative text-sm font-extrabold">₹450.00</p>
-      <div className="relative mt-2 h-1 w-12 rounded-full bg-white/40" />
+    <div className="relative w-[7rem] overflow-hidden rounded-xl border border-border bg-white px-2 pb-2.5 pt-2 shadow-md shadow-primary/10">
+      <div className="flex items-start justify-between">
+        <div className="leading-tight">
+          <p className="text-[6px] font-medium text-muted-foreground">RFID Balance</p>
+          <p className="text-[11px] font-extrabold">₹450.00</p>
+        </div>
+        <Wallet size={9} className="mt-0.5 text-foreground/70" />
+      </div>
+
+      <div className="relative mt-1.5 -mr-6 flex gap-1.5">
+        <div className="relative h-[3.1rem] w-[6rem] shrink-0 overflow-hidden rounded-md bg-gradient-to-br from-primary to-[#c0396b] p-1.5 text-white shadow-sm">
+          <div className="absolute -right-4 top-0 size-12 rounded-full bg-white/10" />
+          <div className="relative flex items-start justify-between">
+            <span className="grid h-2.5 w-3.5 grid-cols-2 gap-px rounded-[2px] bg-white/70 p-px">
+              <i className="bg-primary/30" />
+              <i className="bg-primary/30" />
+            </span>
+            <Wifi size={8} className="rotate-90 text-white/80" />
+          </div>
+          <div className="absolute inset-x-1.5 bottom-1 flex items-end justify-between">
+            <span className="text-[6px] font-medium text-white/85">Tap-to-pay</span>
+            <span className="relative flex h-2.5 w-4">
+              <span className="absolute left-0 size-2.5 rounded-full bg-[#eb001b]" />
+              <span className="absolute left-1.5 size-2.5 rounded-full bg-[#f79e1b]/90" />
+            </span>
+          </div>
+        </div>
+        <div className="h-[3.1rem] w-3 shrink-0 rounded-md bg-[#f2a65a]" />
+      </div>
     </div>
   )
 }
@@ -133,13 +171,13 @@ const QR_GRID = buildQr()
 
 /** An acrylic table-stand: "Scan to Order" header, QR inside pink corner brackets, thick acrylic edge and the stand's base lip. */
 function QrVisual() {
-  const corner = 'absolute size-3.5 border-primary/35'
+  const corner = 'absolute size-3.5 border-primary/35!'
   return (
     <div className="relative pb-2 pr-2" style={{ transform: 'perspective(420px) rotateY(-7deg)' }}>
       {/* base lip, running out past the right edge of the card */}
       <div className="absolute bottom-0 left-2 right-0 h-3 rounded-br-lg rounded-tr-sm bg-gradient-to-b from-border-strong/80 to-border shadow-sm" />
       {/* the acrylic card: soft grey edge on the lower/right sides gives it thickness */}
-      <div className="relative rounded-xl border border-border border-b-[3px] border-r-[3px] border-b-border-strong border-r-border-strong bg-white px-2.5 pb-3 pt-2.5 shadow-lg shadow-primary/10">
+      <div className="relative rounded-xl border border-border border-b-[3px] border-r-[3px] border-b-border-strong! border-r-border-strong! bg-white px-2.5 pb-3 pt-2.5 shadow-lg shadow-primary/10">
         <p className="text-center text-[9px] font-extrabold tracking-tight">Scan to Order</p>
         <div className="relative mt-2 p-2">
           <span className={cn(corner, 'left-0 top-0 rounded-tl-lg border-l-[1.5px] border-t-[1.5px]')} />
@@ -191,19 +229,37 @@ function OwnerVisual() {
   )
 }
 
-function PortalVisual() {
+/** The WhatsApp brand mark (lucide has no brand icons). */
+function WhatsAppIcon({ size = 9 }: { size?: number }) {
   return (
-    <div className="w-28 overflow-hidden rounded-t-2xl border border-b-0 border-border-strong bg-card px-2 pt-2 shadow-md shadow-primary/10">
-      <div className="mx-auto mb-1.5 h-1 w-8 rounded-full bg-border-strong" />
-      <p className="text-[9px] font-bold">Customer Portal</p>
-      <div className="mt-1.5 space-y-1.5 pb-2">
-        {[70, 90, 55].map((w) => (
-          <div key={w} className="flex items-center gap-1">
-            <span className="size-3 rounded-sm bg-accent" />
-            <span className="h-1.5 rounded-full bg-border" style={{ width: `${w}%` }} />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="#25D366" aria-hidden className="shrink-0">
+      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" />
+    </svg>
+  )
+}
+
+/** The top of a phone (dark bezel, notch, status icons) showing the customer portal, cropped at the bottom. */
+function PortalVisual() {
+  const rows: { icon: React.ReactNode; label: string }[] = [
+    { icon: <CalendarDays size={9} className="shrink-0 text-primary" />, label: 'Rebook Court 3' },
+    { icon: <Wallet size={9} className="shrink-0 text-foreground/70" />, label: 'Wallet: ₹590' },
+    { icon: <WhatsAppIcon />, label: 'WhatsApp invoice' },
+  ]
+  return (
+    <div className="relative w-[8.25rem] overflow-hidden rounded-t-[1.7rem] border-x-[5px] border-t-[5px] border-solid border-black! bg-white px-2 pb-1 pt-4 shadow-lg shadow-primary/10">
+      <div className="absolute left-1/2 top-0 h-2.5 w-14 -translate-x-1/2 rounded-b-xl bg-black" />
+      <div className="absolute right-2.5 top-1 flex items-center gap-0.5">
+        <span className="h-1 w-2 rounded-[1px] bg-black" />
+        <span className="h-1 w-1.5 rounded-[1px] bg-black/60" />
+      </div>
+      <p className="mt-1.5 text-center text-[9px] font-extrabold tracking-tight">Customer Portal</p>
+      <div className="mt-2 space-y-1.5">
+        {rows.map(({ icon, label }) => (
+          <div key={label} className="flex items-center gap-1.5 rounded-lg border border-border bg-white px-1.5 py-1.5 shadow-sm">
+            {icon}
+            <span className="truncate text-[7.5px] font-semibold">{label}</span>
           </div>
         ))}
-        <span className="mt-1 block rounded-md bg-primary py-1 text-center text-[8px] font-bold text-primary-foreground">Rebook</span>
       </div>
     </div>
   )
