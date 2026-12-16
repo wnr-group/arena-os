@@ -280,6 +280,7 @@ const ITEMS: Item[] = [
     description: 'Guests scan to order food, sign waivers, or check in.',
     visual: <QrVisual />,
     span: 'lg:col-span-3',
+    visualClass: 'scale-[0.72]',
   },
   {
     icon: Trophy,
@@ -329,7 +330,7 @@ export function BentoGrid() {
         <div className="mt-14 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
           {ITEMS.map(({ icon: Icon, title, description, visual, span, wide, visualClass }, i) => (
             <Reveal key={title} delay={(i % 4) * 80} className={cn(span, wide && 'sm:col-span-2')}>
-              <div className="group relative h-full overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-md shadow-primary/5 transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-xl hover:shadow-primary/10">
+              <div className="group relative h-full overflow-hidden rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-md shadow-primary/5 transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-xl hover:shadow-primary/10">
                 <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-primary/10 opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100" />
                 {wide ? (
                   <div className="relative flex h-full items-center justify-between gap-4">
@@ -342,11 +343,13 @@ export function BentoGrid() {
                   </div>
                 ) : (
                   <div className="relative flex h-full flex-col">
-                    <div className="flex items-start justify-between gap-3">
+                    {/* The visual floats in the top-right corner, out of the flow, so the card is only as tall as its text. */}
+                    <div className={cn('absolute right-0 top-0 origin-top-right', visualClass)}>{visual}</div>
+                    {/* Reserves the picture's height so the text always starts below it, never under it. */}
+                    <div className="min-h-[4.5rem]">
                       <IconTile icon={Icon} />
-                      <div className={cn('shrink-0', visualClass)}>{visual}</div>
                     </div>
-                    <h3 className="mt-4 text-[15px] font-bold tracking-tight">{title}</h3>
+                    <h3 className="mt-5 text-[15px] font-bold tracking-tight">{title}</h3>
                     <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{description}</p>
                   </div>
                 )}
