@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { Check, Minus } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Check, ChevronLeft, ChevronRight, Minus } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { formatMoney } from '@/lib/format'
 import type { PublicPlan, PublicEntitlementValue } from '@/lib/platform/plans/public'
@@ -65,6 +65,32 @@ function featureRows(ent: Record<string, PublicEntitlementValue>) {
 
 export function PricingSection({ plans }: { plans: PublicPlan[] }) {
   const [annual, setAnnual] = useState(false)
+
+  // Sideways scrolling: arrows appear only in the directions that still have cards to reveal.
+  const scroller = useRef<HTMLDivElement>(null)
+  const [canLeft, setCanLeft] = useState(false)
+  const [canRight, setCanRight] = useState(false)
+  const syncArrows = useCallback(() => {
+    const el = scroller.current
+    if (!el) return
+    setCanLeft(el.scrollLeft > 4)
+    setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
+  }, [])
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    syncArrows()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncArrows)
+    ro?.observe(el)
+    if (el.firstElementChild) ro?.observe(el.firstElementChild)
+    return () => ro?.disconnect()
+  }, [syncArrows, plans.length])
+  const scrollByCard = (dir: -1 | 1) => {
+    const el = scroller.current
+    if (!el) return
+    const card = el.querySelector<HTMLElement>('[data-plan-card]')
+    el.scrollBy({ left: dir * ((card?.offsetWidth ?? 320) + 24), behavior: 'smooth' })
+  }
 
   const popularId =
     plans.find((p) => p.name.toLowerCase() === 'pro')?.id ?? (plans.length === 3 ? plans[1].id : null)
@@ -145,7 +171,31 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
             </div>
           </Reveal>
         ) : (
-          <div className="mx-auto mt-12 grid max-w-6xl items-stretch gap-6 md:grid-cols-2 lg:grid-cols-3">
+          // One horizontal row: every plan side by side, swiped or scrolled sideways when they don't all fit.
+          // The vertical padding leaves room for the "Most popular" badge, hover lift and the popular card's scale.
+          <div className="relative mt-8">
+            {(['left', 'right'] as const).map((side) => {
+              const show = side === 'left' ? canLeft : canRight
+              const Icon = side === 'left' ? ChevronLeft : ChevronRight
+              return (
+                <button
+                  key={side}
+                  type="button"
+                  aria-label={side === 'left' ? 'Previous plans' : 'Next plans'}
+                  onClick={() => scrollByCard(side === 'left' ? -1 : 1)}
+                  tabIndex={show ? 0 : -1}
+                  className={cn(
+                    'absolute top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-border-strong bg-card text-foreground shadow-lg transition hover:bg-primary hover:text-primary-foreground',
+                    side === 'left' ? 'left-0 sm:left-2' : 'right-0 sm:right-2',
+                    show ? 'opacity-100' : 'pointer-events-none opacity-0',
+                  )}
+                >
+                  <Icon size={20} />
+                </button>
+              )
+            })}
+          <div ref={scroller} onScroll={syncArrows} className="-mx-4 overflow-x-auto px-4 pb-8 pt-8 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden">
+            <div className="mx-auto flex w-max snap-x snap-mandatory items-stretch gap-6">
             {plans.map((plan, i) => {
               const popular = plan.id === popularId
               const monthly = Number(plan.monthlyPrice)
@@ -154,12 +204,13 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
               const rows = featureRows(plan.entitlements)
 
               return (
-                <Reveal key={plan.id} delay={i * 110} className="h-full">
+                <Reveal key={plan.id} delay={i * 110} className="flex w-[19rem] shrink-0 snap-center sm:w-[21rem]">
                   <div
+                    data-plan-card
                     className={cn(
-                      'relative flex h-full flex-col rounded-3xl border p-7 transition duration-300 hover:-translate-y-1',
+                      'relative flex w-full flex-1 flex-col rounded-3xl border p-7 transition duration-300 hover:-translate-y-1',
                       popular
-                        ? 'mk-dark border-transparent shadow-2xl shadow-primary/30 lg:scale-[1.04]'
+                        ? 'mk-dark border-transparent shadow-2xl shadow-primary/30'
                         : 'border-border-strong bg-card shadow-sm hover:shadow-xl hover:shadow-primary/10',
                     )}
                   >
@@ -206,6 +257,8 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
                 </Reveal>
               )
             })}
+            </div>
+          </div>
           </div>
         )}
       </div>
