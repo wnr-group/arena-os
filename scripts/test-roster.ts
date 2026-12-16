@@ -344,8 +344,8 @@ async function main() {
   check('a shift whose new times would overlap another is left alone, and reported', !!kaiMon.ends?.startsWith('10:00') && (longer.sync?.skipped.length ?? 0) >= 1, { kaiMon, sync: longer.sync })
   check('…while the template itself was still saved', (await q<{ ends: string }>(`select ends::text from shift_templates where id=$1`, [early.id!])).rows[0].ends.startsWith('14:00'))
 
-  console.log('\n── the daily job generates rosters nobody opened ──')
-  const { generateRosterForAllTenants } = await import('../lib/roster/cron')
+  console.log('\n── on-demand generation covers rosters nobody opened ──')
+  const { generateRosterForAllTenants } = await import('../lib/roster/ensure')
   const { ownerDb } = await import('../db')
   const lena = await staff(T, 'lena')
   const moe = await staff(T, 'moe')
@@ -362,17 +362,17 @@ async function main() {
   // Patterns written straight to the database, so nothing has generated anything.
   await mkPattern(lena, 'active')
   await mkPattern(moe, 'paused')
-  check('before the job there are no shifts for either employee', (await shiftsOf(lena, today, addDaysISO(today, 56))).length === 0)
+  check('before generation there are no shifts for either employee', (await shiftsOf(lena, today, addDaysISO(today, 56))).length === 0)
   const job1 = await generateRosterForAllTenants(ownerDb, { tenantIds: [T.tenantId] })
-  check('the job reports no failures', job1.failed === 0 && job1.tenants === 1, job1)
+  check('generation reports no failures', job1.failed === 0 && job1.tenants === 1, job1)
   const lenaRows = await shiftsOf(lena, today, addDaysISO(today, 56))
   check('an active pattern is generated for every upcoming day, no roster page opened', lenaRows.length >= 56, lenaRows.length)
   check('…today included, and never before today', lenaRows[0].shift_date === today && (await shiftsOf(lena, addDaysISO(today, -3), addDaysISO(today, -1))).length === 0)
   check('a paused pattern generates nothing', (await shiftsOf(moe, today, addDaysISO(today, 56))).length === 0)
   const job2 = await generateRosterForAllTenants(ownerDb, { tenantIds: [T.tenantId] })
-  check('running the job again creates nothing (idempotent)', job2.created === 0 && job2.failed === 0, job2)
+  check('running it again creates nothing (idempotent)', job2.created === 0 && job2.failed === 0, job2)
   const scoped = await generateRosterForAllTenants(ownerDb, { tenantIds: [O.tenantId] })
-  check('the job can be limited to given tenants', scoped.tenants === 0, scoped)
+  check('it can be limited to given tenants', scoped.tenants === 0, scoped)
 
   // ══ 5. bulk ════════════════════════════════════════════════════════════════
   console.log('\n── bulk ──')

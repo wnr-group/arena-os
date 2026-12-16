@@ -5,7 +5,6 @@
     { "path": "/api/cron/sync-google-reviews", "schedule": "17 3 * * *" },
     { "path": "/api/cron/generate-events", "schedule": "37 2 * * *" },
     { "path": "/api/cron/release-holds", "schedule": "47 1 * * *" },
-    { "path": "/api/cron/sweep-messages", "schedule": "27 4 * * *" },
-    { "path": "/api/cron/generate-roster", "schedule": "47 4 * * *" }
+    { "path": "/api/cron/sweep-messages", "schedule": "27 4 * * *" }
   ]
 }

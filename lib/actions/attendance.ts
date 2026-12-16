@@ -8,6 +8,7 @@ import { attendance, memberships } from '@/db/schema'
 import { requireContext, requireManager, AuthError } from '@/lib/auth/guard'
 import { getPrimaryBranch } from '@/lib/attendance/data'
 import { todayInZone, zonedTimeToUtc } from '@/lib/booking/time'
+import { ensureTenantRoster } from '@/lib/roster/ensure'
 import { zodErrorMessage } from '@/lib/utils/errors'
 
 type Result = { error?: string }
@@ -53,6 +54,9 @@ export async function clockIn(): Promise<Result> {
         })
       }
     })
+
+    // Keeps recurring rosters generated ahead (no cron); never fails the clock-in.
+    await ensureTenantRoster(ctx.tenant.id)
 
     revalidatePath('/dashboard/attendance')
     return {}

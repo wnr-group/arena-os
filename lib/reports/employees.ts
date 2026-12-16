@@ -6,6 +6,7 @@ import type { ActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { ReportAccessError } from './daily-revenue'
 import { addDays, todayInZone, zonedTimeToUtc } from '@/lib/booking/time'
+import { ensureTenantRoster } from '@/lib/roster/ensure'
 
 export type EmployeeAnalyticsRow = {
   membershipId: string
@@ -38,6 +39,9 @@ export async function getEmployeeAnalytics(ctx: ActiveContext, from: string, to:
   // Defence in depth, matching the rest of lib/reports — the page redirects a
   // non-manager, but this reader refuses on its own account too.
   requireReportAccess(ctx)
+
+  // The absence count reads generated shifts, so make sure they exist (no cron).
+  await ensureTenantRoster(ctx.tenant.id)
 
   const tz = ctx.tenant.timezone
   const rangeStart = zonedTimeToUtc(from, '00:00', tz)
@@ -122,10 +126,10 @@ export async function getEmployeeAnalytics(ctx: ActiveContext, from: string, to:
     // and only inside the report range. Reads the roster and attendance; changes neither.
     //
     // It counts stored shift rows, so it is only as complete as the roster is
-    // generated. Recurring patterns are materialised ahead of time by the daily job
-    // (lib/roster/cron.ts, /api/cron/generate-roster) rather than only when a
-    // manager happens to open the roster page, so every working day has its row
-    // before it passes. A day that was never rostered is "unassigned", not absent.
+    // generated. Recurring patterns are materialised ahead of time on demand
+    // (ensureTenantRoster in lib/roster/ensure.ts: clock-ins and this report) rather
+    // than only when a manager happens to open the roster page, so every working
+    // day has its row before it passes. A day that was never rostered is "unassigned", not absent.
     // There is no leave/time-off record in the product yet: when there is, an
     // approved leave day must be excluded here alongside weekly offs.
     const lastAbsentDay = [to, addDays(todayInZone(tz), -1)].sort()[0]
