@@ -34,15 +34,12 @@ export function PortalShell({
   venueName,
   customerName,
   customerPhone,
-  eventsEnabled,
   signOutAction,
   children,
 }: {
   venueName: string
   customerName: string | null
   customerPhone: string
-  /** The venue's plan includes events — otherwise the Events tab is hidden. */
-  eventsEnabled: boolean
   signOutAction: () => void | Promise<void>
   children: React.ReactNode
 }) {
@@ -80,7 +77,7 @@ export function PortalShell({
 
         <nav className="mx-auto max-w-4xl overflow-x-auto px-4 sm:px-6">
           <ul className="flex gap-1 pb-2">
-            {NAV.filter((n) => eventsEnabled || n.href !== '/account/events').map(({ href, label, icon: Icon, ready }) => {
+            {NAV.map(({ href, label, icon: Icon, ready }) => {
               // Overview is an exact match (it is the prefix of every other
               // route); the rest stay highlighted on their detail pages too,
               // so /account/bookings/<id> still shows "Bookings" as current.

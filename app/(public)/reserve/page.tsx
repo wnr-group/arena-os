@@ -9,7 +9,6 @@ import { todayInZone } from '@/lib/booking/time'
 import { getPublishedBranding } from '@/lib/website/public'
 import { accentColorStyle } from '@/lib/website/color'
 import { getReservationSettingsCore } from '@/lib/reservations/settings'
-import { hasPublicEntitlement } from '@/lib/platform/entitlement-guard'
 import { SitePageShell } from '@/components/public-booking/SitePageShell'
 import { PublicFooter } from '@/components/public-booking/PublicFooter'
 import { ReserveTableClient } from '@/components/public-booking/ReserveTableClient'
@@ -27,7 +26,6 @@ export default async function ReserveTablePage() {
 
   const settings = await withPublicTenant(tenant.id, (tx) => getReservationSettingsCore(tx, tenant.id))
   if (!settings.enabled || !settings.publicEnabled) notFound()
-  if (!(await hasPublicEntitlement(tenant.id, 'module.table_reservations'))) notFound()
 
   const [branch, branding, maxDays] = await Promise.all([
     getPublicBranch(tenant.id),

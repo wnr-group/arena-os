@@ -20,7 +20,6 @@ import { OrderNavbar } from '@/components/public-booking/OrderNavbar'
 import { MenuHighlightsClient } from '@/components/public-booking/MenuHighlightsClient'
 import { EventCard } from '@/components/public-booking/EventCard'
 import { getUpcomingPublicEvents } from '@/lib/events/public'
-import { hasPublicEntitlement } from '@/lib/platform/entitlement-guard'
 
 const MENU_HIGHLIGHT_LIMIT = 8
 /** The default homepage promotes a handful of events — one row on desktop. */
@@ -67,9 +66,7 @@ export async function TenantHome({ tenant }: { tenant: PublicTenant }) {
   const reservationSettings = isRestaurant
     ? await withPublicTenant(tenant.id, (tx) => getReservationSettingsCore(tx, tenant.id))
     : null
-  const reservationsOpen =
-    Boolean(reservationSettings?.enabled && reservationSettings.publicEnabled) &&
-    (await hasPublicEntitlement(tenant.id, 'module.table_reservations'))
+  const reservationsOpen = Boolean(reservationSettings?.enabled && reservationSettings.publicEnabled)
 
   // A business that has published its own homepage (M13) gets that instead of
   // the default below. Every tenant that hasn't touched the builder yet — i.e.

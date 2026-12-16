@@ -16,7 +16,6 @@ import { isValidPhone } from '@/lib/customers/phone'
 import { rateLimit } from '@/lib/security/rate-limit'
 import { ipFromHeaders } from '@/lib/security/ip'
 import { pgError } from '@/lib/utils/errors'
-import { hasPublicEntitlement } from '@/lib/platform/entitlement-guard'
 import {
   createReservationCore,
   freeTablesForWindow,
@@ -28,7 +27,6 @@ import { reservationEnd } from '@/lib/reservations/rules'
 
 const RATE_LIMIT_MESSAGE = 'Too many requests. Please slow down and try again shortly.'
 const UNAVAILABLE = 'Online table reservations are not available right now.'
-const MODULE = 'module.table_reservations'
 
 async function callerIp(): Promise<string> {
   return ipFromHeaders(await headers())
@@ -63,7 +61,7 @@ export async function getPublicReservationTimes(raw: z.input<typeof timesInput>)
     const branch = await getPublicBranch(tenant.id)
     if (!branch) return { error: 'Online booking is not set up for this venue yet.' }
     const settings = await withPublicTenant(tenant.id, (tx) => getReservationSettingsCore(tx, tenant.id))
-    if (!settings.enabled || !settings.publicEnabled || !(await hasPublicEntitlement(tenant.id, MODULE))) {
+    if (!settings.enabled || !settings.publicEnabled) {
       return { error: UNAVAILABLE }
     }
     if (v.data.partySize > settings.maxPartySize) {
@@ -137,8 +135,6 @@ export async function createPublicReservation(raw: z.input<typeof reserveInput>)
     const tenant = await resolvePublicTenant()
     if ('error' in tenant) return tenant
     if (tenant.industry !== 'restaurant') return { error: 'Table reservations are not available here.' }
-    // The plan may have been downgraded since the owner switched this on.
-    if (!(await hasPublicEntitlement(tenant.id, MODULE))) return { error: UNAVAILABLE }
 
     const parsed = reserveInput.safeParse(raw)
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid request.' }
