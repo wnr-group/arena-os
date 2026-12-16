@@ -33,12 +33,12 @@ const router = {} as AppRouterInstance
 const render = (from: string, to: string) =>
   renderToStaticMarkup(
     <AppRouterContext.Provider value={router}>
-      <PeriodRangeFilter basePath="/reports/payroll" from={from} to={to} maxPeriod={CUR} />
+      <PeriodRangeFilter basePath="/dashboard/reports/payroll" from={from} to={to} maxPeriod={CUR} />
     </AppRouterContext.Provider>,
   )
 
 // The page itself: it must render the filter and feed it the current period.
-const page = readFileSync('app/(app)/reports/payroll/page.tsx', 'utf8')
+const page = readFileSync('app/(app)/dashboard/reports/payroll/page.tsx', 'utf8')
 check('payroll page imports PeriodRangeFilter', /import \{ PeriodRangeFilter \} from '@\/components\/reports\/PeriodRangeFilter'/.test(page))
 check(
   'payroll page renders <PeriodRangeFilter … maxPeriod={currentPeriod} />',
@@ -52,7 +52,7 @@ check('renders the quick-range nav', html.includes('aria-label="Quick date range
 check(`renders ${PAYROLL_PRESETS.length} chips`, count(html, '<li') === PAYROLL_PRESETS.length, count(html, '<li'))
 for (const p of PAYROLL_PRESETS) {
   const r = resolvePayrollPreset(p, CUR)
-  const href = `/reports/payroll?from=${r.from}&amp;to=${r.to}`
+  const href = `/dashboard/reports/payroll?from=${r.from}&amp;to=${r.to}`
   check(`chip "${PAYROLL_PRESET_LABELS[p]}" links to ${r.from}..${r.to}`, html.includes(`href="${href}"`) && html.includes(`>${PAYROLL_PRESET_LABELS[p]}<`))
 }
 
