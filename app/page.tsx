@@ -12,6 +12,7 @@ import { MarketingNavbar } from '@/components/marketing/MarketingNavbar'
 import { MarketingFooter } from '@/components/marketing/MarketingFooter'
 import { Hero } from '@/components/marketing/sections/Hero'
 import { IndustriesStrip } from '@/components/marketing/sections/IndustriesStrip'
+import { ModuleCards } from '@/components/marketing/sections/ModuleCards'
 import { FeatureShowcase } from '@/components/marketing/sections/FeatureShowcase'
 import { BentoGrid } from '@/components/marketing/sections/BentoGrid'
 import { WhyBand } from '@/components/marketing/sections/WhyBand'
@@ -83,6 +84,7 @@ async function PlatformHome() {
       <main className="flex-1">
         <Hero />
         <IndustriesStrip />
+        <ModuleCards />
         <FeatureShowcase />
         <BentoGrid />
         <WhyBand />
