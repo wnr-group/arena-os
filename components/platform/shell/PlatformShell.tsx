@@ -7,7 +7,6 @@ import { Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 import { ArenaLogo } from '@/components/ui/ArenaLogo'
 import { ArenaWordmark } from '@/components/marketing/ui/ArenaWordmark'
 import { cn } from '@/lib/utils/cn'
-import { publicSiteFont } from '@/lib/fonts'
 import { Breadcrumbs } from './Breadcrumbs'
 import { PLATFORM_NAV, isActive } from './nav'
 import { UserMenu } from './UserMenu'
@@ -109,7 +108,7 @@ export function PlatformShell({
   }
 
   return (
-    <div className={`flex min-h-dvh bg-muted ${publicSiteFont.className}`}>
+    <div className="flex min-h-dvh bg-muted">
       <a
         href="#main"
         className="sr-only z-[60] rounded-lg bg-card px-3 py-2 text-sm font-medium shadow focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
