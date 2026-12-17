@@ -1,5 +1,6 @@
 'use client'
 
+import { formatTime12 } from '@/lib/format'
 import { useMemo, useState, useTransition } from 'react'
 import { Loader2 } from 'lucide-react'
 import { btn } from '@/lib/ui/button'
@@ -147,7 +148,7 @@ export function BulkDialog({
         <div>
           <label className={fieldLabel} htmlFor="bk-shift">Shift</label>
           <select id="bk-shift" className={fieldInput} value={templateId} onChange={(e) => { invalidate(); setTemplateId(e.target.value) }}>
-            {active.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.starts}–{t.ends})</option>)}
+            {active.map((t) => <option key={t.id} value={t.id}>{t.name} ({formatTime12(t.starts)}–{formatTime12(t.ends)})</option>)}
           </select>
         </div>
 

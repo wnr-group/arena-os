@@ -12,7 +12,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
-import { formatMoney } from '@/lib/format'
+import { formatMoney, timeInZone } from '@/lib/format'
 import { PendingPaymentPanel } from './PendingPaymentPanel'
 import type { PublicBookingConfirmation } from '@/lib/booking/public-confirmation'
 import type { PublicTenant } from '@/lib/tenant/public'
@@ -65,9 +65,7 @@ function fmtDate(iso: string, timeZone: string): string {
 }
 
 function fmtTime(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit', hour12: true }).format(
-    new Date(iso),
-  )
+  return timeInZone(iso, timeZone)
 }
 
 /**

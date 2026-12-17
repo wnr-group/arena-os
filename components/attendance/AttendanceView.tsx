@@ -1,5 +1,6 @@
 'use client'
 
+import { TimeInput } from '@/components/ui/TimeInput'
 import { useMemo, useState, useTransition } from 'react'
 import { btn } from '@/lib/ui/button'
 import { StatCard } from '@/components/ui/StatCard'
@@ -325,11 +326,11 @@ function CorrectionModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={label}>Clock in</label>
-              <input className={input} type="time" value={clockInTime} onChange={(e) => setClockInTime(e.target.value)} />
+              <TimeInput className={input} value={clockInTime} onChange={setClockInTime} aria-label="Clock in time" />
             </div>
             <div>
               <label className={label}>Clock out</label>
-              <input className={input} type="time" value={clockOutTime} onChange={(e) => setClockOutTime(e.target.value)} />
+              <TimeInput className={input} value={clockOutTime} onChange={setClockOutTime} aria-label="Clock out time" />
             </div>
           </div>
           {submitted && errors.times && <p className={errorText}>{errors.times}</p>}

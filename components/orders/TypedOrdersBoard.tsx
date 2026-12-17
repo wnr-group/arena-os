@@ -1,5 +1,6 @@
 'use client'
 
+import { TimeInput } from '@/components/ui/TimeInput'
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bike, Clock, Loader2, MapPin, Phone, Plus, ShoppingBag, X } from 'lucide-react'
@@ -140,7 +141,7 @@ function DetailsDialog({
           ) : (
             <div>
               <label className={label}>Pickup time (optional)</label>
-              <input className={input} type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+              <TimeInput className={input} value={time} onChange={setTime} aria-label="Pickup time" />
             </div>
           )}
           <div>

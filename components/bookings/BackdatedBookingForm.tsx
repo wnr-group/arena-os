@@ -1,5 +1,6 @@
 'use client'
 
+import { TimeInput } from '@/components/ui/TimeInput'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -339,13 +340,13 @@ export function BackdatedBookingForm({
             <label htmlFor="bd-start" className={wizardLabel}>
               Start time
             </label>
-            <input id="bd-start" type="time" className={`${wizardInput} mt-1`} value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+            <TimeInput id="bd-start" className={`${wizardInput} mt-1`} value={startTime} onChange={setStartTime} />
           </div>
           <div>
             <label htmlFor="bd-end" className={wizardLabel}>
               End time
             </label>
-            <input id="bd-end" type="time" className={`${wizardInput} mt-1`} value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+            <TimeInput id="bd-end" className={`${wizardInput} mt-1`} value={endTime} onChange={setEndTime} />
           </div>
         </div>
 

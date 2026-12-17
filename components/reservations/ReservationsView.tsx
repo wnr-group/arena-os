@@ -1,5 +1,6 @@
 'use client'
 
+import { timeInZone } from '@/lib/format'
 import { useEffect, useState, useTransition } from 'react'
 import { EmptyState } from '@/components/ui/EmptyState'
 import Link from 'next/link'
@@ -51,7 +52,7 @@ const STATE_BADGE: Record<ReservationStatusLabel, string> = {
 }
 
 function timeLabel(iso: string, timeZone: string) {
-  return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
+  return timeInZone(iso, timeZone)
 }
 
 function dateTitle(dateStr: string, today: string) {
@@ -188,7 +189,7 @@ export function ReservationsView({
             const canCancel = canSeat
             return (
               <li key={r.bookingId} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card p-4 shadow-sm">
-                <div className="w-16 text-lg font-semibold tabular-nums">{timeLabel(r.reservedFor, timeZone)}</div>
+                <div className="w-24 shrink-0 text-lg font-semibold tabular-nums">{timeLabel(r.reservedFor, timeZone)}</div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate font-medium">{r.customerName ?? 'Guest'}</span>

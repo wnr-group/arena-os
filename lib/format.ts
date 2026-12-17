@@ -32,14 +32,53 @@ export function formatMoney(amount: number | string, currency = 'INR'): string {
 export const money = (currency: string, amount: number | string): string =>
   formatMoney(amount, currency)
 
+/**
+ * 12-hour clock text ('9:05 AM') from Intl parts.
+ *
+ * Built from parts rather than `hour12: true` output: newer ICU puts a narrow
+ * no-break space before the AM/PM marker and older ICU a plain one, so the
+ * server and the browser can render different bytes for the same instant — a
+ * hydration mismatch. Assembling it here makes the text identical everywhere.
+ */
+function clock12(parts: Intl.DateTimeFormatPart[]): string {
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
+  return `${get('hour')}:${get('minute')} ${get('dayPeriod').replace(/\./g, '').toUpperCase()}`
+}
+
+/** An instant as a 12-hour wall time ('2:30 PM') in `timeZone`. Display only —
+ *  use formatTimeInZone() (lib/booking/time) for a 24-hour 'HH:mm' machine value. */
 export function timeInZone(iso: string | Date, timeZone: string): string {
   const d = typeof iso === 'string' ? new Date(iso) : iso
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(d)
+  return clock12(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).formatToParts(d),
+  )
+}
+
+/** An instant as 12-hour time in the RUNTIME's own timezone — for screens that have no
+ *  venue zone to hand (a kitchen display's pickup badge). Prefer timeInZone() when one exists. */
+export function localTime12(iso: string | Date): string {
+  const d = typeof iso === 'string' ? new Date(iso) : iso
+  return clock12(new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(d))
+}
+
+/**
+ * A stored wall-clock string ('14:30' or Postgres '14:30:00') → '2:30 PM'.
+ * Display only: the stored value and the API keep 24-hour 'HH:mm'. Anything
+ * that does not parse comes back unchanged rather than as 'NaN:NaN'.
+ */
+export function formatTime12(time: string): string {
+  const m = /^(\d{1,2}):(\d{2})/.exec(time)
+  if (!m) return time
+  const h = Number(m[1])
+  const min = Number(m[2])
+  if (h > 24 || min > 59) return time
+  const h24 = h % 24
+  return `${h24 % 12 === 0 ? 12 : h24 % 12}:${String(min).padStart(2, '0')} ${h24 >= 12 ? 'PM' : 'AM'}`
 }
 
 /** An instant (unlike `prettyDate`, which takes a plain 'YYYY-MM-DD' with no
@@ -94,18 +133,17 @@ export function dateWithYearInZone(at: string | Date, timeZone: string): string 
   }).format(d)
 }
 
-/** The same instant, with the time of day. 24-hour, like timeInZone(). */
+/** The same instant, with the time of day. 12-hour, like timeInZone(). */
 export function dateTimeInZone(at: string | Date, timeZone: string): string {
   const d = typeof at === 'string' ? new Date(at) : at
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(d)
+  return `${dateWithYearInZone(d, timeZone)}, ${timeInZone(d, timeZone)}`
+}
+
+/** An instant as 'Fri, 28 Aug, 2:30 PM'-style short date + time, no year. For logs and feeds. */
+export function shortDateTimeInZone(at: string | Date, timeZone: string): string {
+  const d = typeof at === 'string' ? new Date(at) : at
+  const date = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short' }).format(d)
+  return `${date}, ${timeInZone(d, timeZone)}`
 }
 
 /** 'YYYY-MM' → 'August 2026'. UTC throughout — a calendar month has no timezone of its own. */

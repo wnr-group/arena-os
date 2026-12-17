@@ -1,5 +1,7 @@
 'use client'
 
+import { formatTime12 } from '@/lib/format'
+import { TimeInput } from '@/components/ui/TimeInput'
 import { useEffect, useMemo, useState, useTransition, type ComponentType } from 'react'
 import { btn } from '@/lib/ui/button'
 import { StatCard } from '@/components/ui/StatCard'
@@ -35,13 +37,6 @@ const input =
 const inputInvalid = 'border-destructive focus:border-destructive focus:ring-destructive/30'
 const label = 'text-sm font-medium text-muted-foreground'
 const errorText = 'mt-1 text-sm text-destructive'
-
-function formatTime(t: string) {
-  const [h, m] = t.split(':').map(Number)
-  const period = h >= 12 ? 'PM' : 'AM'
-  const h12 = h % 12 === 0 ? 12 : h % 12
-  return `${h12}:${String(m).padStart(2, '0')} ${period}`
-}
 
 function formatDiscount(type: DiscountType, value: string, currency: string) {
   return type === 'percentage' ? `${Number(value)}% off` : `${formatMoney(value, currency)} off`
@@ -202,7 +197,7 @@ export function HappyHoursManager({
                       <DaySummary days={row.daysOfWeek} />
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
-                      {formatTime(row.startTime)} – {formatTime(row.endTime)}
+                      {formatTime12(row.startTime)} – {formatTime12(row.endTime)}
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {formatDiscount(row.discountType, row.discountValue, currency)}
@@ -409,22 +404,22 @@ function HappyHourModal({
               <label className={label}>
                 Start time <span className="text-destructive">*</span>
               </label>
-              <input
+              <TimeInput
                 className={`${input} ${submitted && errors.time ? inputInvalid : ''}`}
-                type="time"
                 value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
+                onChange={setStartTime}
+                aria-label="Start time"
               />
             </div>
             <div>
               <label className={label}>
                 End time <span className="text-destructive">*</span>
               </label>
-              <input
+              <TimeInput
                 className={`${input} ${submitted && errors.time ? inputInvalid : ''}`}
-                type="time"
                 value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
+                onChange={setEndTime}
+                aria-label="End time"
               />
             </div>
           </div>

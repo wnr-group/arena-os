@@ -126,14 +126,8 @@ export function inferShiftType(starts: string): ShiftCategory {
   return 'night'
 }
 
-/** '14:00' → '2:00 PM'. */
-export function formatTime12(time: string): string {
-  const m = toMinutes(time)
-  if (Number.isNaN(m)) return time
-  const h = Math.floor(m / 60)
-  const min = m % 60
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(min).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`
-}
+/** '14:00' → '2:00 PM'. Lives in lib/format so every screen shares one formatter. */
+export { formatTime12 } from '@/lib/format'
 
 export type Interval = { start: number; end: number }
 

@@ -1,5 +1,7 @@
 'use client'
 
+import { formatTime12 } from '@/lib/format'
+import { TimeInput } from '@/components/ui/TimeInput'
 import { useState, useTransition } from 'react'
 import { btn } from '@/lib/ui/button'
 import { useRouter } from 'next/navigation'
@@ -82,7 +84,7 @@ function describe(s: Series): string {
     s.cadence === 'weekly'
       ? `${WEEKDAYS[s.weekday ?? 0]}s`
       : `Day ${s.dayOfMonth} of each month`
-  return `${when} at ${s.startTime.slice(0, 5)} · ${s.durationMinutes} min`
+  return `${when} at ${formatTime12(s.startTime)} · ${s.durationMinutes} min`
 }
 
 export function EventSeriesManager({
@@ -388,7 +390,7 @@ function SeriesForm({
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className={label} htmlFor="sr-time">Start time</label>
-              <input id="sr-time" type="time" className={input} value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+              <TimeInput id="sr-time" className={input} value={startTime} onChange={setStartTime} />
             </div>
             <div>
               <label className={label} htmlFor="sr-dur">Duration (minutes)</label>

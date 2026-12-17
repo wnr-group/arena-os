@@ -1,3 +1,4 @@
+import { shortDateTimeInZone } from '@/lib/format'
 import { redirect } from 'next/navigation'
 import { StatCard } from '@/components/ui/StatCard'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -182,7 +183,7 @@ export default async function RestaurantReportPage({ searchParams }: { searchPar
               {r.voidComp.entries.slice(0, 100).map((e) => (
                 <tr key={e.id} className="border-b border-border last:border-0">
                   <td className="whitespace-nowrap px-4 py-2 text-sm text-muted-foreground">
-                    {new Intl.DateTimeFormat('en-IN', { timeZone: tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(e.at))}
+                    {shortDateTimeInZone(e.at, tz)}
                   </td>
                   <td className="px-4 py-2 text-sm capitalize">{e.kind}</td>
                   <td className="px-4 py-2 text-sm">{e.qty > 1 ? `${e.qty}× ` : ''}{e.itemName}</td>

@@ -1,5 +1,6 @@
 'use client'
 
+import { TimeInput } from '@/components/ui/TimeInput'
 import { useState, useTransition } from 'react'
 import { Loader2, Pencil, Plus } from 'lucide-react'
 import { btn } from '@/lib/ui/button'
@@ -132,11 +133,11 @@ export function TemplatesPanel({
               </div>
               <div>
                 <label className={fieldLabel} htmlFor="tp-start">Starts</label>
-                <input id="tp-start" type="time" className={fieldInput} value={draft.starts} onChange={(e) => setDraft({ ...draft, starts: e.target.value, type: draft.id ? draft.type : inferShiftType(e.target.value) })} />
+                <TimeInput id="tp-start" className={fieldInput} value={draft.starts} onChange={(v) => setDraft({ ...draft, starts: v, type: draft.id ? draft.type : inferShiftType(v) })} />
               </div>
               <div>
                 <label className={fieldLabel} htmlFor="tp-end">Ends</label>
-                <input id="tp-end" type="time" className={fieldInput} value={draft.ends} onChange={(e) => setDraft({ ...draft, ends: e.target.value })} />
+                <TimeInput id="tp-end" className={fieldInput} value={draft.ends} onChange={(v) => setDraft({ ...draft, ends: v })} />
               </div>
             </div>
             {!timeError && <p className="text-xs text-muted-foreground">{durationLabel(draft.starts, draft.ends)}{isOvernight(draft.starts, draft.ends) ? ' · overnight (ends the next day)' : ''}</p>}

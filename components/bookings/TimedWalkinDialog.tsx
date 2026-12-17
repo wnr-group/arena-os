@@ -1,5 +1,6 @@
 'use client'
 
+import { TimeInput } from '@/components/ui/TimeInput'
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Clock, Loader2, PencilLine, X } from 'lucide-react'
@@ -14,6 +15,7 @@ import {
   toDatetimeLocal,
 } from '@/lib/booking/walkin-end-time'
 import { dateInZone, formatMoney, timeInZone } from '@/lib/format'
+import { formatTimeInZone } from '@/lib/booking/time'
 
 const QUICK_EXTEND_MINUTES = [15, 30, 60]
 
@@ -80,14 +82,14 @@ export function TimedWalkinDialog({
   // M31 #2: "Fix end time" — set the committed end to an absolute time. The
   // input is pre-filled with the CURRENT end (HH:mm in the branch timezone)
   // and follows it whenever it moves (an extend, or a successful correction).
-  const [fixTime, setFixTime] = useState(() => timeInZone(booking.committedEndAt, timeZone))
+  const [fixTime, setFixTime] = useState(() => formatTimeInZone(new Date(booking.committedEndAt), timeZone))
   const [fixError, setFixError] = useState<string | null>(null)
   const [fixing, startFix] = useTransition()
   useEffect(() => {
-    setFixTime(timeInZone(committedEndAt, timeZone))
+    setFixTime(formatTimeInZone(new Date(committedEndAt), timeZone))
   }, [committedEndAt, timeZone])
   const fixTarget = resolveCorrectedEnd(booking.startsAt, fixTime, timeZone)
-  const fixUnchanged = fixTime === timeInZone(committedEndAt, timeZone)
+  const fixUnchanged = fixTime === formatTimeInZone(new Date(committedEndAt), timeZone)
 
   const isPerHead = booking.pricingMode === 'per_head'
   const isBoard = !isPerHead && booking.extraPlayerRateApplied != null
@@ -349,12 +351,11 @@ export function TimedWalkinDialog({
               </span>
             </div>
             <div className="mt-2.5 flex items-center gap-2">
-              <input
+              <TimeInput
                 id="walkin-fix-end"
-                type="time"
                 value={fixTime}
-                onChange={(e) => {
-                  setFixTime(e.target.value)
+                onChange={(v) => {
+                  setFixTime(v)
                   setFixError(null)
                 }}
                 disabled={busy}

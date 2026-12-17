@@ -1,5 +1,7 @@
 'use client'
 
+import { formatTime12 } from '@/lib/format'
+import { TimeInput } from '@/components/ui/TimeInput'
 import { useMemo, useState, useTransition } from 'react'
 import { History, Loader2 } from 'lucide-react'
 import { btn } from '@/lib/ui/button'
@@ -207,7 +209,7 @@ export function ShiftPanel({
                 <option value="">Custom times…</option>
                 {usable.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name} ({t.starts}–{t.ends}){t.isActive ? '' : ' · inactive'}
+                    {t.name} ({formatTime12(t.starts)}–{formatTime12(t.ends)}){t.isActive ? '' : ' · inactive'}
                   </option>
                 ))}
               </select>
@@ -215,11 +217,11 @@ export function ShiftPanel({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={fieldLabel} htmlFor="sp-start">Starts</label>
-                <input id="sp-start" type="time" className={fieldInput} value={starts} onChange={(e) => setStarts(e.target.value)} disabled={locked} />
+                <TimeInput id="sp-start" className={fieldInput} value={starts} onChange={setStarts} disabled={locked} />
               </div>
               <div>
                 <label className={fieldLabel} htmlFor="sp-end">Ends</label>
-                <input id="sp-end" type="time" className={fieldInput} value={ends} onChange={(e) => setEnds(e.target.value)} disabled={locked} />
+                <TimeInput id="sp-end" className={fieldInput} value={ends} onChange={setEnds} disabled={locked} />
               </div>
             </div>
             {starts && ends && !timeError && (

@@ -1,5 +1,6 @@
 'use client'
 
+import { shortDateTimeInZone } from '@/lib/format'
 import { useState, useTransition } from 'react'
 import { btn } from '@/lib/ui/button'
 import { useRouter } from 'next/navigation'
@@ -221,8 +222,8 @@ function StockTab({ branchId, items, movements, timeZone }: { branchId: string; 
           {movements.length === 0 && <li className="px-3 py-6 text-center text-muted-foreground">Nothing recorded yet.</li>}
           {movements.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center gap-x-4 px-3 py-2">
-              <span className="w-32 text-xs text-muted-foreground">
-                {new Intl.DateTimeFormat('en-IN', { timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(m.at))}
+              <span className="w-40 text-xs text-muted-foreground">
+                {shortDateTimeInZone(m.at, timeZone)}
               </span>
               <span className="flex-1 truncate">{nameOf.get(m.stockItemId)?.name ?? 'Item'}</span>
               <span className="text-xs text-muted-foreground">{m.sourceType === 'order' ? 'Sold' : m.reason || m.sourceType}</span>

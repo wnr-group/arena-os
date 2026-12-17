@@ -16,7 +16,7 @@ import { CancelBookingDialog } from '@/components/bookings/CancelBookingDialog'
 import { setBookingStatus, requestBill } from '@/lib/actions/bookings'
 import { setSessionServer } from '@/lib/actions/sections'
 import { groupTablesBySection } from '@/lib/sections/rules'
-import { formatMoney } from '@/lib/format'
+import { formatMoney, timeInZone } from '@/lib/format'
 import type { HappyHourRule } from '@/lib/happy-hours/apply'
 import type { OrderSummary } from '@/components/bookings/BookingsView'
 import { waitlistSummary } from '@/lib/waitlist/rules'
@@ -203,8 +203,7 @@ export function FloorView({
   for (const r of [...upcomingReservations].sort((a, b) => a.reservedFor.localeCompare(b.reservedFor))) {
     if (!nextReservationByTable.has(r.tableId)) nextReservationByTable.set(r.tableId, r)
   }
-  const reservedTime = (iso: string) =>
-    new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
+  const reservedTime = (iso: string) => timeInZone(iso, timeZone)
 
   function act(action: string, fn: () => Promise<{ error?: string }>) {
     setActingAction(action)
