@@ -1,5 +1,6 @@
 'use client'
 
+import { DateTimeInput } from '@/components/ui/DateTimeInput'
 import { TimeInput } from '@/components/ui/TimeInput'
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
@@ -432,13 +433,12 @@ export function TimedWalkinDialog({
                 . If the customer left at a different time, enter when they actually left; otherwise leave this as it is
                 and the full booked time is billed.
               </p>
-              <input
+              <DateTimeInput
                 id="walkin-actual-end"
-                type="datetime-local"
                 value={actualValue}
                 min={actualMin}
                 max={actualMax}
-                onChange={(e) => setActualValue(e.target.value)}
+                onChange={setActualValue}
                 disabled={busy}
                 className="mt-2 min-h-11 w-full rounded-xl border border-border bg-background px-3.5 py-2 text-base font-semibold tabular-nums outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/40 disabled:opacity-50"
               />

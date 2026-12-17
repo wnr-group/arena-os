@@ -1,5 +1,6 @@
 'use client'
 
+import { DateTimeInput } from '@/components/ui/DateTimeInput'
 import { useMemo, useState, useTransition } from 'react'
 import { btn } from '@/lib/ui/button'
 import { StatCard } from '@/components/ui/StatCard'
@@ -380,10 +381,10 @@ function PromoDialog({
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Valid from">
-            <input type="datetime-local" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} disabled={pending} className={input} />
+            <DateTimeInput value={validFrom} onChange={setValidFrom} disabled={pending} className={input} />
           </Field>
           <Field label="Valid until" error={dateError}>
-            <input type="datetime-local" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} disabled={pending} className={input} />
+            <DateTimeInput value={validUntil} onChange={setValidUntil} disabled={pending} className={input} />
           </Field>
         </div>
 

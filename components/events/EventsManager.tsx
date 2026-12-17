@@ -1,5 +1,6 @@
 'use client'
 
+import { DateTimeInput } from '@/components/ui/DateTimeInput'
 import { useMemo, useState, useTransition } from 'react'
 import { btn } from '@/lib/ui/button'
 import { useRouter } from 'next/navigation'
@@ -489,14 +490,14 @@ function EventModal({
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4">
             <div>
               <label className={label} htmlFor="ev-start">Starts<span className="text-destructive"> *</span></label>
-              <input id="ev-start" type="datetime-local" className={input} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+              <DateTimeInput id="ev-start" className={input} value={startsAt} onChange={setStartsAt} />
             </div>
             <div>
               <label className={label} htmlFor="ev-end">Ends<span className="text-destructive"> *</span></label>
-              <input id="ev-end" type="datetime-local" className={input} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+              <DateTimeInput id="ev-end" className={input} value={endsAt} onChange={setEndsAt} />
             </div>
           </div>
 
