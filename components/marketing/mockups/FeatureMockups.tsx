@@ -10,8 +10,8 @@ function Sample() {
 export function SiteMockup() {
   return (
     <div className="relative mx-auto w-[16.5rem]">
-      <div className="overflow-hidden rounded-[2.4rem] border-[7px] border-foreground bg-background shadow-2xl">
-        <div className="mx-auto mt-1.5 h-4 w-20 rounded-full bg-foreground" />
+      <div className="overflow-hidden rounded-[2.4rem] border-[7px] border-[#000] bg-background shadow-2xl">
+        <div className="mx-auto mt-1.5 h-4 w-20 rounded-full bg-black" />
         <div className="flex items-center justify-between px-4 pb-2 pt-2">
           <span className="text-xs font-extrabold tracking-tight">Play Arena</span>
           <span className="rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold text-primary-foreground">

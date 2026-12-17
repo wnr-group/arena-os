@@ -95,7 +95,9 @@ export function MarketingFooter({ viewer = null }: { viewer?: MarketingViewer } 
           </div>
           <p>Made for venues across India.</p>
           <p>
-            Powered by <span className="font-semibold text-foreground">WnR Group</span>
+            Powered by <a href="https://www.wnradvisory.com/" target="_blank" rel="noopener noreferrer" className="font-semibold text-foreground transition hover:text-primary">
+              WnR Group
+            </a>
           </p>
         </div>
       </div>
