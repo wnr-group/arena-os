@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import { Check, Infinity as InfinityIcon, Link2, Pencil, Plus, Power, Trash2, X } from 'lucide-react'
 import {
   createPlan,
@@ -169,14 +170,16 @@ export function PlansManager({ plans }: { plans: Plan[] }) {
   const [monthly, setMonthly] = useState('')
   const [annual, setAnnual] = useState('')
 
-  function run(fn: () => Promise<{ error?: string }>, after?: () => void) {
+  function run(fn: () => Promise<{ error?: string }>, after?: () => void, successMessage?: string) {
     setError(null)
     start(async () => {
       const r = await fn()
       if (r.error) {
         setError(r.error)
+        if (successMessage) toast.error(r.error)
         return
       }
+      if (successMessage) toast.success(successMessage)
       after?.()
       router.refresh()
     })
@@ -271,11 +274,16 @@ export function PlansManager({ plans }: { plans: Plan[] }) {
               const value = parseValue(raw)
               if (!value) {
                 setError('Enter a value: a number, true/false, or "unlimited".')
+                toast.error('Enter a value: a number, true/false, or "unlimited".')
                 return
               }
-              run(() => setPlanEntitlement({ planId: plan.id, key, value }))
+              run(
+                () => setPlanEntitlement({ planId: plan.id, key, value }),
+                undefined,
+                `${key} set to ${raw.trim()} on ${plan.name}`,
+              )
             }}
-            onRemoveEntitlement={(id) => run(() => removePlanEntitlement(id))}
+            onRemoveEntitlement={(id) => run(() => removePlanEntitlement(id), undefined, 'Entitlement removed')}
             onSaveGateway={(v) => run(() => setPlanGateway(plan.id, v))}
           />
         ))}
