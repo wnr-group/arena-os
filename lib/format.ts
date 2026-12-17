@@ -66,6 +66,13 @@ export function localTime12(iso: string | Date): string {
   return clock12(new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(d))
 }
 
+/** A whole hour for an axis label: 9 → '9 AM', 13 → '1 PM', 0 or 24 → '12 AM'. Compact on purpose —
+ *  an hourly axis has no room for '9:00 AM'. */
+export function formatHour12(hour: number): string {
+  const h = ((hour % 24) + 24) % 24
+  return `${h % 12 === 0 ? 12 : h % 12} ${h >= 12 ? 'PM' : 'AM'}`
+}
+
 /**
  * A stored wall-clock string ('14:30' or Postgres '14:30:00') → '2:30 PM'.
  * Display only: the stored value and the API keep 24-hour 'HH:mm'. Anything

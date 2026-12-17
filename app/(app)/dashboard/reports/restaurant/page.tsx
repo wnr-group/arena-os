@@ -1,4 +1,4 @@
-import { shortDateTimeInZone } from '@/lib/format'
+import { formatHour12, shortDateTimeInZone } from '@/lib/format'
 import { redirect } from 'next/navigation'
 import { StatCard } from '@/components/ui/StatCard'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -34,7 +34,7 @@ export default async function RestaurantReportPage({ searchParams }: { searchPar
   const r = await getRestaurantReport(ctx, { range })
   const money = (n: number | null) => (n === null ? '—' : formatMoney(n, ctx.tenant.currency))
   const mins = (n: number | null) => (n === null ? '—' : `${Math.round(n)} min`)
-  const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`
+  const hourLabel = formatHour12
   const file = (name: string) => `${name}-${range.start}_${range.end}.csv`
 
   const maxDaypart = Math.max(...r.daypart.map((d) => d.billed), 0)

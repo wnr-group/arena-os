@@ -24,7 +24,7 @@ import {
 import { toast } from 'sonner'
 import { TakeOrderDialog, type CategoryOption, type MenuItemOption } from '@/components/orders/TakeOrderDialog'
 
-import { formatMoney, timeInZone, prettyDate } from '@/lib/format'
+import { formatHour12, formatMoney, timeInZone, prettyDate } from '@/lib/format'
 import { RangePresetBar } from './RangePresetBar'
 import { BookingDetailPanel, advanceGapOf, type OrderSummary } from './BookingDetailPanel'
 import {
@@ -556,10 +556,14 @@ export function BookingsView({
                 {hourTicks.map((h) => (
                   <span
                     key={h}
-                    className="absolute -translate-x-1/2 text-xs text-muted-foreground"
+                    className={`absolute whitespace-nowrap text-xs text-muted-foreground ${
+                      // The closing hour sits on the right edge: centre it there and half of it
+                      // hangs outside the board, so right-align that one label instead.
+                      h === lastHour ? '-translate-x-full pr-1' : '-translate-x-1/2'
+                    }`}
                     style={{ left: `${pct(h * 60)}%` }}
                   >
-                    {String(h).padStart(2, '0')}:00
+                    {formatHour12(h)}
                   </span>
                 ))}
               </div>
