@@ -210,7 +210,7 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
                     className={cn(
                       'relative flex w-full flex-1 flex-col rounded-3xl border p-7 transition duration-300 hover:-translate-y-1',
                       popular
-                        ? 'mk-dark border-transparent shadow-2xl shadow-primary/30'
+                        ? 'border-2 border-[#e3b565] bg-gradient-to-b from-[#fceef1] via-white to-[#fff4de] shadow-xl shadow-primary/15'
                         : 'border-border-strong bg-card shadow-sm hover:shadow-xl hover:shadow-primary/10',
                     )}
                   >
@@ -222,9 +222,9 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
                     <h3 className="text-lg font-bold">{plan.name}</h3>
                     <div className="mt-4 flex items-baseline gap-1">
                       <span className="text-3xl font-extrabold tracking-tight">{wholeMoney(shown, plan.currency)}</span>
-                      <span className={cn('text-sm', popular ? 'text-white/60' : 'text-muted-foreground')}>/mo</span>
+                      <span className="text-sm text-muted-foreground">/mo</span>
                     </div>
-                    <p className={cn('mt-1 h-5 text-xs', popular ? 'text-white/60' : 'text-muted-foreground')}>
+                    <p className="mt-1 h-5 text-xs text-muted-foreground">
                       {annual ? `Billed ${wholeMoney(yearly, plan.currency)} yearly` : 'Billed monthly'}
                     </p>
 
@@ -234,21 +234,21 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
                           key={r.label}
                           className={cn(
                             'flex items-start gap-2.5',
-                            !r.on && (popular ? 'text-white/40' : 'text-subtle-foreground'),
+                            !r.on && 'text-subtle-foreground',
                           )}
                         >
                           {r.on ? (
-                            <Check size={16} strokeWidth={3} className={popular ? 'mt-0.5 text-[#e3b565]' : 'mt-0.5 text-primary'} />
+                            <Check size={16} strokeWidth={3} className="mt-0.5 text-primary" />
                           ) : (
                             <Minus size={16} className="mt-0.5" />
                           )}
                           <span className={r.on ? 'font-medium' : 'line-through'}>{r.label}</span>
                         </li>
                       ))}
-                      <li className={cn('my-2 border-t', popular ? 'border-white/15' : 'border-border')} aria-hidden />
+                      <li className={cn('my-2 border-t', popular ? 'border-[#e3b565]/40' : 'border-border')} aria-hidden />
                       {ALWAYS_INCLUDED.map((label) => (
-                        <li key={label} className={cn('flex items-start gap-2.5', popular ? 'text-white/80' : 'text-muted-foreground')}>
-                          <Check size={16} strokeWidth={3} className={popular ? 'mt-0.5 text-white/60' : 'mt-0.5 text-mint'} />
+                        <li key={label} className="flex items-start gap-2.5 text-muted-foreground">
+                          <Check size={16} strokeWidth={3} className="mt-0.5 text-mint" />
                           {label}
                         </li>
                       ))}

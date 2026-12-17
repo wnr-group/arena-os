@@ -469,13 +469,13 @@ html:has(.marketing-root) {
 
 .mk-dark {
   color: #fff;
-  /* Literal colours (wine #8b2242, gold #e3b565, ink #1c0a17 → #34122a): a var() inside color-mix() in a
+  /* Literal colours (wine #8b2242, gold #e3b565, ink #2e1128 → #4d1c40): a var() inside color-mix() in a
    * gradient was dropped by the CSS pipeline, which discarded the whole declaration (white text, no background). */
-  background-color: #1c0a17;
+  background-color: #2e1128;
   background-image:
-    radial-gradient(60rem 28rem at 15% 0%, rgba(139, 34, 66, 0.55), rgba(139, 34, 66, 0) 70%),
+    radial-gradient(60rem 28rem at 15% 0%, rgba(160, 44, 82, 0.55), rgba(160, 44, 82, 0) 70%),
     radial-gradient(40rem 24rem at 100% 100%, rgba(227, 181, 101, 0.22), rgba(227, 181, 101, 0) 70%),
-    linear-gradient(160deg, #1c0a17, #34122a);
+    linear-gradient(160deg, #2e1128, #4d1c40);
 }
 
 .mk-card-glow {
