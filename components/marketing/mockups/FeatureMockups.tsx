@@ -10,7 +10,7 @@ function Sample() {
 export function SiteMockup() {
   return (
     <div className="relative mx-auto w-[16.5rem]">
-      <div className="overflow-hidden rounded-[2.4rem] border-[7px] border-[#000] bg-background shadow-2xl">
+      <div className="overflow-hidden rounded-[2.4rem] border-[7px] bg-background shadow-2xl" style={{ borderColor: '#000' }}>
         <div className="mx-auto mt-1.5 h-4 w-20 rounded-full bg-black" />
         <div className="flex items-center justify-between px-4 pb-2 pt-2">
           <span className="text-xs font-extrabold tracking-tight">Play Arena</span>
