@@ -36,8 +36,14 @@ Do not put the secret in the URL (`?token=`): it is refused, and a URL ends up i
 
 Wrong or missing token → 401; unknown message id → 404 (so MSG91 retries a callback that raced our write); everything else 200.
 
+**Verify the header is really sent — before enabling any business.** MSG91's docs say webhooks support custom headers, but a callback that arrives without the header gets a 401 and delivery reports and the SMS backup silently stop. Check it once per webhook (WhatsApp and SMS):
+1. Register the callback with the `x-webhook-token` header as above.
+2. Send a test message to your own phone.
+3. Confirm the callback was accepted: the message's `message_log` row moves to `delivered` (or `failed`), and the host logs show a 200 on `/api/webhooks/msg91`, not a 401.
+4. If you see a 401, MSG91 is not sending the header. Re-check the header name and value in the webhook form, or try the `Authorization: Bearer` form. Do not fall back to `?token=`.
+
 ## 4. Pilot (one business first)
-1. Deploy with the env vars set. No business is enabled yet.
+1. Deploy with the env vars set. No business is enabled yet. Complete the callback header check in section 3 first.
 2. Admin → Messaging: for the pilot business, turn **platform enabled** on, top up (e.g. 50 credits), and have the owner switch theirs on in Settings → Messaging.
 3. On a real phone, for the pilot business, create a booking (confirmed) and cancel it (cancelled):
    - WhatsApp path: both messages arrive on WhatsApp; each costs 1 credit.
