@@ -68,6 +68,13 @@
   --slate: #7a7370;
   --slate-bg: #f3f1f0;
   --slate-border: #e7e3e1;
+  /* Dashboard charts — categorical slots validated for CVD separation (dataviz) */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-grid: #ede3e5;
+  --chart-compare: #a99da1;
 }
 
 /* Dark theme — defined for later; INACTIVE until data-theme="dark" is set.
@@ -123,6 +130,12 @@
   --slate: #a39d9a;
   --slate-bg: color-mix(in srgb, #a39d9a 14%, #211719);
   --slate-border: color-mix(in srgb, #a39d9a 26%, #211719);
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-grid: #33262a;
+  --chart-compare: #7f6f74;
 }
 
 @theme inline {
