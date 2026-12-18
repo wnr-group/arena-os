@@ -104,13 +104,13 @@ export const NAV_GROUPS: { id: NavGroupId; label: string; dropdown?: { icon: Luc
   // Drawn as a dropdown only for the industries that run bookings on a floor/room; any other
   // industry still gets these pages, as a plain headed list.
   { id: 'booking', label: 'Booking Management', dropdown: { icon: CalendarRange, industries: BOOKING_INDUSTRIES } },
+  { id: 'team', label: 'Employee Management', dropdown: { icon: Users } },
   // Dropdown for restaurants (the only industry that takes orders at a table); others get a plain list.
   { id: 'kitchen', label: 'Kitchen Management', dropdown: { icon: ChefHat, industries: RESTAURANT } },
+  { id: 'website', label: 'Website Management' },
   { id: 'frontdesk', label: 'Operations' },
   { id: 'billing', label: 'Billing Management' },
   { id: 'catalog', label: 'Catalog' },
-  { id: 'team', label: 'Employee Management', dropdown: { icon: Users } },
-  { id: 'website', label: 'Website Management' },
   { id: 'configuration', label: 'Configuration', dropdown: { icon: SlidersHorizontal } },
   { id: 'settings', label: 'Settings' },
 ]

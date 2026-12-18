@@ -66,10 +66,10 @@ assert.deepEqual(configGroup(ctx('manager'))?.items.map((i) => i.label), ['Prici
 
 // Sidebar section order: daily work first, then people, money and insight, setup last.
 const order = visibleNavGroups(ctx('owner', 'restaurant', ['module.inventory', 'module.expenses'])).map((g) => g.id)
-const wanted = ['dashboard', 'booking', 'kitchen', 'frontdesk', 'billing', 'team', 'website', 'configuration']
+const wanted = ['dashboard', 'booking', 'team', 'kitchen', 'website', 'frontdesk', 'billing', 'configuration']
 assert.deepEqual(order.filter((id) => wanted.includes(id)), wanted)
-// Website sits under its own 'Website Management' heading (before Configuration), not inside it.
-assert.equal(order[order.indexOf('website') + 1], 'configuration')
+// Website sits under its own 'Website Management' heading (right after Kitchen Management), not inside it.
+assert.equal(order[order.indexOf('website') - 1], 'kitchen')
 assert.deepEqual(visibleNavGroups(ctx('owner')).find((g) => g.id === 'website')?.items.map((i) => i.label), ['Website'])
 assert.deepEqual(breadcrumbsFor('/dashboard/settings/website').map((c) => c.label), ['Dashboard', 'Website Management', 'Website'])
 
