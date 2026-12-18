@@ -125,21 +125,20 @@ export function PublicFooter({
           )}
         </div>
 
-        <div className="mt-16 flex flex-col items-center justify-between gap-4 border-t border-white/15 pt-8 text-center sm:flex-row sm:text-left">
+        <div className="mt-16 border-t border-white/15 pt-8 text-center">
           <p className="text-xs text-primary-foreground/70">
-            &copy; {year} {tenantName}. All rights reserved.
+            &copy; {year} {tenantName}. Booking platform:{' '}
+            <span className="font-semibold text-primary-foreground">ArenaOS</span>, a product of{' '}
+            <a
+              href="https://www.wnradvisory.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-primary-foreground transition-colors duration-200 hover:underline"
+            >
+              WNR ADVISORY
+            </a>
+            .
           </p>
-          <a
-            href="https://www.wnradvisory.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-xs text-primary-foreground/80 shadow-sm transition-colors duration-200 hover:text-primary-foreground"
-          >
-            <span>Powered by</span>
-            <span className="font-semibold text-primary-foreground">
-              WnR Group
-            </span>
-          </a>
         </div>
       </div>
     </footer>
