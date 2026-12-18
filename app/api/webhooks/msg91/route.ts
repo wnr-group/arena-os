@@ -46,6 +46,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ status: 'unreadable' }, { status: 400 })
   }
 
+  // Field NAMES only (never values): lets the rollout check see whether MSG91
+  // echoes our crqid back. See docs/messaging-rollout.md.
+  const first = Array.isArray(body) ? body[0] : body
+  if (first && typeof first === 'object') console.info('[msg91-callback] fields:', Object.keys(first).slice(0, 30).join(','))
+
   const updates = parseDeliveryCallback(body)
   let unknown = 0
   try {

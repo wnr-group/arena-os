@@ -184,7 +184,7 @@ async function attempt(c: Ctx, channel: MessageChannel): Promise<AttemptResult> 
   // ── 1. hand it to the gateway. ONLY a failure of this call is a send failure.
   let sent: { providerMessageId: string }
   try {
-    sent = channel === 'whatsapp' ? await c.provider.sendWhatsApp(c.message) : await c.provider.sendSms(c.message)
+    sent = channel === 'whatsapp' ? await c.provider.sendWhatsApp({ ...c.message, clientRef: row.id }) : await c.provider.sendSms({ ...c.message, clientRef: row.id })
   } catch (e) {
     const code = e instanceof MessagingSendError ? e.code : 'unreachable'
     // Refund and mark failed in ONE transaction: both happen or neither does. A

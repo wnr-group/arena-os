@@ -14,6 +14,12 @@ export type OutboundMessage = {
   bookingRef: string
   /** Formatted in the business's timezone, e.g. "9 Dec, 6:00 PM". */
   when: string
+  /**
+   * Our own message_log id, sent to the gateway as CRQID so a delivery callback
+   * can be matched to the row even if recording the gateway's id failed.
+   * Optional: a gateway that does not echo it simply ignores it.
+   */
+  clientRef?: string
 }
 
 export type SendFailureCode = 'not_configured' | 'rejected' | 'unreachable' | 'bad_phone'
