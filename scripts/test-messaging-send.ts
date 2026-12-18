@@ -435,6 +435,22 @@ async function main() {
       check('running the sweep again changes nothing', second.settled === 0 && (await balance()) === before + 2)
     }
 
+    // E. a late failure whose SMS backup was lost with the process: the sweep sends it, once
+    {
+      const bk = await booking()
+      await send(bk, fake({ waFail: true, smsConfigured: false }).provider)
+      // The process died before the backup ran: a failed WhatsApp row, no SMS row.
+      await q(`delete from message_log where booking_id=$1 and channel='sms'`, [bk])
+      const fe = fake()
+      const swept = await sweepStalledMessages(ownerDb, { olderThanMinutes: 0, backupDeps: { db: ownerDb, provider: fe.provider } })
+      check('the sweep sends the lost SMS backup', swept.backupsSent >= 1 && fe.calls.sms >= 1 && fe.calls.wa === 0, JSON.stringify(swept))
+      const rows = await logRows(bk)
+      check('…the booking now has its SMS row', rows.some((r) => r.channel === 'sms' && r.status === 'sent'), JSON.stringify(rows))
+      const smsBefore = fe.calls.sms
+      await sweepStalledMessages(ownerDb, { olderThanMinutes: 0, backupDeps: { db: ownerDb, provider: fe.provider } })
+      check('…running the sweep again sends nothing more', fe.calls.sms === smsBefore)
+    }
+
     // ── a mixed run on a properly funded tenant: the ledger must add up ─────
     const M = (await q<{ id: string }>(`insert into tenants (slug,name,status) values ($1,$1,'active') returning id`, [`msgmix-${tag}`])).rows[0].id
     const N = (await q<{ id: string }>(`insert into tenants (slug,name,status) values ($1,$1,'active') returning id`, [`msgother-${tag}`])).rows[0].id
