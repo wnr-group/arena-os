@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 import { ChevronRight } from 'lucide-react'
 import { breadcrumbsFor } from '@/lib/nav/tenant-nav'
 
-/** Overview › Section › Page trail for the top bar, derived from the one nav config. */
+/** Dashboard › Section › Page trail for the top bar, derived from the one nav config. */
 export function Breadcrumbs() {
   const crumbs = breadcrumbsFor(usePathname())
   return (

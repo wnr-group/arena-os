@@ -44,6 +44,39 @@ assert.ok(!hrefs(ctx('owner', 'restaurant')).includes('/dashboard/sessions'))
 assert.ok(hrefs(ctx('owner', 'restaurant')).includes('/dashboard/floor'))
 assert.ok(!hrefs(ctx('owner', 'gaming_cafe')).includes('/dashboard/floor'))
 
+// Booking Management: one dropdown group for cafes, restaurants and studios; other industries keep the pages as a plain list.
+const bookingGroup = (c: NavContext) => visibleNavGroups(c).find((g) => g.id === 'booking')
+assert.deepEqual(bookingGroup(ctx('owner'))?.items.map((i) => i.label), ['Bookings', 'Sessions', 'Resources', 'Check-in Scan'])
+assert.deepEqual(bookingGroup(ctx('owner', 'restaurant'))?.items.map((i) => i.label), ['Bookings', 'Resources', 'Check-in Scan'])
+for (const ind of ['gaming_cafe', 'restaurant', 'recording_studio', 'podcast_studio', 'dance_studio']) assert.ok(bookingGroup(ctx('owner', ind))?.dropdown, `${ind} gets the dropdown`)
+assert.ok(!bookingGroup(ctx('owner', 'vr_centre'))?.dropdown && bookingGroup(ctx('owner', 'vr_centre'))?.items.length === 4)
+
+// Kitchen Management: dropdown for restaurants only; Take Order is the Tables page and is restaurant-only.
+const kitchenGroup = (c: NavContext) => visibleNavGroups(c).find((g) => g.id === 'kitchen')
+assert.deepEqual(kitchenGroup(ctx('owner', 'restaurant'))?.items.map((i) => i.label), ['Menu', 'Kitchen', 'Incoming Orders', 'Take Order'])
+assert.ok(kitchenGroup(ctx('owner', 'restaurant'))?.dropdown)
+assert.ok(!kitchenGroup(ctx('owner'))?.dropdown && !kitchenGroup(ctx('owner'))?.items.some((i) => i.label === 'Take Order'))
+
+// Configuration: one dropdown for every industry; Business Profile is owner-only, Events needs its plan module.
+const configGroup = (c: NavContext) => visibleNavGroups(c).find((g) => g.id === 'configuration')
+assert.deepEqual(configGroup(ctx('owner', 'gaming_cafe', ['module.events']))?.items.map((i) => i.label), ['Pricing & Offers', 'Working Hours', 'Business Profile', 'Memberships', 'Events', 'Payments', 'Messaging', 'Billing'])
+assert.ok(configGroup(ctx('owner'))?.dropdown && configGroup(ctx('owner', 'restaurant'))?.dropdown)
+assert.deepEqual(configGroup(ctx('manager'))?.items.map((i) => i.label), ['Pricing & Offers', 'Working Hours', 'Memberships', 'Payments', 'Messaging'])
+
+// Sidebar section order: daily work first, then people, money and insight, setup last.
+const order = visibleNavGroups(ctx('owner', 'restaurant', ['module.inventory', 'module.expenses'])).map((g) => g.id)
+const wanted = ['dashboard', 'booking', 'kitchen', 'frontdesk', 'customers', 'billing', 'team', 'finance', 'reports', 'website', 'configuration']
+assert.deepEqual(order.filter((id) => wanted.includes(id)), wanted)
+// Website sits under its own 'Website Management' heading (before Configuration), not inside it.
+assert.equal(order[order.indexOf('website') + 1], 'configuration')
+assert.deepEqual(visibleNavGroups(ctx('owner')).find((g) => g.id === 'website')?.items.map((i) => i.label), ['Website'])
+assert.deepEqual(breadcrumbsFor('/dashboard/settings/website').map((c) => c.label), ['Dashboard', 'Website Management', 'Website'])
+
+// Billing Management: a plain headed section (after Customer Management) listing Inventory, which needs its plan module.
+const billingGroup = (c: NavContext) => visibleNavGroups(c).find((g) => g.id === 'billing')
+assert.deepEqual(billingGroup(ctx('owner', 'gaming_cafe', ['module.inventory']))?.items.map((i) => i.label), ['Inventory'])
+assert.ok(billingGroup(ctx('owner', 'gaming_cafe', ['module.inventory']))?.dropdown === undefined && !billingGroup(ctx('owner')))
+
 // Longest match: exactly one active entry, parent routes don't steal children.
 const all = NAV_ITEMS
 assert.equal(resolveActiveItem('/dashboard/reports', all)?.href, '/dashboard/reports')
@@ -67,12 +100,12 @@ assert.ok(!sectionTabsFor('/dashboard/reports', ctx('owner', 'restaurant'))?.tab
 assert.equal(resolveActiveItem('/dashboard/reports/pnl', all)?.label, 'Reports')
 
 // Breadcrumbs.
-assert.deepEqual(breadcrumbsFor('/dashboard'), [{ label: 'Overview' }])
-assert.deepEqual(breadcrumbsFor('/dashboard/reports/pnl').map((c) => c.label), ['Overview', 'Reports & Insights', 'Reports', 'Profit & loss'])
-assert.deepEqual(breadcrumbsFor('/dashboard/menu/items').map((c) => c.label), ['Overview', 'Catalog', 'Menu', 'Items'])
+assert.deepEqual(breadcrumbsFor('/dashboard'), [{ label: 'Dashboard' }])
+assert.deepEqual(breadcrumbsFor('/dashboard/reports/pnl').map((c) => c.label), ['Dashboard', 'Reports & Insights', 'Reports', 'Profit & loss'])
+assert.deepEqual(breadcrumbsFor('/dashboard/menu/items').map((c) => c.label), ['Dashboard', 'Kitchen Management', 'Menu', 'Items'])
 assert.deepEqual(
   breadcrumbsFor('/dashboard/customers/0b6e5f2a-1111-4222-8333-444455556666').map((c) => c.label),
-  ['Overview', 'Customers & Offers', 'Customers', 'Details'],
+  ['Dashboard', 'Customer Management', 'Customers', 'Details'],
 )
 assert.equal(breadcrumbsFor('/dashboard/reports/pnl').at(-1)?.href, undefined)
 

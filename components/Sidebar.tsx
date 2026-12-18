@@ -14,7 +14,7 @@ type Tip = { label: string; top: number; left: number }
  * The dashboard's left navigation: section headings over a flat list of links.
  * What each member sees comes from lib/nav/tenant-nav.ts — the one nav
  * definition — filtered by role, industry and plan. One level deep, except groups
- * flagged `dropdown` (Employee), which expand in place to show their pages.
+ * flagged `dropdown` (Booking Management, Employee), which expand in place to show their pages.
  *
  * Collapsed (icons only) rows show their name in a tooltip. It is positioned
  * with `fixed` from the row's rect because the nav scrolls (`overflow-y-auto`),
@@ -42,7 +42,7 @@ export function Sidebar({
   )
   const active = useMemo(() => resolveActiveItem(pathname, groups.flatMap((g) => g.items)), [pathname, groups])
   const [tip, setTip] = useState<Tip | null>(null)
-  // Dropdown groups (Employee): closed by default, opened by the member, and
+  // Dropdown groups (Booking Management, Employee): closed by default, opened by the member, and
   // forced open whenever the current page is one of their children.
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
   useEffect(() => {
@@ -68,7 +68,7 @@ export function Sidebar({
         const open = Boolean(openGroups[group.id])
         const hasActive = Boolean(active && group.items.includes(active))
         return (
-        <div key={group.id} className="flex flex-col gap-0.5">
+        <div key={group.id} className={cn('flex flex-col gap-0.5', group.bare && gi > 0 && !collapsed && 'mt-2')}>
           {dropdown ? (
             <button
               type="button"
@@ -76,15 +76,26 @@ export function Sidebar({
               aria-expanded={open}
               aria-controls={`nav-group-${group.id}`}
               className={cn(
-                'mt-2 flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-                hasActive ? 'text-primary' : 'text-[#6b4a52] hover:bg-[rgba(139,34,66,0.07)] hover:text-primary',
+                'group mt-2 flex h-11 items-center gap-2.5 rounded-xl border px-2 text-[13px] font-semibold transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                open || hasActive
+                  ? 'border-primary/20 bg-[rgba(139,34,66,0.06)] text-primary shadow-sm'
+                  : 'border-transparent text-[#6b4a52] hover:bg-[rgba(139,34,66,0.07)] hover:text-primary',
               )}
             >
-              <dropdown.icon size={18} className="shrink-0" aria-hidden />
-              <span className="flex-1 truncate text-left">{group.label}</span>
+              <span
+                className={cn(
+                  'flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors duration-200',
+                  open || hasActive
+                    ? 'bg-gradient-to-br from-primary to-[#b8325c] text-primary-foreground shadow-md shadow-primary/30'
+                    : 'bg-[rgba(139,34,66,0.09)] text-primary',
+                )}
+              >
+                <dropdown.icon size={16} aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1 whitespace-nowrap text-left">{group.label}</span>
               <ChevronDown size={16} className={cn('shrink-0 transition-transform duration-200', open && 'rotate-180')} aria-hidden />
             </button>
-          ) : group.id === 'dashboard' ? null : collapsed ? (
+          ) : group.bare ? null : collapsed ? (
             <div aria-hidden className={cn('mx-2 border-t border-border', gi > 0 ? 'my-2' : 'mb-2')} />
           ) : (
             <p className="px-3 pb-1 pt-4 text-xs font-medium text-muted-foreground">
@@ -92,7 +103,7 @@ export function Sidebar({
             </p>
           )}
           {(!dropdown || open) && (
-          <div id={`nav-group-${group.id}`} className={cn('flex flex-col gap-0.5', dropdown && 'ml-5 border-l border-border pl-2')}>
+          <div id={`nav-group-${group.id}`} className={cn('flex flex-col gap-0.5', dropdown && 'ml-[22px] mt-1.5 border-l-2 border-primary/15 pl-2.5')}>
           {group.items.map((item) => {
             const Icon = item.icon
             const isActive = item === active
