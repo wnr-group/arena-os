@@ -55,6 +55,7 @@ export type CancelRefusal =
   | 'wrong_status'
   | 'within_cutoff'
   | 'open_orders'
+  | 'billed'
 
 /**
  * The venue's rule, or the defaults. Readable by the customer on purpose — a
@@ -214,6 +215,19 @@ export async function checkCancelEligibility(
     }
   }
 
+  // A billed booking must be refunded and voided by staff before it can be cancelled
+  // (setBookingStatus enforces the same rule on the staff side).
+  const { rows: billed } = await tx.execute<{ billed: boolean }>(
+    sql`select public.customer_booking_has_live_invoice(${bookingId}::uuid) as billed`,
+  )
+  if (billed[0]?.billed) {
+    return {
+      ok: false,
+      reason: 'billed',
+      message: 'This booking has a bill against it, so it needs to be cancelled by the venue. Please contact them.',
+    }
+  }
+
   return { ok: true, hasDeposit: meta.hasDeposit }
 }
 
@@ -227,11 +241,33 @@ export type CancelOutcome =
  * audit entry either all commit or none of them do. There is no path that
  * leaves a cancelled booking holding an active slot, and none that frees a slot
  * without cancelling.
+ *
+ * The booking row is locked first so a concurrent invoice issue cannot slip
+ * between the eligibility check and the write — see the lock below.
  */
 export async function cancelOwnBooking(
   tx: DB,
   input: { bookingId: string; tenantId: string; customerId: string },
 ): Promise<CancelOutcome> {
+  // Lock the booking row BEFORE reading eligibility. Issuing an invoice takes
+  // this same FOR UPDATE (prepareBookingBill) and only then writes the invoice,
+  // so the two serialise: if billing got there first, this waits, and the
+  // checks below — each its own statement, so each sees what billing committed
+  // — find the live invoice and refuse; if this got here first, billing waits
+  // and finds the booking cancelled. Without the lock, the "has a live invoice?"
+  // read and the UPDATE are separate steps with a window between them in which
+  // an invoice can land, leaving a cancelled booking holding a billed invoice.
+  //
+  // bookings_customer_cancel (0047) lets a customer lock only their own
+  // CONFIRMED row, so a booking in any other state locks nothing here and falls
+  // through to checkCancelEligibility, which gives the proper refusal for it.
+  await tx
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(and(eq(bookings.id, input.bookingId), eq(bookings.tenantId, input.tenantId)))
+    .for('update')
+    .limit(1)
+
   const eligibility = await checkCancelEligibility(tx, input.bookingId, input.tenantId)
   if (!eligibility.ok) return eligibility
 

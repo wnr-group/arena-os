@@ -681,6 +681,76 @@ export const rosters = pgTable(
   (t) => [unique('rosters_branch_week_key').on(t.branchId, t.weekStart)],
 )
 
+// Reusable named shifts (migration 0189). A shift snapshots these values when it is created, so
+// editing or deactivating a template never rewrites existing assignments.
+export const shiftTemplates = pgTable(
+  'shift_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    branchId: uuid('branch_id').references(() => branches.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    type: shiftType('type').notNull().default('morning'),
+    starts: time('starts').notNull(),
+    ends: time('ends').notNull(),
+    breakMinutes: integer('break_minutes').notNull().default(0),
+    breakPaid: boolean('break_paid').notNull().default(false),
+    description: text('description'),
+    color: text('color'),
+    isActive: boolean('is_active').notNull().default(true),
+    createdBy: uuid('created_by').references(() => memberships.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => memberships.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_shift_templates_tenant').on(t.tenantId, t.isActive)],
+)
+
+export const recurringSchedules = pgTable(
+  'recurring_schedules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    branchId: uuid('branch_id')
+      .notNull()
+      .references(() => branches.id, { onDelete: 'restrict' }),
+    membershipId: uuid('membership_id')
+      .notNull()
+      .references(() => memberships.id, { onDelete: 'cascade' }),
+    effectiveFrom: date('effective_from').notNull(),
+    effectiveTo: date('effective_to'),
+    status: text('status').$type<'active' | 'paused' | 'ended'>().notNull().default('active'),
+    note: text('note'),
+    createdBy: uuid('created_by').references(() => memberships.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => memberships.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_recurring_schedules_member').on(t.tenantId, t.membershipId, t.status)],
+)
+
+export const recurringScheduleDays = pgTable(
+  'recurring_schedule_days',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    scheduleId: uuid('schedule_id')
+      .notNull()
+      .references(() => recurringSchedules.id, { onDelete: 'cascade' }),
+    /** ISO weekday: 1 = Monday … 7 = Sunday. */
+    weekday: smallint('weekday').notNull(),
+    kind: text('kind').$type<'shift' | 'off'>().notNull(),
+    templateId: uuid('template_id').references(() => shiftTemplates.id, { onDelete: 'restrict' }),
+  },
+  (t) => [unique('recurring_schedule_days_schedule_id_weekday_key').on(t.scheduleId, t.weekday)],
+)
+
 export const shifts = pgTable(
   'shifts',
   {
@@ -696,13 +766,60 @@ export const shifts = pgTable(
       .references(() => memberships.id, { onDelete: 'cascade' }),
     rosterId: uuid('roster_id').references(() => rosters.id, { onDelete: 'set null' }),
     shiftDate: date('shift_date').notNull(),
-    type: shiftType('type').notNull(),
-    starts: time('starts').notNull(),
-    ends: time('ends').notNull(),
+    /** Colour family; null for a Weekly Off. */
+    type: shiftType('type'),
+    /** Null for a Weekly Off. `ends <= starts` means the shift ends the next day. */
+    starts: time('starts'),
+    ends: time('ends'),
+    /** 'work' or 'weekly_off' — a Weekly Off is a deliberate row, distinct from an empty day. */
+    kind: text('kind').$type<'work' | 'weekly_off'>().notNull().default('work'),
+    status: text('status').$type<'scheduled' | 'cancelled'>().notNull().default('scheduled'),
+    source: text('source').$type<'manual' | 'recurring' | 'copy' | 'bulk'>().notNull().default('manual'),
+    templateId: uuid('template_id').references(() => shiftTemplates.id, { onDelete: 'set null' }),
+    shiftName: text('shift_name'),
+    breakMinutes: integer('break_minutes').notNull().default(0),
+    breakPaid: boolean('break_paid').notNull().default(false),
+    note: text('note'),
+    overrideReason: text('override_reason'),
+    recurringScheduleId: uuid('recurring_schedule_id').references(() => recurringSchedules.id, {
+      onDelete: 'set null',
+    }),
+    createdBy: uuid('created_by').references(() => memberships.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => memberships.id, { onDelete: 'set null' }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: uuid('cancelled_by').references(() => memberships.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('idx_shifts_member_date').on(t.membershipId, t.shiftDate)],
+  (t) => [
+    index('idx_shifts_member_date').on(t.membershipId, t.shiftDate),
+    index('idx_shifts_branch_date').on(t.tenantId, t.branchId, t.shiftDate),
+  ],
+)
+
+// Append-only trail of every change to a shift (select + insert only for arena_app).
+export const shiftHistory = pgTable(
+  'shift_history',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    shiftId: uuid('shift_id'),
+    membershipId: uuid('membership_id'),
+    branchId: uuid('branch_id'),
+    shiftDate: date('shift_date'),
+    action: text('action').notNull(),
+    before: jsonb('before').$type<Record<string, unknown> | null>(),
+    after: jsonb('after').$type<Record<string, unknown> | null>(),
+    reason: text('reason'),
+    actorMembershipId: uuid('actor_membership_id').references(() => memberships.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_shift_history_shift').on(t.tenantId, t.shiftId, t.createdAt),
+    index('idx_shift_history_member').on(t.tenantId, t.membershipId, t.shiftDate),
+  ],
 )
 
 // ── tasks (migration 0008) ───────────────────────────────────────────────────
@@ -3964,3 +4081,86 @@ export const googleBusinessCredentialsRelations = relations(googleBusinessCreden
 export const googleReviewsRelations = relations(googleReviews, ({ one }) => ({
   tenant: one(tenants, { fields: [googleReviews.tenantId], references: [tenants.id] }),
 }))
+
+// ── messaging credits (migration 0186, M42) ──────────────────────────────────
+// Booking confirmation / cancellation messages are prepaid in credits
+// (WhatsApp 1, SMS 2). `arena_app` may read all three tables and write only
+// `owner_enabled` + `low_balance_threshold`; credits and `platform_enabled`
+// move solely on the owner connection, through the messaging_* SQL functions
+// (lib/messaging/credits.ts). Never UPDATE credit_balance directly.
+export const messagingSettings = pgTable('messaging_settings', {
+  tenantId: uuid('tenant_id')
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  /** Platform admin only. Sending needs this AND ownerEnabled. */
+  platformEnabled: boolean('platform_enabled').notNull().default(false),
+  ownerEnabled: boolean('owner_enabled').notNull().default(false),
+  lowBalanceThreshold: integer('low_balance_threshold').notNull().default(100),
+  /** The live balance. CHECK >= 0 in the database. */
+  creditBalance: integer('credit_balance').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+// One row per booking + event + channel (the idempotency key). Not
+// `notifications`: that table is the order-ready outbox and its channel enum
+// only has 'sms' — see the header of migration 0186.
+export const messageLog = pgTable(
+  'message_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    bookingId: uuid('booking_id').references(() => bookings.id, { onDelete: 'set null' }),
+    /** 'confirmed' | 'cancelled' */
+    event: text('event').notNull(),
+    /** 'whatsapp' | 'sms' */
+    channel: text('channel').notNull(),
+    /** 'queued' | 'sent' | 'delivered' | 'failed' | 'skipped' */
+    status: text('status').notNull().default('queued'),
+    skipReason: text('skip_reason'),
+    creditsCharged: integer('credits_charged').notNull().default(0),
+    recipientPhone: text('recipient_phone'),
+    providerMessageId: text('provider_message_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('uq_message_log_once')
+      .on(t.bookingId, t.event, t.channel)
+      .where(sql`${t.bookingId} is not null`),
+    index('idx_message_log_tenant').on(t.tenantId, t.createdAt.desc()),
+    index('idx_message_log_provider_id')
+      .on(t.providerMessageId)
+      .where(sql`${t.providerMessageId} is not null`),
+  ],
+)
+
+// Append-only (an UPDATE trigger refuses edits; arena_app has SELECT only).
+export const messagingCreditLedger = pgTable(
+  'messaging_credit_ledger',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    /** 'top_up' | 'adjustment' | 'reserve' | 'release' */
+    kind: text('kind').notNull(),
+    /** Signed: top_up +, reserve -, release +, adjustment either. */
+    credits: integer('credits').notNull(),
+    /** Top-ups only: rupees received for these credits. */
+    rupeesReceived: numeric('rupees_received', { precision: 12, scale: 2 }),
+    balanceAfter: integer('balance_after').notNull(),
+    /** 'platform_admin' | 'system' */
+    actorKind: text('actor_kind').notNull(),
+    actorUserId: uuid('actor_user_id'),
+    actorEmail: text('actor_email'),
+    note: text('note'),
+    messageLogId: uuid('message_log_id').references(() => messageLog.id),
+    reversesId: uuid('reverses_id').references((): AnyPgColumn => messagingCreditLedger.id),
+    idempotencyKey: text('idempotency_key'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_ledger_tenant').on(t.tenantId, t.createdAt.desc())],
+)

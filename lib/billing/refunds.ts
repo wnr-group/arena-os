@@ -10,18 +10,22 @@
  * manager must refund first. That keeps each movement of money its own
  * decision with its own audit row.
  */
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, ne, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type * as schema from '@/db/schema'
 import {
   auditLog,
+  bookings,
   invoices,
   invoiceItems,
   orderItems,
   orders,
   payments,
   refunds,
+  tenants,
 } from '@/db/schema'
+import { hasUnconsumedAdvance } from '@/lib/booking/advance-ledger'
+import { summarizeOnlineAdvance } from '@/lib/payments/deposit-settlement'
 import { paise } from './payments'
 import { reverseLoyaltyForVoidedInvoice } from './loyalty'
 import { releasePromoUse } from './promo'
@@ -289,6 +293,10 @@ export async function recordRefund(
     .where(and(eq(invoices.id, payment.invoiceId), eq(invoices.tenantId, actor.tenantId)))
     .limit(1)
 
+  if (invoice?.bookingId && paise(await outstandingCapturedForInvoice(tx, actor.tenantId, payment.invoiceId)) === 0) {
+    await clearDepositReviewIfReturned(tx, actor, invoice.bookingId, { refundId: refund.id })
+  }
+
   return {
     refundId: refund.id,
     paymentId: payment.id,
@@ -301,6 +309,116 @@ export async function recordRefund(
   }
 }
 
+/**
+ * Voiding the LAST live invoice of a booking that auto-completed on payment
+ * (completeBookingIfFullySettled — every non-restaurant vertical) would strand
+ * it: billing only accepts confirmed/checked_in, and no un-complete action
+ * exists. So put it back to the status it had before completion (checked_in if
+ * it was ever checked in, else confirmed) and clear completed_at.
+ *
+ * Slots are NOT touched: sync_booking_slot_active keeps a slot active for
+ * confirmed/checked_in/completed alike, so this transition never flips
+ * `active`. That is also why no overlap check is needed here: the reopened
+ * booking's slots were already active, and booking_slots_no_overlap (0121:
+ * `where (active and not backdated)`, not deferrable) has forbidden any other
+ * such slot from sharing their time since the day they were written. A backdated
+ * slot is exempt from the constraint by design and neither blocks nor is blocked,
+ * so there is nothing to detect for it either. Restaurants never auto-complete
+ * and are left exactly as is.
+ */
+async function reopenCompletedBookingAfterVoid(
+  tx: Db,
+  actor: AuditActor,
+  bookingId: string,
+  voidedInvoiceId: string,
+): Promise<void> {
+  const [booking] = await tx
+    .select({ status: bookings.status, checkedInAt: bookings.checkedInAt })
+    .from(bookings)
+    .where(and(eq(bookings.id, bookingId), eq(bookings.tenantId, actor.tenantId)))
+    .for('update')
+    .limit(1)
+  if (booking?.status !== 'completed') return
+
+  const [tenant] = await tx
+    .select({ industry: tenants.industry })
+    .from(tenants)
+    .where(eq(tenants.id, actor.tenantId))
+    .limit(1)
+  if (tenant?.industry === 'restaurant') return
+
+  const [stillLive] = await tx
+    .select({ id: invoices.id })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.tenantId, actor.tenantId),
+        eq(invoices.bookingId, bookingId),
+        ne(invoices.status, 'void'),
+        ne(invoices.id, voidedInvoiceId),
+      ),
+    )
+    .limit(1)
+  if (stillLive) return
+
+  const next = booking.checkedInAt ? 'checked_in' : 'confirmed'
+  await tx
+    .update(bookings)
+    .set({ status: next, completedAt: null })
+    .where(and(eq(bookings.id, bookingId), eq(bookings.tenantId, actor.tenantId)))
+
+  await writeAudit(tx, actor, {
+    action: 'booking.reopened_after_void',
+    entityType: 'booking',
+    entityId: bookingId,
+    before: { status: 'completed' },
+    after: { status: next, voided_invoice_id: voidedInvoiceId },
+  })
+}
+
+/**
+ * Clear bookings.deposit_review_required once the money it flagged has gone
+ * back (audited). The flag means "the venue holds this customer's money and
+ * owes a refund", so it only drops when NOTHING is still held for the booking:
+ * no paid online deposit missing from every payments row (summarizeOnlineAdvance
+ * .unapplied — a deposit on an invoice is accounted for and refunded through
+ * that invoice) and no unconsumed advance tender. Otherwise a refund of one
+ * invoice would hide a different, still-owed deposit.
+ */
+async function clearDepositReviewIfReturned(
+  tx: Db,
+  actor: AuditActor,
+  bookingId: string,
+  cause: { refundId?: string; voidedInvoiceId?: string },
+): Promise<void> {
+  if ((await summarizeOnlineAdvance(tx, actor.tenantId, bookingId)).unapplied > 0) return
+  if (await hasUnconsumedAdvance(tx, actor.tenantId, bookingId)) return
+
+  const [cleared] = await tx
+    .update(bookings)
+    .set({ depositReviewRequired: false })
+    .where(
+      and(
+        eq(bookings.id, bookingId),
+        eq(bookings.tenantId, actor.tenantId),
+        eq(bookings.depositReviewRequired, true),
+      ),
+    )
+    .returning({ id: bookings.id })
+  if (!cleared) return
+  await writeAudit(tx, actor, {
+    action: 'booking.deposit_review_cleared',
+    entityType: 'booking',
+    entityId: cleared.id,
+    before: { deposit_review_required: true },
+    after: {
+      deposit_review_required: false,
+      ...(cause.refundId ? { refund_id: cause.refundId } : {}),
+      ...(cause.voidedInvoiceId ? { voided_invoice_id: cause.voidedInvoiceId } : {}),
+    },
+  })
+}
+
 export type VoidInvoiceInput = { invoiceId: string; reason: string }
 
 export type VoidedInvoice = {
@@ -308,6 +426,101 @@ export type VoidedInvoice = {
   invoiceNumber: string
   bookingId: string | null
   previousStatus: string
+}
+
+/**
+ * Which billed orders go back to 'open' when `invoice` is voided.
+ *
+ * A booking has one live billing episode: a single invoice, or the checks of
+ * one split bill. An order must reopen only when NO other live invoice still
+ * covers it — otherwise it could be edited or billed a second time while a
+ * paid check still stands for it.
+ *
+ *   - No other live invoice remains (a single bill, or the LAST live check of
+ *     a split): every billed order of the booking reopens. This also covers an
+ *     even split, whose checks carry no per-order lines at all.
+ *   - Other live checks remain (split bill): an order reopens only if its lines
+ *     sit on this check alone. It stays billed if another live check carries
+ *     any of its lines (item / seat modes), or if any of its active lines is on
+ *     no check of the group (pooled and spread across every check as shared
+ *     adjustments — the even mode and seat mode's un-tagged items).
+ */
+async function ordersToReopenAfterVoid(
+  tx: Db,
+  tenantId: string,
+  invoice: { id: string; bookingId: string | null; billGroupId: string | null },
+  foodSourceIds: string[],
+): Promise<string[]> {
+  const fromThisInvoice = foodSourceIds.length
+    ? (
+        await tx
+          .selectDistinct({ orderId: orderItems.orderId })
+          .from(orderItems)
+          .where(and(eq(orderItems.tenantId, tenantId), inArray(orderItems.id, foodSourceIds)))
+      ).map((o) => o.orderId)
+    : []
+
+  if (!invoice.bookingId) return fromThisInvoice
+
+  const others = await tx
+    .select({ id: invoices.id })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.tenantId, tenantId),
+        eq(invoices.bookingId, invoice.bookingId),
+        ne(invoices.status, 'void'),
+        ne(invoices.id, invoice.id),
+      ),
+    )
+
+  if (others.length === 0) {
+    const billed = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.tenantId, tenantId), eq(orders.bookingId, invoice.bookingId), eq(orders.status, 'billed')))
+    return [...new Set([...fromThisInvoice, ...billed.map((o) => o.id)])]
+  }
+
+  if (fromThisInvoice.length === 0) return []
+
+  // Lines carried by the OTHER live checks, and by any check of the group at all.
+  const coveredByOthers = new Set(
+    (
+      await tx
+        .select({ sourceId: invoiceItems.sourceId })
+        .from(invoiceItems)
+        .where(and(eq(invoiceItems.tenantId, tenantId), inArray(invoiceItems.invoiceId, others.map((o) => o.id))))
+    )
+      .map((r) => r.sourceId)
+      .filter((id): id is string => id !== null),
+  )
+  const onAnyCheck = new Set(foodSourceIds)
+  for (const id of coveredByOthers) onAnyCheck.add(id)
+  if (invoice.billGroupId) {
+    const groupRows = await tx
+      .select({ sourceId: invoiceItems.sourceId })
+      .from(invoiceItems)
+      .innerJoin(invoices, eq(invoices.id, invoiceItems.invoiceId))
+      .where(and(eq(invoiceItems.tenantId, tenantId), eq(invoices.billGroupId, invoice.billGroupId)))
+    for (const r of groupRows) if (r.sourceId) onAnyCheck.add(r.sourceId)
+  }
+
+  const lines = await tx
+    .select({ id: orderItems.id, orderId: orderItems.orderId })
+    .from(orderItems)
+    .where(
+      and(
+        eq(orderItems.tenantId, tenantId),
+        inArray(orderItems.orderId, fromThisInvoice),
+        eq(orderItems.voidStatus, 'active'),
+      ),
+    )
+  const blocked = new Set<string>()
+  for (const l of lines) {
+    if (coveredByOthers.has(l.id) || !onAnyCheck.has(l.id)) blocked.add(l.orderId)
+  }
+  return fromThisInvoice.filter((id) => !blocked.has(id))
 }
 
 /**
@@ -330,6 +543,7 @@ export async function voidInvoiceRecord(
       total: invoices.total,
       bookingId: invoices.bookingId,
       promoCodeId: invoices.promoCodeId,
+      billGroupId: invoices.billGroupId,
     })
     .from(invoices)
     .where(and(eq(invoices.id, input.invoiceId), eq(invoices.tenantId, actor.tenantId)))
@@ -388,21 +602,15 @@ export async function voidInvoiceRecord(
     .map((i) => i.sourceId)
     .filter((id): id is string => id !== null)
 
-  if (foodSourceIds.length > 0) {
-    const billedOrders = await tx
-      .selectDistinct({ orderId: orderItems.orderId })
-      .from(orderItems)
-      .where(and(eq(orderItems.tenantId, actor.tenantId), inArray(orderItems.id, foodSourceIds)))
+  const orderIdsToReopen = await ordersToReopenAfterVoid(tx, actor.tenantId, invoice, foodSourceIds)
+  if (orderIdsToReopen.length > 0) {
     await tx
       .update(orders)
       .set({ status: 'open' })
       .where(
         and(
           eq(orders.tenantId, actor.tenantId),
-          inArray(
-            orders.id,
-            billedOrders.map((o) => o.orderId),
-          ),
+          inArray(orders.id, orderIdsToReopen),
           eq(orders.status, 'billed'),
         ),
       )
@@ -421,6 +629,18 @@ export async function voidInvoiceRecord(
     .set({ invoiceId: null })
     .where(and(eq(orders.tenantId, actor.tenantId), eq(orders.invoiceId, invoice.id), eq(orders.orderType, 'counter')))
     .returning({ id: orders.id })
+  if (detached.length === 0 && invoice.promoCodeId) {
+    // A booking (or split-check) invoice: the use it consumed goes back too, so
+    // a re-bill can take the promo again and the counted uses stay correct.
+    await releasePromoUse(tx, actor.tenantId, invoice.promoCodeId)
+    await writeAudit(tx, actor, {
+      action: 'invoice.promo_use_released',
+      entityType: 'invoice',
+      entityId: invoice.id,
+      before: { promo_code_id: invoice.promoCodeId },
+      after: { promo_use_released: true },
+    })
+  }
   if (detached.length > 0) {
     if (invoice.promoCodeId) await releasePromoUse(tx, actor.tenantId, invoice.promoCodeId)
     for (const o of detached) {
@@ -432,6 +652,11 @@ export async function voidInvoiceRecord(
         after: { invoice_id: null, promo_use_released: Boolean(invoice.promoCodeId), reason },
       })
     }
+  }
+
+  if (invoice.bookingId) {
+    await reopenCompletedBookingAfterVoid(tx, actor, invoice.bookingId, invoice.id)
+    await clearDepositReviewIfReturned(tx, actor, invoice.bookingId, { voidedInvoiceId: invoice.id })
   }
 
   await writeAudit(tx, actor, {

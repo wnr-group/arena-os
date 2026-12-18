@@ -66,8 +66,8 @@ export async function upsertMenuCategory(input: z.input<typeof categoryInput>): 
         })
       }
     })
-    revalidatePath('/menu/categories')
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/categories')
+    revalidatePath('/dashboard/menu/items')
     return {}
   } catch (e) {
     return fail(e)
@@ -80,8 +80,8 @@ export async function deleteMenuCategory(id: string): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       tx.delete(menuCategories).where(and(eq(menuCategories.id, id), eq(menuCategories.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/menu/categories')
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/categories')
+    revalidatePath('/dashboard/menu/items')
     return {}
   } catch (e) {
     return fail(e) // restrict violation if items still reference this category
@@ -203,7 +203,7 @@ export async function upsertMenuItem(input: z.input<typeof menuItemInput>): Prom
 
       return id
     })
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/items')
     return { id: itemId }
   } catch (e) {
     return fail(e)
@@ -263,10 +263,10 @@ export async function setMenuItemAvailability(input: z.input<typeof availability
       return rows
     })
     if (updated.length === 0) return { error: 'Item not found, or it is hidden from the menu.' }
-    revalidatePath('/menu/items')
-    revalidatePath('/kitchen')
-    revalidatePath('/floor')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/menu/items')
+    revalidatePath('/dashboard/kitchen')
+    revalidatePath('/dashboard/floor')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -286,7 +286,7 @@ export async function deleteMenuItem(id: string): Promise<Result> {
       return existing
     })
     if (row) void deleteImage(row.imageUrl, ctx.tenant.id)
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/items')
     return {}
   } catch (e) {
     return fail(e)

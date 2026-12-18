@@ -141,7 +141,7 @@ export async function updateLoyaltySettings(input: LoyaltySettingsInput): Promis
         })
     })
 
-    revalidatePath('/settings/loyalty')
+    revalidatePath('/dashboard/settings/loyalty')
 
     return { success: true }
   } catch (e) {

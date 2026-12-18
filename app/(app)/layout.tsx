@@ -4,11 +4,11 @@ import { getCurrentUser } from '@/lib/auth/session'
 import { getActiveContext } from '@/lib/tenant/context'
 import { ROLE_LABELS, canManageWalkins } from '@/lib/auth/roles'
 import { signOut } from '@/lib/actions/auth'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { getWebsiteSettings } from '@/lib/website/data'
 import { AppShell } from '@/components/AppShell'
 import { withUser } from '@/db'
 import { branches } from '@/db/schema'
+import { getEnabledNavModules } from '@/lib/nav/enabled-modules'
 
 const INDUSTRY_LABELS: Record<string, string> = {
   gaming_cafe: 'Gaming Cafe',
@@ -74,7 +74,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // Nav entries that need a plan module are hidden when the plan lacks it.
   // Presentation only — each page and action still enforces the entitlement.
-  const enabledModules = (await hasEntitlement(ctx, 'module.expenses')) ? ['module.expenses'] : []
+  const enabledModules = await getEnabledNavModules(ctx)
 
   return (
     // Merge note: the responsive AppShell (from main) replaced the inline

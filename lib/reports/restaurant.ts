@@ -2,7 +2,6 @@ import 'server-only'
 import { sql, type SQL } from 'drizzle-orm'
 import { withUser } from '@/db'
 import type { ActiveContext } from '@/lib/tenant/context'
-import { requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { ReportAccessError } from './daily-revenue'
 import { getSalesReport, type FoodSalesRow } from './sales'
@@ -43,7 +42,7 @@ import {
  * Counter / takeaway orders with no table are not table service and are not
  * in these figures.
  *
- * Owner/manager only, restaurant tenants only, `module.reports` plan — all
+ * Owner/manager only, restaurant tenants only — all
  * enforced here so calling the reader directly cannot skip them.
  */
 
@@ -191,7 +190,6 @@ export async function getRestaurantReport(
 ): Promise<RestaurantReport> {
   if (!isManager(ctx.role)) throw new ReportAccessError('Only owners and managers can view reports.')
   if (ctx.tenant.industry !== 'restaurant') throw new ReportAccessError('Restaurant reports are for restaurant venues.')
-  await requireEntitlement(ctx, 'module.reports')
 
   const { range, branchId } = options
   const tenantId = ctx.tenant.id

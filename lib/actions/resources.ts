@@ -201,13 +201,13 @@ export async function upsertResourceType(input: z.input<typeof resourceTypeInput
       }
     })
     if (oldImageUrl) void deleteImage(oldImageUrl, ctx.tenant.id)
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     // A type's own rate/pricingMode/minPlayers feed straight into the New
     // Booking wizard (listResources() joins resourceTypes) — without this,
     // switching a type to per_head here left the wizard showing stale data
     // (no Players field) until a hard reload, same reasoning upsertResource
     // below already applies to a single unit's own rate/status.
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -227,7 +227,7 @@ export async function deleteResourceType(id: string): Promise<Result> {
       return existing
     })
     if (row) void deleteImage(row.imageUrl, ctx.tenant.id)
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     return {}
   } catch (e) {
     return fail(e) // e.g. restrict violation if resources reference it
@@ -336,8 +336,8 @@ export async function upsertResource(input: z.input<typeof resourceInput>): Prom
       }
     })
     if (oldImageUrl) void deleteImage(oldImageUrl, ctx.tenant.id)
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -388,8 +388,8 @@ export async function deleteResource(id: string): Promise<Result> {
       void deleteImage(row.imageUrl, ctx.tenant.id)
       await deleteImages(row.setupImageUrls, ctx.tenant.id)
     }
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -469,11 +469,11 @@ export async function upsertResourceSetup(input: z.input<typeof resourceSetupInp
         await tx.insert(resourceSetups).values(values)
       }
     })
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     // A setup feeds straight into the New Booking wizard's setup picker
     // (M24 #4) — same reasoning upsertResource/upsertResourceType already
     // apply to their own rate/status changes.
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -494,8 +494,8 @@ export async function deleteResourceSetup(id: string): Promise<Result> {
       return images.map((i) => i.url)
     })
     await deleteImages(urls, ctx.tenant.id)
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     revalidateSetupPages()
     return {}
   } catch (e) {
@@ -619,7 +619,7 @@ export async function uploadSetupImage(
       return row
     })
     uploadedUrl = null // persisted — no longer an orphan candidate
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     revalidateSetupPages()
     return { id: saved.id, url, position: saved.position }
   } catch (e) {
@@ -661,7 +661,7 @@ export async function removeSetupImage(imageId: string): Promise<Result> {
       return img.url
     })
     await deleteImages([removedUrl], ctx.tenant.id)
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     revalidateSetupPages()
     return {}
   } catch (e) {
@@ -700,7 +700,7 @@ export async function reorderSetupImages(setupId: string, orderedImageIds: strin
         .insert(resourceSetupImages)
         .values(v.orderedImageIds.map((imageId, i) => ({ ...byId.get(imageId)!, position: i + 1 })))
     })
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     revalidateSetupPages()
     return {}
   } catch (e) {
@@ -779,8 +779,8 @@ export async function upsertHolidayRate(input: z.input<typeof holidayRateInput>)
           })
       }
     })
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -793,8 +793,8 @@ export async function deleteHolidayRate(id: string): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       tx.delete(holidayRates).where(and(eq(holidayRates.id, id), eq(holidayRates.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -846,8 +846,8 @@ export async function saveWorkingHours(input: z.input<typeof hoursInput>): Promi
           })
       }
     })
-    revalidatePath('/settings/hours')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/hours')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -876,8 +876,8 @@ export async function saveWeekendDays(input: number[]): Promise<Result> {
         .values({ tenantId: ctx.tenant.id, weekendDays: days })
         .onConflictDoUpdate({ target: businessProfiles.tenantId, set: { weekendDays: days } }),
     )
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)

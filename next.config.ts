@@ -46,9 +46,45 @@ const securityHeaders = [
     : []),
 ]
 
+// Every staff page lives under /dashboard (e.g. /dashboard/bookings). These are
+// the pre-move URLs; they still arrive from bookmarks, old emails and printed
+// QR codes, so send them to the new location. Temporary (307) so a mistake here
+// is never cached by a browser.
+const MOVED_UNDER_DASHBOARD = [
+  'attendance',
+  'bookings',
+  'customers',
+  'expenses',
+  'floor',
+  'income',
+  'inventory',
+  'invoices',
+  'kitchen',
+  'menu',
+  'orders',
+  'payslips',
+  'performance',
+  'pos',
+  'reports',
+  'reservations',
+  'roster',
+  'sessions',
+  'settings',
+  'tab',
+  'tasks',
+  'waitlist',
+]
+
 const nextConfig: NextConfig = {
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }]
+  },
+  async redirects() {
+    return MOVED_UNDER_DASHBOARD.map((route) => ({
+      source: `/${route}/:path*`,
+      destination: `/dashboard/${route}/:path*`,
+      permanent: false,
+    }))
   },
   // The staff app is always reached on a tenant subdomain (demo.lvh.me:3000),
   // which Next treats as cross-origin to the dev server and blocks — so HMR

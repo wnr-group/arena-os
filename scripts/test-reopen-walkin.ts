@@ -202,6 +202,44 @@ async function main() {
   const afterReopen4 = await slotOf(start4.bookingId)
   check('…nothing changed on the walk-in\'s own slot', afterReopen4.ends_at !== null)
 
+  // ══ 4b. timed: a later booking on the same station is untouched by a reopen ══
+  console.log('\n── timed reopen leaves a later booking alone ──')
+  const stationE = await makeStation('PS5-E')
+  const start4b = await startWalkin({ branchId, resourceId: stationE, phone: '9000000044', startAt: new Date().toISOString(), mode: 'timed', durationMin: 60 })
+  if (!start4b.bookingId) throw new Error(`start failed: ${start4b.error}`)
+  const committed4b = await slotOf(start4b.bookingId)
+  await checkoutWalkin({ bookingId: start4b.bookingId })
+
+  const laterStart = new Date()
+  laterStart.setUTCDate(laterStart.getUTCDate() + 1)
+  const laterStop = new Date(laterStart.getTime() + 60 * 60_000)
+  const laterBooking = await owner.query<{ id: string }>(
+    `insert into bookings (tenant_id,branch_id,booking_number,status,source,channel) values ($1,$2,$3,'confirmed','staff','reserved') returning id`,
+    [tenantId, branchId, `RW-${tag}-LAT`],
+  )
+  await owner.query(
+    `insert into booking_slots (tenant_id,booking_id,resource_id,starts_at,ends_at,resource_name,resource_type_name)
+     values ($1,$2,$3,$4,$5,'PS5-E','PS5 Station')`,
+    [tenantId, laterBooking.rows[0].id, stationE, laterStart.toISOString(), laterStop.toISOString()],
+  )
+  const reopen4b = await reopenWalkin(start4b.bookingId)
+  check('timed reopen succeeds with a later booking on the same station', !reopen4b.error, reopen4b)
+  check('…the walk-in is back to its committed end', (await slotOf(start4b.bookingId)).ends_at?.getTime() === committed4b.ends_at?.getTime())
+  const laterAfter = await owner.query<{ starts_at: Date; ends_at: Date; active: boolean }>(
+    `select starts_at, ends_at, active from booking_slots where booking_id=$1`,
+    [laterBooking.rows[0].id],
+  )
+  check(
+    '…and the later booking is untouched: same times, still active, still confirmed',
+    laterAfter.rows.length === 1 &&
+      laterAfter.rows[0].active === true &&
+      laterAfter.rows[0].starts_at.getTime() === laterStart.getTime() &&
+      laterAfter.rows[0].ends_at.getTime() === laterStop.getTime(),
+    laterAfter.rows,
+  )
+  const laterStatus = await owner.query<{ status: string }>(`select status from bookings where id=$1`, [laterBooking.rows[0].id])
+  check('…its booking status is unchanged', laterStatus.rows[0].status === 'confirmed', laterStatus.rows)
+
   // ══ 5. cross-tenant fail-closed ════════════════════════════════════════════
   console.log('\n── cross-tenant fail-closed ──')
   const other = await owner.query<{ id: string }>(

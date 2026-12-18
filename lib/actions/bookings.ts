@@ -1,15 +1,16 @@
 'use server'
 
+import { dispatchBookingMessage } from '@/lib/messaging/dispatch'
 import { revalidatePath } from 'next/cache'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { POS_PAYMENT_METHODS } from '@/lib/billing/payments'
 import { withUser } from '@/db'
 import { bookings, bookingSlots, paymentIntents } from '@/db/schema'
-import { hasUnconsumedAdvance } from '@/lib/booking/advance-ledger'
+import { advancePaidTotal, hasUnconsumedAdvance } from '@/lib/booking/advance-ledger'
 import { sweepTenantHolds } from '@/lib/booking/payment-hold'
 import { GridRefusedError, resolveGridOverride } from '@/lib/booking/slot-grid'
-import { writeAudit } from '@/lib/billing/invoice'
+import { findLiveBilling, writeAudit } from '@/lib/billing/invoice'
 import { planReschedule, rescheduleBookingCore } from '@/lib/booking/reschedule'
 import { maxAdvanceDaysOrDefault, slotStepOrDefault } from '@/lib/booking/settings-server'
 import { todayInZone } from '@/lib/booking/time'
@@ -167,7 +168,8 @@ export async function createBooking(input: z.input<typeof createInput>): Promise
       return created
     })
 
-    revalidatePath('/bookings')
+    dispatchBookingMessage(result.id, 'confirmed')
+    revalidatePath('/dashboard/bookings')
     return { bookingId: result.id, bookingNumber: result.bookingNumber }
   } catch (e) {
     return fail(e)
@@ -302,7 +304,9 @@ export async function startWalkin(input: z.input<typeof startWalkinInput>): Prom
       ),
     )
 
-    revalidatePath('/bookings')
+    // Sent only when the walk-in left a phone number (the sender no-ops otherwise).
+    dispatchBookingMessage(result.id, 'confirmed')
+    revalidatePath('/dashboard/bookings')
     return { bookingId: result.id, bookingNumber: result.bookingNumber }
   } catch (e) {
     return fail(e)
@@ -450,8 +454,8 @@ export async function checkoutWalkin(input: z.input<typeof checkoutWalkinInput>)
       checkoutWalkinCore(tx, { tenantId: ctx.tenant.id, timezone: ctx.tenant.timezone, membershipId: ctx.membershipId }, v),
     )
 
-    revalidatePath('/bookings')
-    revalidatePath(`/pos/${result.bookingId}`)
+    revalidatePath('/dashboard/bookings')
+    revalidatePath(`/dashboard/pos/${result.bookingId}`)
     return { bookingId: result.bookingId, total: result.total }
   } catch (e) {
     return fail(e)
@@ -486,7 +490,7 @@ export async function extendWalkin(input: z.input<typeof extendWalkinInput>): Pr
 
     const result = await withUser(ctx.user.id, (tx) => extendWalkinCore(tx, { tenantId: ctx.tenant.id }, v))
 
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return result
   } catch (e) {
     // 23P01 here specifically means the extension would now overlap
@@ -532,7 +536,7 @@ export async function correctWalkinEndTime(
       correctWalkinEndTimeCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
 
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return result
   } catch (e) {
     // 23P01: a LATER end would now overlap another booking on this device
@@ -564,8 +568,8 @@ export async function reopenWalkin(bookingId: string): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       reopenWalkinCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, bookingId),
     )
-    revalidatePath('/bookings')
-    revalidatePath('/sessions')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/sessions')
     return {}
   } catch (e) {
     return fail(e)
@@ -658,7 +662,8 @@ export async function seatTable(input: z.input<typeof seatTableInput>): Promise<
       ),
     )
 
-    revalidatePath('/floor')
+    dispatchBookingMessage(result.id, 'confirmed')
+    revalidatePath('/dashboard/floor')
     return { bookingId: result.id, bookingNumber: result.bookingNumber }
   } catch (e) {
     // M20: the one failure the floor answers with a "seat anyway" button.
@@ -685,7 +690,7 @@ export async function requestBill(bookingId: string): Promise<Result> {
       throw new AuthError('Table service is not enabled for this business.')
     }
     await withUser(ctx.user.id, (tx) => requestBillCore(tx, { tenantId: ctx.tenant.id }, bookingId))
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)
@@ -711,7 +716,7 @@ export async function transferTable(input: z.input<typeof transferTableInput>): 
     await withUser(ctx.user.id, (tx) =>
       transferTableCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     if (e instanceof ReservationConflictError) return { error: e.message, reservationConflict: true }
@@ -737,7 +742,7 @@ export async function mergeTables(input: z.input<typeof mergeTablesInput>): Prom
     await withUser(ctx.user.id, (tx) =>
       mergeTablesCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)
@@ -769,7 +774,7 @@ export async function splitTable(input: z.input<typeof splitTableInput>): Promis
     const result = await withUser(ctx.user.id, (tx) =>
       splitTableCore(tx, { tenantId: ctx.tenant.id, timezone: ctx.tenant.timezone, membershipId: ctx.membershipId }, v),
     )
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/floor')
     return { bookingId: result.id, bookingNumber: result.bookingNumber }
   } catch (e) {
     if (e instanceof ReservationConflictError) return { error: e.message, reservationConflict: true }
@@ -825,6 +830,9 @@ export async function setBookingStatus<S extends BookingStatus>(
     const ctx = await requireContext()
     const now = new Date()
     const set: Partial<typeof bookings.$inferInsert> = { status }
+    // Set below, inside the transaction, only when THIS call cancelled a booking
+    // the customer had been told was confirmed.
+    let notifyCancelled = false
     if (status === 'checked_in') set.checkedInAt = now
     else if (status === 'completed') set.completedAt = now
     else if (status === 'cancelled') {
@@ -844,13 +852,14 @@ export async function setBookingStatus<S extends BookingStatus>(
       // M36 #3: an unpaid online booking is held, not confirmed — staff can
       // cancel it (to free the slot) but cannot check it in, complete it or
       // mark it no-show until the webhook confirms the payment.
+      const [before] = await tx
+        .select({ status: bookings.status })
+        .from(bookings)
+        .where(and(eq(bookings.id, id), eq(bookings.tenantId, ctx.tenant.id)))
+        .limit(1)
+      if (!before) throw new BookingError('Booking not found.')
       if (status !== 'cancelled') {
-        const [cur] = await tx
-          .select({ status: bookings.status })
-          .from(bookings)
-          .where(and(eq(bookings.id, id), eq(bookings.tenantId, ctx.tenant.id)))
-          .limit(1)
-        if (cur?.status === 'pending_payment') {
+        if (before.status === 'pending_payment') {
           throw new BookingError('This booking is awaiting the customer’s online payment — it can only be cancelled until the payment arrives.')
         }
       }
@@ -907,6 +916,19 @@ export async function setBookingStatus<S extends BookingStatus>(
           .limit(1)
         if (locked?.status === 'cancelled') return
 
+        // A live (non-void) invoice means the booking has been billed, usually
+        // paid. Cancelling it would leave a live invoice for a booking that never
+        // happened, so refuse and send staff to the refund -> void flow, which is
+        // manager-only and audited on its own (lib/actions/refunds.ts).
+        if (await findLiveBilling(tx, ctx.tenant.id, id)) {
+          throw new BookingError(
+            'This booking has a bill. Refund its payments and void the invoice first, then cancel the booking.',
+          )
+        }
+
+        // An unpaid online hold was never confirmed to the customer: nothing to retract.
+        notifyCancelled = locked?.status !== 'pending_payment'
+
         // A paid online deposit is money the venue now owes back, whatever the
         // industry or amount — same flag the customer portal cancel raises
         // (lib/portal/cancel.ts). Over-flagging is safe; under-flagging is not.
@@ -923,6 +945,13 @@ export async function setBookingStatus<S extends BookingStatus>(
           )
           .limit(1)
         if (paid) set.depositReviewRequired = true
+
+        // Cancelling a booking that holds the customer's money (an online deposit
+        // or a cash/card/UPI advance) commits the venue to a refund, so it is a
+        // manager decision — a cashier cannot walk a paid booking away.
+        if (!isManager(ctx.role) && (paid || (await advancePaidTotal(tx, ctx.tenant.id, id)) > 0)) {
+          throw new BookingError('Only a manager can cancel a booking that has been paid for.')
+        }
       }
 
       // M26 #6: mirror the online-deposit safety net (lib/portal/cancel.ts's
@@ -948,6 +977,19 @@ export async function setBookingStatus<S extends BookingStatus>(
 
       await tx.update(bookings).set(set).where(and(eq(bookings.id, id), eq(bookings.tenantId, ctx.tenant.id)))
 
+      await writeAudit(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, {
+        action: `booking.${status}`,
+        entityType: 'booking',
+        entityId: id,
+        before: { status: before?.status ?? null },
+        after: {
+          status,
+          ...(status === 'cancelled'
+            ? { reason: set.cancellationReason, deposit_review_required: set.depositReviewRequired ?? false }
+            : {}),
+        },
+      })
+
       // Cancelling a booking must not leave the kitchen cooking for it, or a
       // food order sitting there waiting to be billed for a booking that
       // never happened — same transaction, so the booking and its orders
@@ -956,9 +998,10 @@ export async function setBookingStatus<S extends BookingStatus>(
         await cancelOpenOrdersForBooking(tx, { tenantId: ctx.tenant.id }, id)
       }
     })
-    revalidatePath('/bookings')
-    revalidatePath('/kitchen')
-    revalidatePath('/floor')
+    if (notifyCancelled) dispatchBookingMessage(id, 'cancelled')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/kitchen')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)
@@ -982,7 +1025,7 @@ export async function undoCheckIn(id: string): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       undoCheckInCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, id),
     )
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -1193,9 +1236,9 @@ export async function rescheduleBooking(raw: z.input<typeof rescheduleInput>): P
         timeZone: ctx.tenant.timezone,
       })
     }
-    revalidatePath('/bookings')
-    revalidatePath('/sessions')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/sessions')
+    revalidatePath('/dashboard/floor')
     return { newTotal: plan.newTotal.toFixed(2) }
   } catch (e) {
     return fail(e)
@@ -1268,7 +1311,7 @@ export async function checkInBookingByToken(raw: string): Promise<CheckInResult>
 
     if (!result) return { error: 'No booking found for that code.' }
 
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return {
       booking: {
         bookingNumber: result.row.bookingNumber,

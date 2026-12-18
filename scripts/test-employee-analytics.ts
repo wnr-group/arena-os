@@ -97,6 +97,7 @@ async function main() {
     await owner.query('delete from invoices where tenant_id=$1', [T.tenantId])
     await owner.query('delete from bookings where tenant_id=$1', [T.tenantId])
     await owner.query('delete from attendance where tenant_id=$1', [T.tenantId])
+    await owner.query('delete from shifts where tenant_id=$1', [T.tenantId])
   }
   for (const T of Object.values(tenants)) await wipe(T)
 
@@ -202,6 +203,117 @@ async function main() {
     const rows = await getEmployeeAnalytics(ctxFor(I, mgr, 'manager'), '2045-03-10', '2045-03-12')
     check('other tenant’s payments/bookings never counted', rows.reduce((s, r) => s + r.salesCollected, 0) === 300)
     check('other tenant’s members never listed', !rows.some((r) => r.membershipId === c.membershipId))
+  }
+
+  // ══ 2b. refunds (M44 #5) ═════════════════════════════════════════════════
+  console.log('\n── refunds ──')
+  {
+    const T = tenants.ist
+    const day = '2045-06-10'
+    const later = '2045-06-12'
+    const cashier = cashierOf('ist')
+    const recep = users.ist.find((u) => u.role === 'receptionist')!
+    const mgr = users.ist.find((u) => u.role === 'manager')!
+    const read = async (from: string, to: string) => {
+      const rows = await getEmployeeAnalytics(ctxFor(T, mgr, 'manager'), from, to)
+      return (id: string) => rows.find((r) => r.membershipId === id)!.salesCollected
+    }
+    async function payOn(invoiceId: string, by: string, when: Date, amount: string, status = 'captured') {
+      const r = await owner.query<{ id: string }>(
+        `insert into payments (tenant_id,branch_id,invoice_id,method,amount,status,collected_by,created_at)
+         values ($1,$2,$3,'cash',$4,$5,$6,$7) returning id`,
+        [T.tenantId, T.branchId, invoiceId, amount, status, by, when],
+      )
+      return r.rows[0].id
+    }
+    const refund = (paymentId: string, amount: string, when: Date, by: string) =>
+      owner.query(
+        `insert into refunds (tenant_id,payment_id,amount,created_by,created_at) values ($1,$2,$3,$4,$5)`,
+        [T.tenantId, paymentId, amount, by, when],
+      )
+
+    // Partial refund: payment stays 'captured' at its full amount; cashier nets 100 − 30.
+    const pPartial = await payOn(await invoice(T), cashier.membershipId, at(T, day, '10:00'), '100.00')
+    await refund(pPartial, '30.00', at(T, day, '11:00'), mgr.membershipId)
+    let get = await read(day, day)
+    check('partial refund is subtracted (100 − 30)', get(cashier.membershipId) === 70)
+    check('refund issuer (manager) is not charged', get(mgr.membershipId) === 0)
+
+    // Full refund: payment flipped to 'refunded'; nets to 0, not dropped-then-uncounted.
+    const pFull = await payOn(await invoice(T), cashier.membershipId, at(T, day, '12:00'), '200.00', 'refunded')
+    await refund(pFull, '200.00', at(T, day, '13:00'), mgr.membershipId)
+    get = await read(day, day)
+    check('full refund nets to zero (70 + 200 − 200)', get(cashier.membershipId) === 70)
+
+    // Two cashiers on one bill: each keeps their own tender; a refund of one's payment hits only them.
+    const inv = await invoice(T)
+    const pA = await payOn(inv, cashier.membershipId, at(T, day, '14:00'), '60.00')
+    const pB = await payOn(inv, recep.membershipId, at(T, day, '14:05'), '40.00')
+    await refund(pB, '15.00', at(T, day, '14:30'), cashier.membershipId) // issued by A, charged to B
+    get = await read(day, day)
+    check('two cashiers: A keeps own tender (70 + 60)', get(cashier.membershipId) === 130)
+    check('two cashiers: refund charged to original collector B (40 − 15)', get(recep.membershipId) === 25)
+    void pA
+
+    // Collector stays the original cashier when the refund lands in a later range.
+    await refund(pPartial, '20.00', at(T, later, '09:00'), recep.membershipId)
+    get = await read(later, later)
+    check('later refund is charged to the original cashier, as a negative in its own range', get(cashier.membershipId) === -20 && get(recep.membershipId) === 0)
+    get = await read(day, later)
+    check('range spanning both: 130 − 20', get(cashier.membershipId) === 110)
+  }
+
+  // ══ 2c. days absent (rostered, no clock-in) ═══════════════════════════════
+  console.log('\n── days absent ──')
+  {
+    const T = tenants.ist
+    const c = cashierOf('ist')
+    const mgr = users.ist.find((u) => u.role === 'manager')!
+    const mon = '2020-02-03'
+    const shift = (date: string, kind: string, status = 'scheduled') =>
+      owner.query(
+        `insert into shifts (tenant_id,branch_id,membership_id,shift_date,kind,status,type,starts,ends,shift_name)
+         values ($1,$2,$3,$4,$5,$6,'morning',$7,$8,'Morning')`,
+        [T.tenantId, T.branchId, c.membershipId, date, kind, status, kind === 'work' ? '09:00' : null, kind === 'work' ? '17:00' : null],
+      )
+    const clock = (date: string, withClockIn: boolean) =>
+      owner.query(
+        `insert into attendance (tenant_id,branch_id,membership_id,work_date,clock_in) values ($1,$2,$3,$4,$5)`,
+        [T.tenantId, T.branchId, c.membershipId, date, withClockIn ? zonedTimeToUtc(date, '09:05', T.tz) : null],
+      )
+    await shift(mon, 'work') //                        Mon  worked, clocked in      → present
+    await clock(mon, true)
+    await shift(addDays(mon, 1), 'work') //            Tue  rostered, no attendance → ABSENT
+    await shift(addDays(mon, 2), 'work', 'cancelled') // Wed cancelled shift         → not absent
+    await shift(addDays(mon, 3), 'weekly_off') //      Thu  weekly off               → not absent
+    await shift(addDays(mon, 4), 'work') //            Fri  rostered, row but no clock-in → ABSENT
+    await clock(addDays(mon, 4), false)
+    //                                                 Sat  nothing rostered (unassigned) → not absent
+    const rows = await getEmployeeAnalytics(ctxFor(T, mgr, 'manager'), mon, addDays(mon, 6))
+    const mine = rows.find((r) => r.membershipId === c.membershipId)!
+    check('absent = rostered working days with no clock-in (Tue + Fri)', mine.daysAbsent === 2)
+    check('…alongside the days actually present', mine.daysPresent === 1)
+    check('employees with no roster are never absent', rows.filter((r) => r.membershipId !== c.membershipId).every((r) => r.daysAbsent === 0))
+
+    // today (still in progress) and future days are never absent
+    const { todayInZone } = await import('../lib/booking/time')
+    const today = todayInZone(T.tz)
+    await shift(today, 'work')
+    await shift(addDays(today, 1), 'work')
+    const live = await getEmployeeAnalytics(ctxFor(T, mgr, 'manager'), today, addDays(today, 2))
+    check('today and future rostered days are not counted absent', live.find((r) => r.membershipId === c.membershipId)!.daysAbsent === 0)
+
+    // another tenant's roster never leaks in
+    const O = tenants.other
+    await owner.query(
+      `insert into shifts (tenant_id,branch_id,membership_id,shift_date,kind,status,type,starts,ends,shift_name)
+       values ($1,$2,$3,$4,'work','scheduled','morning','09:00','17:00','Morning')`,
+      [O.tenantId, O.branchId, cashierOf('other').membershipId, addDays(mon, 1)],
+    )
+    const again = await getEmployeeAnalytics(ctxFor(T, mgr, 'manager'), mon, addDays(mon, 6))
+    check('another tenant’s roster is not counted', again.reduce((n, r) => n + r.daysAbsent, 0) === 2)
+    await wipe(T)
+    await wipe(O)
   }
 
   // ══ 3. roles ═════════════════════════════════════════════════════════════

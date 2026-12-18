@@ -29,10 +29,17 @@ export type AdvanceRow = {
  * (lib/reports/employees.ts): a GROUP BY subquery aggregated before joining,
  * so an advance with many recovery rows never inflates anything else.
  */
-export async function listAdvances(ctx: ActiveContext) {
+export const ADVANCES_PAGE_SIZE = 25
+
+/** Totals across every advance — the stat cards must not shrink to the visible page. */
+export type AdvanceStats = { count: number; staffWithAdvances: number; totalOutstanding: number }
+
+export async function listAdvances(ctx: ActiveContext, opts: { page?: number; pageSize?: number } = {}) {
   // Module gate (M16 #2). Authoritative for READS — the page redirect is
   // presentation only; this is what a plan without Payroll actually blocks.
   await requireEntitlement(ctx, 'module.payroll')
+
+  const pageSize = opts.pageSize ?? ADVANCES_PAGE_SIZE
 
   return withUser(ctx.user.id, async (tx) => {
     const recoveredAgg = tx
@@ -44,6 +51,20 @@ export async function listAdvances(ctx: ActiveContext) {
       .where(eq(employeeAdvanceRecoveries.tenantId, ctx.tenant.id))
       .groupBy(employeeAdvanceRecoveries.advanceId)
       .as('recovered_agg')
+
+    const [totals] = await tx
+      .select({
+        count: sql<number>`count(*)::int`,
+        staff: sql<number>`count(distinct ${employeeAdvances.membershipId})::int`,
+        outstanding: sql<number>`coalesce(sum(${employeeAdvances.amount} - coalesce(${recoveredAgg.recovered}, 0)), 0)::float`,
+      })
+      .from(employeeAdvances)
+      .leftJoin(recoveredAgg, eq(recoveredAgg.advanceId, employeeAdvances.id))
+      .where(eq(employeeAdvances.tenantId, ctx.tenant.id))
+
+    const total = totals.count
+    const pageCount = Math.max(1, Math.ceil(total / pageSize))
+    const page = Math.min(Math.max(1, opts.page ?? 1), pageCount)
 
     const rows = await tx
       .select({
@@ -61,9 +82,23 @@ export async function listAdvances(ctx: ActiveContext) {
       .innerJoin(memberships, eq(memberships.id, employeeAdvances.membershipId))
       .leftJoin(recoveredAgg, eq(recoveredAgg.advanceId, employeeAdvances.id))
       .where(eq(employeeAdvances.tenantId, ctx.tenant.id))
-      .orderBy(asc(memberships.fullName), desc(employeeAdvances.givenAt))
+      .orderBy(asc(memberships.fullName), desc(employeeAdvances.givenAt), asc(employeeAdvances.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize)
 
-    return rows.map((r) => ({ ...r, outstanding: Number(r.amount) - r.recovered })) as AdvanceRow[]
+    const stats: AdvanceStats = {
+      count: total,
+      staffWithAdvances: totals.staff,
+      totalOutstanding: totals.outstanding,
+    }
+    return {
+      rows: rows.map((r) => ({ ...r, outstanding: Number(r.amount) - r.recovered })) as AdvanceRow[],
+      stats,
+      total,
+      page,
+      pageSize,
+      pageCount,
+    }
   })
 }
 

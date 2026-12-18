@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
+import { EmptyState } from '@/components/ui/EmptyState'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeftRight, Ban, CalendarClock, UserRound, ListOrdered, Clock3, Combine, Loader2, Plus, Receipt, ReceiptText, Split, Users, X } from 'lucide-react'
+import { Armchair, ArrowLeftRight, Ban, CalendarClock, UserRound, ListOrdered, Clock3, Combine, Loader2, Plus, Receipt, ReceiptText, Split, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { SeatTableDialog } from './SeatTableDialog'
 import { TransferTableDialog } from './TransferTableDialog'
@@ -15,7 +16,7 @@ import { CancelBookingDialog } from '@/components/bookings/CancelBookingDialog'
 import { setBookingStatus, requestBill } from '@/lib/actions/bookings'
 import { setSessionServer } from '@/lib/actions/sections'
 import { groupTablesBySection } from '@/lib/sections/rules'
-import { formatMoney } from '@/lib/format'
+import { formatMoney, timeInZone } from '@/lib/format'
 import type { HappyHourRule } from '@/lib/happy-hours/apply'
 import type { OrderSummary } from '@/components/bookings/BookingsView'
 import { waitlistSummary } from '@/lib/waitlist/rules'
@@ -81,26 +82,36 @@ const STATUS_BADGE: Record<TableStatus, string> = {
   needs_cleaning: 'bg-rose-500/10 text-rose-600',
 }
 
-const STATUS_TILE: Record<TableStatus, string> = {
-  free: 'border-dashed border-border hover:border-primary/40 hover:bg-muted/30',
-  seated: 'border-blue-500/30 bg-gradient-to-b from-blue-500/[0.07] to-transparent hover:border-blue-500/50',
-  ordered: 'border-amber-500/30 bg-gradient-to-b from-amber-500/[0.07] to-transparent hover:border-amber-500/50',
-  served: 'border-emerald-500/30 bg-gradient-to-b from-emerald-500/[0.07] to-transparent hover:border-emerald-500/50',
-  bill_requested: 'border-primary/30 bg-gradient-to-b from-primary/[0.07] to-transparent hover:border-primary/50',
-  needs_cleaning: 'border-rose-500/30 bg-gradient-to-b from-rose-500/[0.07] to-transparent hover:border-rose-500/50',
+/** Floor-plan colour groups: a free table with an upcoming reservation reads
+ *  as "reserved"; every running status is "occupied" (the exact status still
+ *  shows as the tile's small label). */
+type TileTone = 'available' | 'occupied' | 'reserved' | 'cleaning'
+
+const TONE_TILE: Record<TileTone, string> = {
+  available: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:border-emerald-500/60 dark:text-emerald-400',
+  occupied: 'border-violet-500/30 bg-violet-500/10 text-violet-700 hover:border-violet-500/60 dark:text-violet-400',
+  reserved: 'border-amber-500/30 bg-amber-500/10 text-amber-700 hover:border-amber-500/60 dark:text-amber-400',
+  cleaning: 'border-border bg-muted text-muted-foreground hover:border-foreground/30',
 }
 
-/** Solid accent used for the card's top bar and status-dot — one shade up
- *  from STATUS_BADGE's tinted background, for a stronger hover/at-a-glance
- *  read on the floor grid. Free carries no accent: an empty table needs no
- *  emphasis. */
-const STATUS_ACCENT: Record<TableStatus, string> = {
-  free: 'bg-transparent',
-  seated: 'bg-blue-500',
-  ordered: 'bg-amber-500',
-  served: 'bg-emerald-500',
-  bill_requested: 'bg-primary',
-  needs_cleaning: 'bg-rose-500',
+const TONE_DOT: Record<TileTone, string> = {
+  available: 'bg-emerald-500',
+  occupied: 'bg-violet-500',
+  reserved: 'bg-amber-500',
+  cleaning: 'bg-muted-foreground',
+}
+
+const TONE_LABEL: Record<TileTone, string> = {
+  available: 'Available',
+  occupied: 'Occupied',
+  reserved: 'Reserved',
+  cleaning: 'Cleaning',
+}
+
+function tileTone(status: TableStatus, isOccupied: boolean, hasReservation: boolean): TileTone {
+  if (status === 'needs_cleaning') return 'cleaning'
+  if (isOccupied) return 'occupied'
+  return hasReservation ? 'reserved' : 'available'
 }
 
 function elapsedLabel(since: string, now: number): string {
@@ -192,8 +203,7 @@ export function FloorView({
   for (const r of [...upcomingReservations].sort((a, b) => a.reservedFor.localeCompare(b.reservedFor))) {
     if (!nextReservationByTable.has(r.tableId)) nextReservationByTable.set(r.tableId, r)
   }
-  const reservedTime = (iso: string) =>
-    new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
+  const reservedTime = (iso: string) => timeInZone(iso, timeZone)
 
   function act(action: string, fn: () => Promise<{ error?: string }>) {
     setActingAction(action)
@@ -208,38 +218,25 @@ export function FloorView({
     })
   }
 
-  const counts = tables.reduce<Record<TableStatus, number>>(
+  const toneCounts = tables.reduce<Record<TileTone, number>>(
     (acc, t) => {
-      acc[t.status]++
+      acc[tileTone(t.status, Boolean(t.bookingId), nextReservationByTable.has(t.id))]++
       return acc
     },
-    { free: 0, seated: 0, ordered: 0, served: 0, bill_requested: 0, needs_cleaning: 0 },
+    { available: 0, occupied: 0, reserved: 0, cleaning: 0 },
   )
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Floor</h1>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {(Object.keys(STATUS_LABEL) as TableStatus[])
-              .filter((s) => counts[s] > 0)
-              .map((s) => (
-                <span
-                  key={s}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-muted/30 py-1 pl-2.5 pr-3 text-xs font-medium text-muted-foreground shadow-sm"
-                >
-                  <span className={`size-1.5 rounded-full ${s === 'free' ? 'bg-muted-foreground/40' : STATUS_ACCENT[s]}`} />
-                  <span className="font-semibold text-foreground tabular-nums">{counts[s]}</span>
-                  {STATUS_LABEL[s].toLowerCase()}
-                </span>
-              ))}
-          </div>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Your dining room at a glance. Select a free table to seat a party, or an occupied one to take orders and bill.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
         {waitlistOn && (
           <Link
-            href="/waitlist"
+            href="/dashboard/waitlist"
             className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
           >
             <ListOrdered size={15} /> Waitlist
@@ -253,7 +250,7 @@ export function FloorView({
         )}
         {reservationsOn && (
           <Link
-            href="/reservations"
+            href="/dashboard/reservations"
             className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
           >
             <CalendarClock size={15} /> Reservations
@@ -268,96 +265,96 @@ export function FloorView({
       </div>
 
       {tables.length === 0 ? (
-        <div className="mt-6 rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          No tables set up yet. Add a resource type with no hourly rate (e.g. “Table”) in Settings → Resources, then
-          add tables to it.
+        <div className="mt-6">
+          <EmptyState
+            icon={Armchair}
+            title="No tables set up yet"
+            description="Add a resource type with no hourly rate (for example “Table”), then add your tables to it."
+            action={
+              <Link href="/dashboard/settings/resources/types" className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
+                Set up tables
+              </Link>
+            }
+          />
         </div>
       ) : (
-        <div className="mt-6 space-y-7">
-          {groupTablesBySection(tables).map((group) => (
-            <div key={group.sectionId ?? 'none'}>
-              {group.name && (
-                <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  {group.name}
-                  <span className="text-xs font-normal normal-case text-muted-foreground/70">{group.tables.length} tables</span>
-                </h2>
-              )}
-              <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
-          {group.tables.map((t) => {
-            const isOccupied = Boolean(t.bookingId)
-            const nextRes = nextReservationByTable.get(t.id)
-            return (
-              <button
-                key={t.id}
-                onClick={() => (isOccupied ? setSelected(t) : setSeatTarget(t))}
-                className={`group relative overflow-hidden rounded-xl border p-4 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${STATUS_TILE[t.status]}`}
-              >
-                <span className={`absolute inset-x-0 top-0 h-1 opacity-80 transition-opacity duration-300 group-hover:opacity-100 ${STATUS_ACCENT[t.status]}`} />
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-base font-semibold tracking-tight">{t.name}</span>
-                  <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_BADGE[t.status]}`}>
-                    {t.status !== 'free' && <span className={`size-1.5 rounded-full ${STATUS_ACCENT[t.status]}`} />}
-                    {STATUS_LABEL[t.status]}
-                  </span>
+        <>
+          <div className="mt-6 space-y-7 rounded-2xl border bg-card p-5 shadow-sm sm:p-8">
+            {groupTablesBySection(tables).map((group) => (
+              <div key={group.sectionId ?? 'none'}>
+                {group.name && (
+                  <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                    {group.name}
+                    <span className="text-xs font-normal normal-case text-muted-foreground/70">{group.tables.length} tables</span>
+                  </h2>
+                )}
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                  {group.tables.map((t) => {
+                    const isOccupied = Boolean(t.bookingId)
+                    const nextRes = nextReservationByTable.get(t.id)
+                    const tone = tileTone(t.status, isOccupied, Boolean(nextRes))
+                    return (
+                      <button
+                        key={t.id}
+                        onClick={() => (isOccupied ? setSelected(t) : setSeatTarget(t))}
+                        title={isOccupied ? undefined : 'Tap to seat'}
+                        className={`group flex min-h-28 flex-col items-center justify-center gap-1 rounded-2xl border p-3 text-center transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${TONE_TILE[tone]}`}
+                      >
+                        <Armchair size={16} className="shrink-0 opacity-70" />
+                        <span className="max-w-full truncate text-sm font-semibold tracking-tight">{t.name}</span>
+                        {isOccupied && (
+                          <span className="text-[10px] font-medium uppercase tracking-wide opacity-70">{STATUS_LABEL[t.status]}</span>
+                        )}
+                        <span className="flex items-center gap-1 text-xs opacity-80">
+                          <Users size={12} className="shrink-0" />
+                          <span className="max-w-full truncate">
+                            {isOccupied ? (t.coverCount ?? '—') : t.typeName}
+                            {isOccupied && t.customerName ? ` · ${t.customerName}` : ''}
+                          </span>
+                        </span>
+                        {isOccupied && t.checkedInAt && (
+                          <span className="flex items-center gap-1 text-xs opacity-80">
+                            <Clock3 size={12} className="shrink-0" />
+                            {elapsedLabel(t.checkedInAt, now)}
+                          </span>
+                        )}
+                        {isOccupied && t.runningTotal > 0 && (
+                          <span className="text-xs font-semibold tabular-nums">{formatMoney(t.runningTotal, currency)}</span>
+                        )}
+                        {nextRes && (
+                          <span className="flex max-w-full items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                            <CalendarClock size={11} className="shrink-0" />
+                            <span className="truncate">
+                              {reservedTime(nextRes.reservedFor)}
+                              {nextRes.guestName ? ` · ${nextRes.guestName}` : ''}
+                              {nextRes.partySize ? ` · ${nextRes.partySize}` : ''}
+                            </span>
+                          </span>
+                        )}
+                        {t.serverName && (
+                          <span className="flex max-w-full items-center gap-1 text-[11px] opacity-70">
+                            <UserRound size={11} className="shrink-0" />
+                            <span className="truncate">{t.serverName}</span>
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
                 </div>
-                <p className="mt-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground/70">{t.typeName}</p>
-
-                {isOccupied ? (
-                  <div className="mt-3 space-y-1.5 text-sm text-muted-foreground">
-                    <div className="flex items-center gap-1.5">
-                      <Users size={13} className="shrink-0 text-muted-foreground/60" />
-                      <span className="truncate">
-                        {t.coverCount ?? '—'}
-                        {t.customerName ? ` · ${t.customerName}` : ''}
-                      </span>
-                    </div>
-                    {t.checkedInAt && (
-                      <div className="flex items-center gap-1.5">
-                        <Clock3 size={13} className="shrink-0 text-muted-foreground/60" />
-                        <span>{elapsedLabel(t.checkedInAt, now)}</span>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="mt-3 flex items-center gap-1.5 text-xs font-medium text-muted-foreground/50 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                    <Plus size={13} /> Tap to seat
-                  </div>
-                )}
-
-                {nextRes && (
-                  <div className="mt-3 flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-                    <CalendarClock size={12} className="shrink-0" />
-                    <span className="truncate">
-                      {reservedTime(nextRes.reservedFor)}
-                      {nextRes.guestName ? ` · ${nextRes.guestName}` : ''}
-                      {nextRes.partySize ? ` · ${nextRes.partySize}` : ''}
-                    </span>
-                  </div>
-                )}
-
-                {isOccupied && t.runningTotal > 0 && (
-                  <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2.5">
-                    <span className="text-[11px] uppercase tracking-wide text-muted-foreground/60">Running total</span>
-                    <span className="text-sm font-semibold tabular-nums text-foreground">
-                      {formatMoney(t.runningTotal, currency)}
-                    </span>
-                  </div>
-                )}
-
-                {t.serverName && (
-                  <div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <UserRound size={12} className="shrink-0" />
-                    <span className="truncate">{t.serverName}</span>
-                  </div>
-                )}
-              </button>
-            )
-          })}
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-xs text-muted-foreground">
+            {(Object.keys(TONE_LABEL) as TileTone[]).map((k) => (
+              <span key={k} className="inline-flex items-center gap-1.5">
+                <span className={`size-2 rounded-full ${TONE_DOT[k]}`} />
+                {TONE_LABEL[k]}
+                <span className="font-semibold tabular-nums text-foreground">{toneCounts[k]}</span>
+              </span>
+            ))}
+          </div>
+        </>
       )}
 
       {seatTarget && (
@@ -463,13 +460,13 @@ export function FloorView({
                 <Plus size={15} /> Take order
               </button>
               <Link
-                href={`/tab/${liveSelected.bookingId}`}
+                href={`/dashboard/tab/${liveSelected.bookingId}`}
                 className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted"
               >
                 <Receipt size={15} /> View tab
               </Link>
               <Link
-                href={`/pos/${liveSelected.bookingId}`}
+                href={`/dashboard/pos/${liveSelected.bookingId}`}
                 className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
               >
                 <ReceiptText size={15} /> Bill

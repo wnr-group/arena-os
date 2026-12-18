@@ -92,9 +92,9 @@ export async function createIncome(input: z.input<typeof incomeInput>): Promise<
       tx.insert(income).values({ tenantId: ctx.tenant.id, ...toValues(v) }),
     )
 
-    revalidatePath('/income')
+    revalidatePath('/dashboard/income')
     // The P&L reads this ledger; drop its cached render too so the new figure shows at once.
-    revalidatePath('/reports/pnl')
+    revalidatePath('/dashboard/reports/pnl')
     return {}
   } catch (e) {
     return fail(e)
@@ -118,9 +118,9 @@ export async function updateIncome(id: string, input: z.input<typeof incomeInput
 
     if (updated.length === 0) return { error: 'That income entry no longer exists.' }
 
-    revalidatePath('/income')
+    revalidatePath('/dashboard/income')
     // The P&L reads this ledger; drop its cached render too so the new figure shows at once.
-    revalidatePath('/reports/pnl')
+    revalidatePath('/dashboard/reports/pnl')
     return {}
   } catch (e) {
     return fail(e)
@@ -138,9 +138,9 @@ export async function deleteIncome(id: string): Promise<Result> {
       tx.delete(income).where(and(eq(income.id, target), eq(income.tenantId, ctx.tenant.id))),
     )
 
-    revalidatePath('/income')
+    revalidatePath('/dashboard/income')
     // The P&L reads this ledger; drop its cached render too so the new figure shows at once.
-    revalidatePath('/reports/pnl')
+    revalidatePath('/dashboard/reports/pnl')
     return {}
   } catch (e) {
     return fail(e)

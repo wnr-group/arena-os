@@ -33,7 +33,7 @@ import {
  */
 
 const input =
-  'w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring disabled:opacity-60'
+  'w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring disabled:opacity-60'
 const label = 'text-xs font-medium text-muted-foreground'
 
 export function PlatformGatewayForm({
@@ -86,25 +86,25 @@ export function PlatformGatewayForm({
     <div className="mt-6 space-y-6">
       {error && (
         <p
-          className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
           role="alert"
         >
           {error}
         </p>
       )}
       {saved && !error && (
-        <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-400">
+        <p className="rounded-lg border border-success/30 bg-success-bg px-3 py-2 text-sm text-success">
           Saved.
         </p>
       )}
 
-      <section className="rounded-lg border">
-        <h2 className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold">
+      <section className="rounded-2xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+        <h2 className="flex items-center gap-2 border-b px-5 py-3.5 text-sm font-bold tracking-tight">
           <KeyRound size={15} className="text-primary" />
           API credentials
         </h2>
 
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 p-5">
           <div>
             <label className={label} htmlFor="pg-key-id">
               Key ID
@@ -144,12 +144,12 @@ export function PlatformGatewayForm({
             <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
               {hasSecret ? (
                 <>
-                  <ShieldCheck size={13} className="text-emerald-500" />
+                  <ShieldCheck size={13} className="text-success" />
                   Stored, encrypted. It is never shown again.
                 </>
               ) : (
                 <>
-                  <ShieldAlert size={13} className="text-amber-500" />
+                  <ShieldAlert size={13} className="text-warning" />
                   Not set — no business can be charged until it is.
                 </>
               )}
@@ -159,7 +159,7 @@ export function PlatformGatewayForm({
                 type="button"
                 disabled={pending}
                 onClick={() => run(clearPlatformRazorpaySecret, () => setKeySecret(''))}
-                className="mt-2 rounded-md border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                className="mt-2 rounded-lg border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
               >
                 Remove stored key secret
               </button>
@@ -168,16 +168,16 @@ export function PlatformGatewayForm({
         </div>
       </section>
 
-      <section className="rounded-lg border">
-        <h2 className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold">
+      <section className="rounded-2xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+        <h2 className="flex items-center gap-2 border-b px-5 py-3.5 text-sm font-bold tracking-tight">
           <ShieldCheck size={15} className="text-primary" />
           Webhook
         </h2>
 
-        <div className="space-y-4 p-4">
+        <div className="space-y-4 p-5">
           <div>
             <p className={label}>Webhook URL to register on the Arena OS Razorpay account</p>
-            <code className="mt-1 block overflow-x-auto rounded-md bg-muted px-3 py-2 text-xs">
+            <code className="mt-1 block overflow-x-auto rounded-lg bg-muted px-3 py-2 text-xs">
               {webhookUrl}
             </code>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -208,12 +208,12 @@ export function PlatformGatewayForm({
             <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
               {hasWebhookSecret ? (
                 <>
-                  <ShieldCheck size={13} className="text-emerald-500" />
+                  <ShieldCheck size={13} className="text-success" />
                   Stored, encrypted. It is never returned after saving.
                 </>
               ) : (
                 <>
-                  <ShieldAlert size={13} className="text-amber-500" />
+                  <ShieldAlert size={13} className="text-warning" />
                   Not set — every webhook delivery is rejected, so no subscription can activate.
                 </>
               )}
@@ -225,7 +225,7 @@ export function PlatformGatewayForm({
                 onClick={() =>
                   run(clearPlatformRazorpayWebhookSecret, () => setWebhookSecret(''))
                 }
-                className="mt-2 rounded-md border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                className="mt-2 rounded-lg border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
               >
                 Remove stored webhook secret
               </button>
@@ -253,7 +253,7 @@ export function PlatformGatewayForm({
             },
           )
         }
-        className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+        className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition hover:bg-primary-hover disabled:opacity-50"
       >
         {pending ? 'Saving…' : 'Save gateway settings'}
       </button>

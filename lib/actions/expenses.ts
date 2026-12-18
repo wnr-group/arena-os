@@ -179,7 +179,7 @@ export async function createExpense(input: z.input<typeof expenseInput>): Promis
       tx.insert(expenses).values({ tenantId: ctx.tenant.id, ...toValues(v!) }),
     )
 
-    revalidatePath('/expenses')
+    revalidatePath('/dashboard/expenses')
     return {}
   } catch (e) {
     // The row was never written, so the receipt uploaded moments ago is now an
@@ -242,7 +242,7 @@ export async function updateExpense(
     // by design — a failed cleanup must not fail a save that already committed.
     if (previousReceipt && previousReceipt !== v.receiptUrl) void deleteObject(previousReceipt, ctx.tenant.id)
 
-    revalidatePath('/expenses')
+    revalidatePath('/dashboard/expenses')
     return {}
   } catch (e) {
     // The update did not commit. If a NEW file had just been uploaded for it,
@@ -281,7 +281,7 @@ export async function deleteExpense(id: string): Promise<Result> {
 
     if (row) void deleteObject(row.receiptUrl, ctx.tenant.id)
 
-    revalidatePath('/expenses')
+    revalidatePath('/dashboard/expenses')
     return {}
   } catch (e) {
     return fail(e)

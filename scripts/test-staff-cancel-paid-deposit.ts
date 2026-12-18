@@ -121,9 +121,9 @@ async function main() {
   const audits = async (id: string) =>
     Number((await q<{ n: string }>(`select count(*) n from audit_log where entity_id=$1 and entity_type='booking'`, [id])).rows[0].n)
 
-  // ══ 1. paid deposit -> flagged, for every role ═══════════════════════════
-  console.log('\n── paid booking_deposit: flagged, any role ──')
-  for (const role of ['manager', 'cashier', 'receptionist', 'floor_staff', 'owner']) {
+  // ══ 1. paid deposit -> manager-only, flagged ═════════════════════════════
+  console.log('\n── paid booking_deposit: managers cancel + flag, other roles refused ──')
+  for (const role of ['manager', 'owner']) {
     const id = await mkBooking(T)
     await addIntent(T, id, 'paid')
     as(T, role)
@@ -133,6 +133,70 @@ async function main() {
     check(`${role}: cancelled with reason + timestamp`, b.status === 'cancelled' && b.reason === 'Customer asked' && b.cancelled_at !== null, b)
     check(`${role}: refund flag raised`, b.review === true, b.review)
     check(`${role}: slot freed`, b.active === false, b.active)
+    const a = (await q<{ action: string; actor_membership_id: string | null; before: { status: string }; after: { status: string; reason: string } }>(
+      `select action, actor_membership_id, before, after from audit_log where entity_id=$1 and action='booking.cancelled'`, [id])).rows
+    check(`${role}: cancel wrote one audit row with actor, before, after, reason`,
+      a.length === 1 && a[0].actor_membership_id !== null && a[0].before.status === 'confirmed' && a[0].after.status === 'cancelled' && a[0].after.reason === 'Customer asked', a)
+  }
+  for (const role of ['cashier', 'receptionist', 'floor_staff']) {
+    const id = await mkBooking(T)
+    await addIntent(T, id, 'paid')
+    as(T, role)
+    const r = await setBookingStatus(id, 'cancelled', 'Customer asked')
+    const b = await row(id)
+    check(`${role}: cancel of a paid booking is refused`, !!r.error, r)
+    check(`${role}: booking untouched`, b.status === 'confirmed' && b.review === false && b.active === true, b)
+  }
+
+  // ══ live invoice -> refused for everyone; void first ═════════════════════
+  console.log('\n── live invoice blocks cancel; refund + void unblocks ──')
+  {
+    const id = await mkBooking(T)
+    const inv = (await q<{ id: string }>(
+      `insert into invoices (tenant_id,branch_id,invoice_number,booking_id,status,issued_at)
+       values ($1,$2,$3,$4,'issued'::invoice_status,now()) returning id`,
+      [T.tenantId, T.branchId, `CG-${tag}`, id])).rows[0].id
+    for (const role of ['owner', 'manager', 'cashier']) {
+      as(T, role)
+      const r = await setBookingStatus(id, 'cancelled', 'x')
+      check(`${role}: cancel with a live invoice refused, pointing at void`, !!r.error && /void/i.test(r.error), r)
+    }
+    check('booking still confirmed', (await row(id)).status === 'confirmed')
+    await q(`update invoices set status='void' where id=$1`, [inv])
+    as(T, 'manager')
+    const r = await setBookingStatus(id, 'cancelled', 'x')
+    check('after the void, manager cancel succeeds', !r.error, r.error)
+  }
+
+  // ══ every status change is audited ═══════════════════════════════════════
+  console.log('\n── non-cancel transitions audit too ──')
+  {
+    const id = await mkBooking(T)
+    as(T, 'cashier')
+    const r = await setBookingStatus(id, 'checked_in')
+    const a = (await q<{ before: { status: string }; after: { status: string } }>(
+      `select before, after from audit_log where entity_id=$1 and action='booking.checked_in'`, [id])).rows
+    check('check-in audited', !r.error && a.length === 1 && a[0].before.status === 'confirmed' && a[0].after.status === 'checked_in', { r, a })
+  }
+
+  // ══ refund clears deposit_review_required ═══════════════════════════════
+  console.log('\n── a completed refund clears the review flag ──')
+  {
+    const id = await mkBooking(T)
+    await q(`update bookings set deposit_review_required=true where id=$1`, [id])
+    const inv = (await q<{ id: string }>(
+      `insert into invoices (tenant_id,branch_id,invoice_number,booking_id,status,issued_at)
+       values ($1,$2,$3,$4,'issued'::invoice_status,now()) returning id`,
+      [T.tenantId, T.branchId, `RF-${tag}`, id])).rows[0].id
+    const pay = (await q<{ id: string }>(
+      `insert into payments (tenant_id,branch_id,invoice_id,method,amount,status) values ($1,$2,$3,'cash',100,'captured') returning id`,
+      [T.tenantId, T.branchId, inv])).rows[0].id
+    const { refundPayment } = await import('../lib/actions/refunds')
+    as(T, 'manager')
+    const part = await refundPayment({ paymentId: pay, amount: 40, reason: 'partial' })
+    check('partial refund keeps the flag', !part.error && (await row(id)).review === true, part)
+    const rest = await refundPayment({ paymentId: pay, amount: 60, reason: 'rest' })
+    check('full refund clears the flag', !rest.error && (await row(id)).review === false, rest)
   }
 
   // ══ 2-4. nothing paid for the booking -> no flag ═════════════════════════
@@ -180,9 +244,6 @@ async function main() {
     check('second cancel returns no error', !again.error, again.error)
     check('reason and cancelled_at keep the first values', second.reason === 'first reason' && String(second.cancelled_at) === String(first.cancelled_at), second)
     check('flag still raised', second.review === true)
-    // A staff cancel writes no audit_log row at all today (verified: zero rows after the
-    // first cancel), so this pins before/after equality rather than an exact count: the
-    // re-cancel must add nothing, and it keeps meaning if a cancel audit row is added later.
     check('the re-cancel adds no audit row', (await audits(id)) === auditsAfterFirst, { before: auditsAfterFirst, after: await audits(id) })
   }
 
@@ -196,7 +257,7 @@ async function main() {
     try {
       await holder.query('begin')
       await holder.query('select id from bookings where id=$1 for update', [id]) // what the webhook does
-      as(T, 'cashier')
+      as(T, 'manager')
       let settled = false
       const pending = setBookingStatus(id, 'cancelled', 'Staff cancel').then((r) => ((settled = true), r))
       await sleep(900)
@@ -263,6 +324,9 @@ async function main() {
   {
     const id = await mkBooking(G, 300)
     as(G, 'cashier')
+    const refused = await setBookingStatus(id, 'cancelled', 'x')
+    check('cashier cannot cancel a cash-advance booking', !!refused.error && (await row(id)).status === 'confirmed', refused)
+    as(G, 'manager')
     await setBookingStatus(id, 'cancelled', 'x')
     check('unconsumed cash advance flags', (await row(id)).review === true)
     const id2 = await mkBooking(G, 0)

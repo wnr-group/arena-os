@@ -95,8 +95,8 @@ export async function createCounterOrder(input: z.input<typeof createInput>): Pr
       if (code !== '23505') throw e
       sale = await run()
     }
-    revalidatePath('/bookings')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/kitchen')
     return { sale }
   } catch (e) {
     return fail(e)
@@ -200,8 +200,8 @@ export async function voidCounterSale(input: z.input<typeof voidInput>): Promise
     const r = await withUser(ctx.user.id, (tx) =>
       voidCounterSaleCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId, role: ctx.role }, v),
     )
-    revalidatePath('/bookings')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/kitchen')
     return { invoiceNumber: r.invoiceNumber, refunded: r.refunded }
   } catch (e) {
     return fail(e)
@@ -245,7 +245,7 @@ export async function rebillCounterSale(input: z.input<typeof rebillInput>): Pro
     const sale = await withUser(ctx.user.id, (tx) =>
       rebillCounterOrderCore(tx, { tenantId: ctx.tenant.id, timezone: ctx.tenant.timezone, membershipId: ctx.membershipId, role: ctx.role }, v),
     )
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return { sale }
   } catch (e) {
     return fail(e)
@@ -262,8 +262,8 @@ export async function editCounterOrderLine(input: z.input<typeof editLineInput>)
     const r = await withUser(ctx.user.id, (tx) =>
       editCounterOrderLineCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId, role: ctx.role }, v),
     )
-    revalidatePath('/bookings')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/kitchen')
     return { removed: r.removed }
   } catch (e) {
     return fail(e)

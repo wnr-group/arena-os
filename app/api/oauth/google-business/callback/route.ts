@@ -37,7 +37,7 @@ import { eq } from 'drizzle-orm'
  * to /login and the flow has to be restarted.
  */
 export async function GET(req: NextRequest) {
-  const settings = new URL('/settings/business', req.nextUrl.origin)
+  const settings = new URL('/dashboard/settings/business', req.nextUrl.origin)
   const fail = (reason: string) => {
     settings.searchParams.set('google', reason)
     const res = NextResponse.redirect(settings)

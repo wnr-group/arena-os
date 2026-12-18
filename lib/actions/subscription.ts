@@ -116,7 +116,7 @@ export async function changeSubscriptionPlan(
       billingPeriod: v.billingPeriod,
     })
 
-    revalidatePath('/settings/billing')
+    revalidatePath('/dashboard/settings/billing')
     return { checkoutUrl: result.checkoutUrl ?? undefined }
   } catch (e) {
     return fail(e, 'change plan')
@@ -189,7 +189,7 @@ export async function cancelSubscription(): Promise<CancelActionResult> {
   try {
     const ctx = await requireOwner()
     const result = await cancelTenantSubscription(ctx.tenant.id)
-    revalidatePath('/settings/billing')
+    revalidatePath('/dashboard/settings/billing')
     return {
       atPeriodEnd: result.atPeriodEnd,
       endsAt: result.currentPeriodEnd.toISOString(),

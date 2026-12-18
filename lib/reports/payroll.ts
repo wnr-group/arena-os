@@ -5,7 +5,6 @@ import { memberships, payslips } from '@/db/schema'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { ReportAccessError } from './daily-revenue'
-import { requireEntitlement } from '@/lib/platform/entitlement-guard'
 
 export type PayrollCostRow = {
   membershipId: string
@@ -66,9 +65,6 @@ export async function getPayrollCostReport(ctx: ActiveContext, fromPeriod: strin
   // but a reader callable from anywhere should refuse on its own account rather
   // than relying on every caller being careful.
   requireReportAccess(ctx)
-  // Module gate (M16 #2): the plan must include Reports. Authoritative —
-  // the page redirects for presentation, this is what actually refuses.
-  await requireEntitlement(ctx, 'module.reports')
 
   return withUser(ctx.user.id, async (tx) => {
     const rows = await tx

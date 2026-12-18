@@ -66,6 +66,7 @@ async function main() {
   const branchId = br.rows[0].id
 
   async function wipe() {
+    await owner.query('delete from invoices where tenant_id = $1', [tenantId]) // the cancel tests issue some
     await owner.query('delete from booking_slots where tenant_id = $1', [tenantId])
     await owner.query('delete from bookings where tenant_id = $1', [tenantId])
     await owner.query('delete from resources where tenant_id = $1', [tenantId])
@@ -339,6 +340,72 @@ async function main() {
   check('an audit row was written', audit.rows[0]?.action === 'booking.cancelled_by_customer')
   check('…with no staff actor', audit.rows[0]?.actor_membership_id === null)
   check('…naming the customer who did it', audit.rows[0]?.after.customerId === alice)
+
+  // ── M44 #1: a billed booking is refused until staff void the invoice ──
+  const billed = await makeBooking(alice, 'confirmed', '10 days', '10 days 2 hours', '300.00')
+  const billedInv = await owner.query<{ id: string }>(
+    `insert into invoices (tenant_id,branch_id,booking_id,invoice_number,status,subtotal,tax_total,total)
+     values ($1,$2,$3,'PB-LIVE-1','issued','300','0','300') returning id`,
+    [tenantId, branchId, billed],
+  )
+  const refused = await withCustomer(alice, (tx) =>
+    cancelOwnBooking(tx, { bookingId: billed, tenantId, customerId: alice }),
+  )
+  check('a booking with a live invoice cannot be cancelled online', !refused.ok && refused.reason === 'billed')
+  const billedRow = await owner.query<{ status: string }>("select status from bookings where id = $1", [billed])
+  check('…and stays confirmed', billedRow.rows[0].status === 'confirmed')
+  await owner.query("update invoices set status = 'void' where id = $1", [billedInv.rows[0].id])
+  const afterVoid = await withCustomer(alice, (tx) =>
+    cancelOwnBooking(tx, { bookingId: billed, tenantId, customerId: alice }),
+  )
+  check('once the invoice is void the customer can cancel', afterVoid.ok === true)
+
+  // ── M44 #1 race: an invoice being issued while the customer cancels ──
+  // Billing locks the booking row (FOR UPDATE) and then writes the invoice. Hold
+  // that lock from a separate connection, start the customer cancel while it is
+  // held, then let the invoice commit. The cancel must wait for the lock and
+  // then see the invoice — not read "unbilled" first and cancel a billed booking.
+  {
+    const raced = await makeBooking(alice, 'confirmed', '45 days', '45 days 2 hours', '300.00')
+    const biller = await owner.connect()
+    try {
+      await biller.query('begin')
+      await biller.query('select id from bookings where id = $1 for update', [raced]) // billing's lock
+      let settled = false
+      const cancel = withCustomer(alice, (tx) =>
+        cancelOwnBooking(tx, { bookingId: raced, tenantId, customerId: alice }),
+      ).finally(() => {
+        settled = true
+      })
+      // Wait until the cancel is genuinely BLOCKED on a row lock, not merely slow
+      // (a remote database can take well over a second to run its reads). With
+      // the lock taken first it is stuck before it has read anything; without it,
+      // it has already read "unbilled" and is stuck on the UPDATE — which is the
+      // exact interleaving this test must catch.
+      let blocked = false
+      for (let i = 0; i < 100 && !blocked && !settled; i++) {
+        const w = await owner.query<{ n: string }>(
+          "select count(*)::text n from pg_locks where not granted and locktype in ('transactionid', 'tuple')",
+        )
+        blocked = Number(w.rows[0].n) > 0
+        if (!blocked) await new Promise((r) => setTimeout(r, 200))
+      }
+      check('a cancel racing an in-flight invoice waits on the booking row', blocked && settled === false)
+      await biller.query(
+        `insert into invoices (tenant_id,branch_id,booking_id,invoice_number,status,subtotal,tax_total,total)
+         values ($1,$2,$3,'PB-RACE-1','issued','300','0','300')`,
+        [tenantId, branchId, raced],
+      )
+      await biller.query('commit')
+      const outcome = await cancel
+      check('…then sees the invoice and refuses as billed', !outcome.ok && outcome.reason === 'billed')
+      const racedRow = await owner.query<{ status: string }>('select status from bookings where id = $1', [raced])
+      check('…and the billed booking stays confirmed', racedRow.rows[0].status === 'confirmed')
+    } finally {
+      await biller.query('rollback').catch(() => {})
+      biller.release()
+    }
+  }
 
   // ── already cancelled ──
   const twice = await withCustomer(alice, (tx) =>

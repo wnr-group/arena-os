@@ -454,7 +454,7 @@ async function main() {
   // ══ 7. performance (static) ══════════════════════════════════════════════
   console.log('\n── performance ──')
   {
-    const pages = ['app/(public)/book/[resourceId]/page.tsx', 'app/(public)/book-type/[resourceTypeId]/page.tsx', 'app/(app)/bookings/new/page.tsx']
+    const pages = ['app/(public)/book/[resourceId]/page.tsx', 'app/(public)/book-type/[resourceTypeId]/page.tsx', 'app/(app)/dashboard/bookings/new/page.tsx']
     for (const p of pages) {
       const src = readFileSync(p, 'utf8')
       const reads = (src.match(/(publicMaxAdvanceDaysOrDefault|maxAdvanceDaysOrDefault)\(/g) ?? []).length

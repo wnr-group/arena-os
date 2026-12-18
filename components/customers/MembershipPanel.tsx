@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
 import { useRouter } from 'next/navigation'
 import { BadgeCheck, Clock3, Plus, X } from 'lucide-react'
 import {
@@ -50,7 +51,6 @@ export type PlanOption = {
   walletCredit: string
 }
 
-const btn = 'rounded-md px-3 py-2 text-sm font-medium transition disabled:opacity-50'
 const trimZeros = (v: string) => String(Number(v))
 /**
  * `undefined` as the locale meant "whatever runtime this is", which in a
@@ -140,7 +140,7 @@ export function MembershipPanel({
   return (
     <section className="mt-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        <h2 className="text-sm font-semibold text-muted-foreground">
           Membership
         </h2>
         {canSell && !live && plans.length > 0 && (
@@ -246,7 +246,7 @@ export function MembershipPanel({
       {memberships.filter((m) => !m.isEligible && m.id !== lapsed?.id).length > 0 && (
         <div className="mt-3 overflow-hidden rounded-xl border border-border">
           <table className="w-full min-w-[520px] text-left text-sm">
-            <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-xs text-muted-foreground">
               <tr>
                 <th className="px-4 py-2.5 font-medium">Plan</th>
                 <th className="px-4 py-2.5 font-medium">Period</th>

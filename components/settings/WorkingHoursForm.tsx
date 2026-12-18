@@ -1,5 +1,6 @@
 'use client'
 
+import { TimeInput } from '@/components/ui/TimeInput'
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarClock } from 'lucide-react'
@@ -18,7 +19,7 @@ const MODES: { mode: Mode; label: string }[] = [
   { mode: 'closed', label: 'Closed' },
 ]
 const timeInput =
-  'w-[7.5rem] rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm tabular-nums outline-none transition focus:border-primary focus:ring-2 focus:ring-ring'
+  'rounded-lg border border-border bg-background px-1.5 py-1.5 text-sm tabular-nums outline-none transition focus:border-primary focus:ring-2 focus:ring-ring'
 
 function modeOf(d: Day): Mode {
   return d.isClosed ? 'closed' : d.open24h ? '24h' : 'open'
@@ -153,22 +154,20 @@ export function WorkingHoursForm({ branchId, initialDays }: { branchId: string; 
               <div className="flex flex-1 items-center gap-2 sm:justify-end">
                 {mode === 'open' && (
                   <>
-                    <input
-                      type="time"
+                    <TimeInput
                       aria-label={`${DOW[dow]} opening time`}
                       className={timeInput}
                       value={d.openTime}
-                      onChange={(e) => update(dow, { openTime: e.target.value })}
+                      onChange={(v) => update(dow, { openTime: v })}
                     />
                     <span className="text-muted-foreground" aria-hidden>
                       to
                     </span>
-                    <input
-                      type="time"
+                    <TimeInput
                       aria-label={`${DOW[dow]} closing time`}
                       className={timeInput}
                       value={d.closeTime}
-                      onChange={(e) => update(dow, { closeTime: e.target.value })}
+                      onChange={(v) => update(dow, { closeTime: v })}
                     />
                   </>
                 )}
