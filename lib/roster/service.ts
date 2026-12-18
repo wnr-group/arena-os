@@ -258,6 +258,9 @@ export async function planPlacements(
   })
 }
 
+/** Rows per insert statement; keeps each under Postgres's bind-parameter limit. */
+const INSERT_CHUNK = 500
+
 async function insertPlacements(
   tx: Db,
   actor: Actor,
@@ -266,33 +269,39 @@ async function insertPlacements(
   overrideReason: string | null,
 ): Promise<string[]> {
   if (plans.length === 0) return []
-  const rows = await tx
-    .insert(shifts)
-    .values(
-      plans.map(({ placement: p }) => ({
-        tenantId: actor.tenantId,
-        branchId,
-        membershipId: p.membershipId,
-        shiftDate: p.date,
-        kind: p.kind,
-        status: 'scheduled' as const,
-        source: p.source,
-        type: p.type,
-        starts: p.starts,
-        ends: p.ends,
-        templateId: p.templateId,
-        shiftName: p.shiftName,
-        breakMinutes: p.breakMinutes,
-        breakPaid: p.breakPaid,
-        note: p.note ?? null,
-        overrideReason,
-        recurringScheduleId: p.recurringScheduleId ?? null,
-        createdBy: actor.membershipId,
-        updatedBy: actor.membershipId,
-      })),
-    )
-    .onConflictDoNothing()
-    .returning({ id: shifts.id, membershipId: shifts.membershipId, shiftDate: shifts.shiftDate, starts: shifts.starts })
+  // ~20 bind parameters per row: one statement for every row would pass
+  // Postgres's 65,535 limit on a big roster, so insert in chunks.
+  const rows: { id: string; membershipId: string; shiftDate: string; starts: string | null }[] = []
+  for (let i = 0; i < plans.length; i += INSERT_CHUNK) {
+    const chunk = await tx
+      .insert(shifts)
+      .values(
+        plans.slice(i, i + INSERT_CHUNK).map(({ placement: p }) => ({
+          tenantId: actor.tenantId,
+          branchId,
+          membershipId: p.membershipId,
+          shiftDate: p.date,
+          kind: p.kind,
+          status: 'scheduled' as const,
+          source: p.source,
+          type: p.type,
+          starts: p.starts,
+          ends: p.ends,
+          templateId: p.templateId,
+          shiftName: p.shiftName,
+          breakMinutes: p.breakMinutes,
+          breakPaid: p.breakPaid,
+          note: p.note ?? null,
+          overrideReason,
+          recurringScheduleId: p.recurringScheduleId ?? null,
+          createdBy: actor.membershipId,
+          updatedBy: actor.membershipId,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: shifts.id, membershipId: shifts.membershipId, shiftDate: shifts.shiftDate, starts: shifts.starts })
+    rows.push(...chunk)
+  }
 
   const keyOf = (m: string, d: string, starts: string | null) => `${m}|${d}|${starts ? hhmm(starts) : 'off'}`
   const placementOf = new Map(plans.map((x) => [keyOf(x.placement.membershipId, x.placement.date, x.placement.starts), x.placement]))
@@ -677,9 +686,15 @@ export async function saveShiftCore(tx: Db, actor: Actor, input: SaveShiftInput)
   }
 
   const p = plan.placement
+  // Moving a generated shift to another date: the pattern still owns the
+  // original date, so leave a cancelled placeholder there (generation sees it
+  // and does not recreate the shift) and release the schedule id from the moved
+  // row, which would otherwise collide with uq_shifts_recurring_date.
+  const movedGenerated = Boolean(before.recurringScheduleId) && before.shiftDate !== p.date
   await tx
     .update(shifts)
     .set({
+      ...(movedGenerated ? { recurringScheduleId: null } : {}),
       membershipId: p.membershipId,
       shiftDate: p.date,
       kind: p.kind,
@@ -698,6 +713,29 @@ export async function saveShiftCore(tx: Db, actor: Actor, input: SaveShiftInput)
       updatedBy: actor.membershipId,
     })
     .where(eq(shifts.id, before.id))
+  if (movedGenerated) {
+    await tx.insert(shifts).values({
+      tenantId: actor.tenantId,
+      branchId: before.branchId,
+      membershipId: before.membershipId,
+      shiftDate: before.shiftDate,
+      kind: before.kind,
+      status: 'cancelled' as const,
+      source: 'recurring' as const,
+      type: before.type,
+      starts: before.starts,
+      ends: before.ends,
+      templateId: before.templateId,
+      shiftName: before.shiftName,
+      breakMinutes: before.breakMinutes,
+      breakPaid: before.breakPaid,
+      recurringScheduleId: before.recurringScheduleId,
+      cancelledAt: new Date(),
+      cancelledBy: actor.membershipId,
+      createdBy: actor.membershipId,
+      updatedBy: actor.membershipId,
+    })
+  }
   await history(tx, actor, [{
     shiftId: before.id,
     membershipId: p.membershipId,
