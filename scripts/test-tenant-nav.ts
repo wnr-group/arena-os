@@ -31,7 +31,8 @@ for (const h of ['/dashboard/reservations', '/dashboard/waitlist', '/dashboard/o
 }
 // ...and every gated entry appears once its module(s) are granted.
 const gated = NAV_ITEMS.filter((i) => i.module)
-const everything = hrefs(ctx('owner', 'restaurant', NAV_MODULE_KEYS))
+// (a restaurant and a non-restaurant venue between them: some entries, like Counter Order, are industry-specific)
+const everything = [...hrefs(ctx('owner', 'restaurant', NAV_MODULE_KEYS)), ...hrefs(ctx('owner', 'gaming_cafe', NAV_MODULE_KEYS))]
 assert.ok(gated.every((i) => everything.includes(i.href)), 'all gated entries visible with every module')
 // Reports are open to every plan; only the events report also needs the events module.
 assert.ok(none.includes('/dashboard/reports'), 'Reports is shown on every plan')
@@ -65,7 +66,7 @@ assert.deepEqual(configGroup(ctx('manager'))?.items.map((i) => i.label), ['Prici
 
 // Sidebar section order: daily work first, then people, money and insight, setup last.
 const order = visibleNavGroups(ctx('owner', 'restaurant', ['module.inventory', 'module.expenses'])).map((g) => g.id)
-const wanted = ['dashboard', 'booking', 'kitchen', 'frontdesk', 'customers', 'billing', 'team', 'finance', 'reports', 'website', 'configuration']
+const wanted = ['dashboard', 'booking', 'kitchen', 'frontdesk', 'billing', 'team', 'website', 'configuration']
 assert.deepEqual(order.filter((id) => wanted.includes(id)), wanted)
 // Website sits under its own 'Website Management' heading (before Configuration), not inside it.
 assert.equal(order[order.indexOf('website') + 1], 'configuration')
@@ -76,6 +77,14 @@ assert.deepEqual(breadcrumbsFor('/dashboard/settings/website').map((c) => c.labe
 const billingGroup = (c: NavContext) => visibleNavGroups(c).find((g) => g.id === 'billing')
 assert.deepEqual(billingGroup(ctx('owner', 'gaming_cafe', ['module.inventory']))?.items.map((i) => i.label), ['Inventory'])
 assert.ok(billingGroup(ctx('owner', 'gaming_cafe', ['module.inventory']))?.dropdown === undefined && !billingGroup(ctx('owner')))
+
+// Counter Order: a Billing Management entry whose route redirects to Bookings; non-restaurant venues with the plan module only.
+const counterItems = (c: NavContext) => billingGroup(c)?.items.filter((i) => i.label === 'Counter Order') ?? []
+assert.deepEqual(billingGroup(ctx('owner', 'gaming_cafe', ['module.counter_orders']))?.items.map((i) => i.label), ['Counter Order'])
+assert.equal(counterItems(ctx('owner', 'gaming_cafe', ['module.counter_orders']))[0]?.href, '/dashboard/counter-order')
+assert.equal(counterItems(ctx('owner', 'gaming_cafe')).length, 0, 'needs the plan module')
+assert.equal(counterItems(ctx('owner', 'restaurant', ['module.counter_orders'])).length, 0, 'restaurants take orders at the table')
+assert.equal(counterItems(ctx('kitchen_staff', 'gaming_cafe', ['module.counter_orders'])).length, 0, 'walk-in roles only')
 
 // Longest match: exactly one active entry, parent routes don't steal children.
 const all = NAV_ITEMS
@@ -101,11 +110,11 @@ assert.equal(resolveActiveItem('/dashboard/reports/pnl', all)?.label, 'Reports')
 
 // Breadcrumbs.
 assert.deepEqual(breadcrumbsFor('/dashboard'), [{ label: 'Dashboard' }])
-assert.deepEqual(breadcrumbsFor('/dashboard/reports/pnl').map((c) => c.label), ['Dashboard', 'Reports & Insights', 'Reports', 'Profit & loss'])
+assert.deepEqual(breadcrumbsFor('/dashboard/reports/pnl').map((c) => c.label), ['Dashboard', 'Reports', 'Profit & loss'])
 assert.deepEqual(breadcrumbsFor('/dashboard/menu/items').map((c) => c.label), ['Dashboard', 'Kitchen Management', 'Menu', 'Items'])
 assert.deepEqual(
   breadcrumbsFor('/dashboard/customers/0b6e5f2a-1111-4222-8333-444455556666').map((c) => c.label),
-  ['Dashboard', 'Customer Management', 'Customers', 'Details'],
+  ['Dashboard', 'Customers', 'Details'],
 )
 assert.equal(breadcrumbsFor('/dashboard/reports/pnl').at(-1)?.href, undefined)
 

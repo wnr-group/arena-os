@@ -17,6 +17,7 @@ import {
   Clock,
   Contact,
   CreditCard,
+  Gauge,
   Globe,
   MessageSquare,
   HandCoins,
@@ -29,6 +30,7 @@ import {
   ScanLine,
   SlidersHorizontal,
   ShoppingBag,
+  ShoppingCart,
   Tags,
   TrendingUp,
   Trophy,
@@ -85,10 +87,7 @@ export type NavGroupId =
   | 'billing'
   | 'frontdesk'
   | 'catalog'
-  | 'customers'
   | 'team'
-  | 'finance'
-  | 'reports'
   | 'settings'
 
 /**
@@ -100,19 +99,17 @@ const RESTAURANT = ['restaurant']
 const BOOKING_INDUSTRIES = ['gaming_cafe', 'restaurant', 'recording_studio', 'podcast_studio', 'dance_studio']
 
 export const NAV_GROUPS: { id: NavGroupId; label: string; dropdown?: { icon: LucideIcon; industries?: string[] }; /** No heading — a lone entry (Dashboard, Website) shown as a plain link. */ bare?: boolean }[] = [
-  { id: 'dashboard', label: 'Dashboard', bare: true },
+  // Dropdown, open by default: Overview (the landing page) plus the everyday money/people pages.
+  { id: 'dashboard', label: 'Dashboard', dropdown: { icon: LayoutDashboard } },
   // Drawn as a dropdown only for the industries that run bookings on a floor/room; any other
   // industry still gets these pages, as a plain headed list.
   { id: 'booking', label: 'Booking Management', dropdown: { icon: CalendarRange, industries: BOOKING_INDUSTRIES } },
   // Dropdown for restaurants (the only industry that takes orders at a table); others get a plain list.
   { id: 'kitchen', label: 'Kitchen Management', dropdown: { icon: ChefHat, industries: RESTAURANT } },
   { id: 'frontdesk', label: 'Operations' },
-  { id: 'customers', label: 'Customer Management' },
   { id: 'billing', label: 'Billing Management' },
   { id: 'catalog', label: 'Catalog' },
   { id: 'team', label: 'Employee Management', dropdown: { icon: Users } },
-  { id: 'finance', label: 'Finance' },
-  { id: 'reports', label: 'Reports & Insights' },
   { id: 'website', label: 'Website Management' },
   { id: 'configuration', label: 'Configuration', dropdown: { icon: SlidersHorizontal } },
   { id: 'settings', label: 'Settings' },
@@ -122,7 +119,11 @@ export const NAV_GROUPS: { id: NavGroupId; label: string; dropdown?: { icon: Luc
 const NON_RESTAURANT = ['gaming_cafe', 'recording_studio', 'podcast_studio', 'dance_studio', 'vr_centre', 'other']
 
 export const NAV_ITEMS: NavItem[] = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'dashboard' },
+  { href: '/dashboard', label: 'Overview', icon: Gauge, group: 'dashboard' },
+  { href: '/dashboard/customers', label: 'Customers', icon: Contact, group: 'dashboard', can: canViewCustomers },
+  { href: '/dashboard/reports', label: 'Reports', icon: BarChart3, group: 'dashboard', can: isManager },
+  { href: '/dashboard/expenses', label: 'Expenses', icon: Wallet, group: 'dashboard', can: isManager, module: 'module.expenses' },
+  { href: '/dashboard/income', label: 'Other Income', icon: PiggyBank, group: 'dashboard', can: isManager, module: 'module.expenses' },
 
   // ── Booking Management ──────────────────────────────────────────────────
   { href: '/dashboard/bookings', label: 'Bookings', icon: CalendarDays, group: 'booking' },
@@ -162,6 +163,10 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard/settings/website', label: 'Website', icon: Globe, group: 'website', can: isManager },
 
   // ── Billing Management ──────────────────────────────────────────────────
+  // Counter orders are rung up from the Bookings page (the "Counter order" button), so this route just
+  // redirects there. Same gate as that button (counterOrdersAvailable): non-restaurant venues, walk-in
+  // roles, plan module. Every nav href is unique, hence the redirect route rather than a second link.
+  { href: '/dashboard/counter-order', label: 'Counter Order', icon: ShoppingCart, group: 'billing', can: canManageWalkins, industries: NON_RESTAURANT, module: 'module.counter_orders' },
   { href: '/dashboard/inventory', label: 'Inventory', icon: Layers, group: 'billing', can: isManager, module: 'module.inventory' },
 
   // ── Operations ──────────────────────────────────────────────────────────
@@ -173,7 +178,6 @@ export const NAV_ITEMS: NavItem[] = [
   // ── Catalog ─────────────────────────────────────────────────────────────
 
   // ── Customers ──────────────────────────────────────────────────
-  { href: '/dashboard/customers', label: 'Customers', icon: Contact, group: 'customers', can: canViewCustomers },
 
   // ── Team ────────────────────────────────────────────────────────────────
   { href: '/dashboard/settings/team', label: 'Staff', icon: UserCog, group: 'team', can: isManager },
@@ -187,12 +191,9 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard/settings/payroll/salary-structures', label: 'Payroll', icon: Calculator, group: 'team', can: isOwner, match: ['/dashboard/settings/payroll'], module: 'module.payroll' },
 
   // ── Finance ─────────────────────────────────────────────────────────────
-  { href: '/dashboard/expenses', label: 'Expenses', icon: Wallet, group: 'finance', can: isManager, module: 'module.expenses' },
-  { href: '/dashboard/income', label: 'Other Income', icon: PiggyBank, group: 'finance', can: isManager, module: 'module.expenses' },
 
   // ── Reports & Insights ──────────────────────────────────────────────────
   // One entry; the report pages are reached through the tab strip (SECTION_TABS 'reports').
-  { href: '/dashboard/reports', label: 'Reports', icon: BarChart3, group: 'reports', can: isManager },
 
   { href: '/dashboard/settings/sections', label: 'Floor Sections', icon: Layers, group: 'settings', can: isManager, industries: RESTAURANT, module: 'module.floor_sections' },
   { href: '/dashboard/settings/takeaway-delivery', label: 'Takeaway Settings', icon: ShoppingBag, group: 'settings', can: isManager, industries: RESTAURANT, module: 'module.takeaway_delivery' },
@@ -351,7 +352,7 @@ export function breadcrumbsFor(pathname: string): Crumb[] {
   const item = resolveActiveItem(pathname, NAV_ITEMS)
   const group = item ? NAV_GROUPS.find((g) => g.id === item.group) : null
   const crumbs: Crumb[] = [root]
-  if (group && !group.bare) crumbs.push({ label: group.label })
+  if (group && !group.bare && group.id !== 'dashboard') crumbs.push({ label: group.label })
 
   // A tabbed section is its own crumb (Menu › Items), the tab being the page.
   const section = SECTION_TABS.find((s) => s.tabs.some((t) => matchesPrefix(pathname, t.href)))

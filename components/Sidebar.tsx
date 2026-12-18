@@ -42,9 +42,9 @@ export function Sidebar({
   )
   const active = useMemo(() => resolveActiveItem(pathname, groups.flatMap((g) => g.items)), [pathname, groups])
   const [tip, setTip] = useState<Tip | null>(null)
-  // Dropdown groups (Booking Management, Employee): closed by default, opened by the member, and
+  // Dropdown groups (Booking Management, Employee): closed by default (Dashboard starts open), opened by the member, and
   // forced open whenever the current page is one of their children.
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ dashboard: true })
   useEffect(() => {
     const g = groups.find((x) => x.dropdown && active && x.items.includes(active))
     if (g) setOpenGroups((o) => (o[g.id] ? o : { ...o, [g.id]: true }))
