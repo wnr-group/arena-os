@@ -42,6 +42,8 @@ Wrong or missing token → 401; unknown message id → 404 (so MSG91 retries a c
 3. Confirm the callback was accepted: the message's `message_log` row moves to `delivered` (or `failed`), and the host logs show a 200 on `/api/webhooks/msg91`, not a 401.
 4. If you see a 401, MSG91 is not sending the header. Re-check the header name and value in the webhook form, or try the `Authorization: Bearer` form. Do not fall back to `?token=`.
 
+**Check whether MSG91 echoes our `crqid`.** Each send now includes `crqid` (our `message_log` id). MSG91's docs say it comes back in callbacks but do not show the field name or confirm it for these two endpoints. During the test above, find the `[msg91-callback] fields:` log line for one WhatsApp and one SMS callback (it lists field names only) and note whether a `crqid` / `CRQID` field is present. If it is, we can match a callback by it when the provider id could not be saved, which fixes the sweep refunding a message that was actually sent. If it is not, the alternative is to stop the sweep refunding stuck rows.
+
 ## 4. Pilot (one business first)
 1. Deploy with the env vars set. No business is enabled yet. Complete the callback header check in section 3 first.
 2. Admin → Messaging: for the pilot business, turn **platform enabled** on, top up (e.g. 50 credits), and have the owner switch theirs on in Settings → Messaging.

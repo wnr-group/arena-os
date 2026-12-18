@@ -104,6 +104,16 @@ async function post(url: string, authKey: string, body: unknown): Promise<Record
   return json
 }
 
+/**
+ * MSG91's CRQID: a caller-chosen id (top level of the request) that comes back
+ * as-is in delivery reports and webhooks. Alphanumerics plus _ . - only, 80 max.
+ * Whether MSG91 honours it on these two endpoints is unverified — see
+ * docs/messaging-rollout.md — so nothing relies on it being echoed yet.
+ */
+function crqid(m: OutboundMessage): { crqid?: string } {
+  return m.clientRef && /^[A-Za-z0-9_.-]{1,80}$/.test(m.clientRef) ? { crqid: m.clientRef } : {}
+}
+
 function idOf(json: Record<string, unknown>): string {
   // WhatsApp returns { request_id }, the SMS flow returns { message: '<request id>' }.
   const id = json.request_id ?? json.requestId ?? json.message
@@ -121,6 +131,7 @@ export function createMsg91Provider(env: Env = process.env): MessagingProvider {
       const c = waConfig(env)
       if (!c) throw new MessagingSendError('not_configured', 'WhatsApp is not configured.')
       const json = await post(WA_URL, c.authKey, {
+        ...crqid(m),
         integrated_number: c.number,
         content_type: 'template',
         payload: {
@@ -153,6 +164,7 @@ export function createMsg91Provider(env: Env = process.env): MessagingProvider {
       // name variable is short enough for the message to stay one segment.
       const { businessName } = buildSmsText(m.event, m)
       const json = await post(SMS_URL, c.authKey, {
+        ...crqid(m),
         template_id: c.templates[m.event],
         sender: c.sender,
         short_url: '0',
