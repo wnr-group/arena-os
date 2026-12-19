@@ -1,7 +1,7 @@
 import { Check, Sparkles } from 'lucide-react'
 import { Reveal } from '../ui/Reveal'
-import { HeroMockup } from '../mockups/HeroMockup'
 
+const CAPABILITIES = ['Bookings', 'Walk-ins', 'POS', 'Kitchen & staff', 'Revenue']
 const TRUST = ['No double bookings', 'GST-ready invoices', 'Your own branded site']
 
 export function Hero() {
@@ -12,7 +12,7 @@ export function Hero() {
       <div className="mk-blob pointer-events-none absolute -left-24 top-0 size-[26rem] rounded-full bg-primary/25 blur-3xl" />
       <div className="mk-blob pointer-events-none absolute -right-24 top-40 size-[24rem] rounded-full bg-[#d49a3a]/25 blur-3xl [animation-delay:-6s]" />
 
-      <div className="relative mx-auto max-w-7xl px-4 pb-20 pt-14 sm:px-6 sm:pt-20 lg:pt-24">
+      <div className="relative mx-auto max-w-7xl px-4 pb-16 pt-14 sm:px-6 sm:pb-20 sm:pt-20 lg:pt-24">
         <div className="mx-auto max-w-3xl text-center">
           <Reveal>
             <span className="inline-flex items-center gap-2 rounded-full border border-border-strong bg-background/80 px-4 py-1.5 text-xs font-semibold text-accent-foreground shadow-sm backdrop-blur sm:text-sm">
@@ -28,9 +28,18 @@ export function Hero() {
           </Reveal>
 
           <Reveal delay={200}>
-            <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-muted-foreground sm:text-xl">
-              Bookings, walk-ins, POS, kitchen, staff and revenue — made for gaming cafés, studios, VR centres and
-              restaurants. Launch your own booking site in minutes.
+            <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5">
+              {CAPABILITIES.map((c) => (
+                <li key={c} className="flex items-center gap-2 text-sm font-semibold text-foreground sm:text-base">
+                  <span className="flex size-5 items-center justify-center rounded-full bg-primary text-white shadow-sm">
+                    <Check size={12} strokeWidth={3} />
+                  </span>
+                  {c}
+                </li>
+              ))}
+            </ul>
+            <p className="mx-auto mt-5 max-w-4xl text-sm text-muted-foreground sm:text-[0.95rem]">
+              Made for gaming cafés, VR hubs, sports turfs, bowling alleys &amp; lounges. Launch your booking site in minutes.
             </p>
           </Reveal>
 
@@ -58,10 +67,6 @@ export function Hero() {
             </ul>
           </Reveal>
         </div>
-
-        <Reveal delay={450} direction="scale">
-          <HeroMockup />
-        </Reveal>
       </div>
     </section>
   )
