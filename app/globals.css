@@ -330,6 +330,17 @@ body {
   }
 }
 
+@keyframes navTipIn {
+  from {
+    opacity: 0;
+    transform: translate(-4px, -50%);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
+}
+
 /* Soft brand-tinted card lift used by premium panels. */
 .panel-lift {
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;

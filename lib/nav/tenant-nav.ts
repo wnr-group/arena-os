@@ -84,7 +84,6 @@ export type NavGroupId =
   | 'configuration'
   | 'website'
   | 'billing'
-  | 'frontdesk'
   | 'catalog'
   | 'team'
   | 'settings'
@@ -107,7 +106,6 @@ export const NAV_GROUPS: { id: NavGroupId; label: string; dropdown?: { icon: Luc
   // Dropdown for restaurants (the only industry that takes orders at a table); others get a plain list.
   { id: 'kitchen', label: 'Kitchen Management', dropdown: { icon: ChefHat, industries: RESTAURANT } },
   { id: 'website', label: 'Website Management' },
-  { id: 'frontdesk', label: 'Operations' },
   { id: 'billing', label: 'Billing Management' },
   { id: 'catalog', label: 'Catalog' },
   { id: 'configuration', label: 'Configuration', dropdown: { icon: SlidersHorizontal } },
@@ -136,6 +134,9 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard/kitchen', label: 'Kitchen', icon: ChefHat, group: 'kitchen' },
   { href: '/dashboard/orders/incoming', label: 'Incoming Orders', icon: Bell, group: 'kitchen', can: canManageIncomingOrders },
   { href: '/dashboard/floor', label: 'Take Order', icon: ClipboardList, group: 'kitchen', industries: RESTAURANT },
+  { href: '/dashboard/reservations', label: 'Reservations', icon: CalendarClock, group: 'kitchen', can: canManageWalkins, industries: RESTAURANT, module: 'module.table_reservations' },
+  { href: '/dashboard/settings/tips', label: 'Tip Payouts', icon: HandCoins, group: 'kitchen', can: isManager, industries: RESTAURANT, module: 'module.tips' },
+  { href: '/dashboard/orders/takeaway', label: 'Takeaway & Delivery', icon: ShoppingBag, group: 'kitchen', can: canManageWalkins, industries: RESTAURANT, module: 'module.takeaway_delivery' },
 
   // ── Configuration ───────────────────────────────────────────────────────
   {
@@ -169,9 +170,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard/inventory', label: 'Inventory', icon: Layers, group: 'billing', can: isManager, module: 'module.inventory' },
 
   // ── Operations ──────────────────────────────────────────────────────────
-  { href: '/dashboard/reservations', label: 'Reservations', icon: CalendarClock, group: 'frontdesk', can: canManageWalkins, industries: RESTAURANT, module: 'module.table_reservations' },
-  { href: '/dashboard/orders/takeaway', label: 'Takeaway & Delivery', icon: ShoppingBag, group: 'frontdesk', can: canManageWalkins, industries: RESTAURANT, module: 'module.takeaway_delivery' },
-  { href: '/dashboard/orders/void-requests', label: 'Void/Comp Requests', icon: Ban, group: 'frontdesk', can: isManager, industries: RESTAURANT },
+  { href: '/dashboard/orders/void-requests', label: 'Void/Comp Requests', icon: Ban, group: 'kitchen', can: isManager, industries: RESTAURANT },
 
   // ── Catalog ─────────────────────────────────────────────────────────────
 
@@ -193,9 +192,6 @@ export const NAV_ITEMS: NavItem[] = [
   // ── Reports & Insights ──────────────────────────────────────────────────
   // One entry; the report pages are reached through the tab strip (SECTION_TABS 'reports').
 
-  { href: '/dashboard/settings/sections', label: 'Floor Sections', icon: Layers, group: 'settings', can: isManager, industries: RESTAURANT, module: 'module.floor_sections' },
-  { href: '/dashboard/settings/takeaway-delivery', label: 'Takeaway Settings', icon: ShoppingBag, group: 'settings', can: isManager, industries: RESTAURANT, module: 'module.takeaway_delivery' },
-  { href: '/dashboard/settings/tips', label: 'Tip Payouts', icon: HandCoins, group: 'settings', can: isManager, industries: RESTAURANT, module: 'module.tips' },
 ]
 
 export type NavContext = {

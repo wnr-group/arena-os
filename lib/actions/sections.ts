@@ -45,7 +45,6 @@ async function run<T>(fn: (ctx: Ctx, actor: { tenantId: string; membershipId: st
   try {
     const ctx = await requireFloorManager()
     const data = await fn(ctx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId })
-    revalidatePath('/dashboard/settings/sections')
     revalidatePath('/dashboard/floor')
     return { data }
   } catch (e) {

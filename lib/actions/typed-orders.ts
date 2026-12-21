@@ -176,7 +176,6 @@ export async function saveTypedOrderSettings(input: z.input<typeof settingsInput
     await requireEntitlement(ctx, MODULE)
     const v = settingsInput.parse(input)
     await withUser(ctx.user.id, (tx) => saveTypedOrderSettingsCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v))
-    revalidatePath('/dashboard/settings/takeaway-delivery')
     revalidatePath('/dashboard/orders/takeaway')
     return {}
   } catch (e) {

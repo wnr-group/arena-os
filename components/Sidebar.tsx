@@ -51,7 +51,11 @@ export function Sidebar({
   }, [active, groups])
 
   function showTip(label: string, el: HTMLElement) {
-    if (!collapsed) return
+    // Collapsed rows show only an icon, so always tip; expanded rows tip only when the label is cut off.
+    if (!collapsed) {
+      const text = el.querySelector<HTMLElement>('[data-nav-label]')
+      if (!text || text.scrollWidth <= text.clientWidth) return
+    }
     const r = el.getBoundingClientRect()
     setTip({ label, top: r.top + r.height / 2, left: r.right + 8 })
   }
@@ -130,7 +134,7 @@ export function Sidebar({
                 )}
               >
                 <Icon size={18} className="shrink-0" aria-hidden />
-                {!collapsed && <span className="truncate">{item.label}</span>}
+                {!collapsed && <span data-nav-label className="truncate">{item.label}</span>}
               </Link>
             )
           })}
@@ -139,12 +143,13 @@ export function Sidebar({
         </div>
         )
       })}
-      {collapsed && tip && (
+      {tip && (
         <span
           role="tooltip"
-          style={{ top: tip.top, left: tip.left }}
-          className="pointer-events-none fixed z-[60] -translate-y-1/2 whitespace-nowrap rounded-md bg-foreground px-2.5 py-1.5 text-xs font-medium text-background shadow-lg"
+          style={{ top: tip.top, left: tip.left, animation: 'navTipIn 0.16s ease-out both' }}
+          className="pointer-events-none fixed z-[60] whitespace-nowrap rounded-lg border border-white/10 bg-gradient-to-br from-[#3a1822] to-[#2a0f17] px-3 py-1.5 text-xs font-medium text-white shadow-xl shadow-black/25"
         >
+          <span aria-hidden className="absolute -left-1 top-1/2 size-2 -translate-y-1/2 rotate-45 border-b border-l border-white/10 bg-[#3a1822]" />
           {tip.label}
         </span>
       )}

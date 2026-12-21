@@ -1,5 +1,6 @@
 'use client'
 
+import { SettingsDrawer } from '@/components/ui/SettingsDrawer'
 import { TimeInput } from '@/components/ui/TimeInput'
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
@@ -188,6 +189,7 @@ export function TypedOrdersBoard({
   categories,
   menuItems,
   happyHours,
+  settingsPanel,
 }: {
   branchId: string
   currency: string
@@ -200,6 +202,8 @@ export function TypedOrdersBoard({
   categories: CategoryOption[]
   menuItems: MenuItemOption[]
   happyHours: HappyHourRule[]
+  /** Takeaway & delivery settings form, for managers (rendered in a drawer); omitted for everyone else. */
+  settingsPanel?: React.ReactNode
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -240,6 +244,11 @@ export function TypedOrdersBoard({
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Take orders over the phone or at the counter for pickup or delivery. Pick the items, enter the customer, and the order goes to the kitchen.</p>
         </div>
         <div className="flex items-center gap-2">
+          {settingsPanel && (
+            <SettingsDrawer title="Takeaway & delivery settings" description="Switch takeaway and delivery on or off and set the delivery fee." label="Settings">
+              {settingsPanel}
+            </SettingsDrawer>
+          )}
           <select className="rounded-md border bg-background px-2 py-2 text-sm" value={payMethod} onChange={(e) => setPayMethod(e.target.value as 'cash' | 'card' | 'upi')} aria-label="Payment method">
             <option value="cash">Cash</option>
             <option value="card">Card</option>

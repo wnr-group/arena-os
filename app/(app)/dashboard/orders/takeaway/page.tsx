@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { and, eq } from 'drizzle-orm'
 import { getActiveContext } from '@/lib/tenant/context'
@@ -10,6 +9,7 @@ import { listHappyHours } from '@/lib/happy-hours/data'
 import { listMenuItems, listMenuItemModifierGroups, groupModifierGroupsByMenuItem } from '@/lib/menu/data'
 import { getTypedOrderSettingsCore, listActiveTypedOrdersCore } from '@/lib/orders/typed'
 import { TypedOrdersBoard } from '@/components/orders/TypedOrdersBoard'
+import { TypedOrderSettingsForm } from '@/components/settings/TypedOrderSettingsForm'
 
 /**
  * Takeaway & delivery (M20 / AROS-182): live orders with no table, their
@@ -36,12 +36,12 @@ export default async function TakeawayDeliveryPage() {
     return (
       <div className="mx-auto max-w-xl px-6 py-12 text-center">
         <h1 className="text-2xl font-semibold">Takeaway &amp; delivery</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Staff takeaway and delivery orders are switched off for this restaurant.</p>
-        {isManager(ctx.role) && (
-          <Link href="/dashboard/settings/takeaway-delivery" className="mt-5 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
-            Turn them on
-          </Link>
-        )}
+        <p className="mt-2 text-sm text-muted-foreground">
+          {isManager(ctx.role)
+            ? 'Takeaway and delivery are switched off. Tick what you want below and save — the orders board and a Settings button then appear on this page.'
+            : 'Staff takeaway and delivery orders are switched off for this restaurant.'}
+        </p>
+        {isManager(ctx.role) && <div className="mt-2 text-left"><TypedOrderSettingsForm initial={settings} currency={ctx.tenant.currency} /></div>}
       </div>
     )
   }
@@ -90,6 +90,7 @@ export default async function TakeawayDeliveryPage() {
         discountValue: h.discountValue,
         isActive: h.isActive,
       }))}
+      settingsPanel={isManager(ctx.role) ? <TypedOrderSettingsForm initial={settings} currency={ctx.tenant.currency} /> : undefined}
       orders={orders.map((o) => ({
         orderId: o.orderId,
         orderNumber: o.orderNumber,

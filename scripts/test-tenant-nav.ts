@@ -54,7 +54,7 @@ assert.ok(!bookingGroup(ctx('owner', 'vr_centre'))?.dropdown && bookingGroup(ctx
 
 // Kitchen Management: dropdown for restaurants only; Take Order is the Tables page and is restaurant-only.
 const kitchenGroup = (c: NavContext) => visibleNavGroups(c).find((g) => g.id === 'kitchen')
-assert.deepEqual(kitchenGroup(ctx('owner', 'restaurant'))?.items.map((i) => i.label), ['Menu', 'Kitchen', 'Incoming Orders', 'Take Order'])
+assert.deepEqual(kitchenGroup(ctx('owner', 'restaurant'))?.items.map((i) => i.label), ['Menu', 'Kitchen', 'Incoming Orders', 'Take Order', 'Void/Comp Requests'])
 assert.ok(kitchenGroup(ctx('owner', 'restaurant'))?.dropdown)
 assert.ok(!kitchenGroup(ctx('owner'))?.dropdown && !kitchenGroup(ctx('owner'))?.items.some((i) => i.label === 'Take Order'))
 
@@ -66,7 +66,7 @@ assert.deepEqual(configGroup(ctx('manager'))?.items.map((i) => i.label), ['Prici
 
 // Sidebar section order: daily work first, then people, money and insight, setup last.
 const order = visibleNavGroups(ctx('owner', 'restaurant', ['module.inventory', 'module.expenses'])).map((g) => g.id)
-const wanted = ['dashboard', 'booking', 'team', 'kitchen', 'website', 'frontdesk', 'billing', 'configuration']
+const wanted = ['dashboard', 'booking', 'team', 'kitchen', 'website', 'billing', 'configuration']
 assert.deepEqual(order.filter((id) => wanted.includes(id)), wanted)
 // Website sits under its own 'Website Management' heading (right after Kitchen Management), not inside it.
 assert.equal(order[order.indexOf('website') - 1], 'kitchen')

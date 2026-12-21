@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from 'react'
 import { EmptyState } from '@/components/ui/EmptyState'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { SettingsDrawer } from '@/components/ui/SettingsDrawer'
 import { Armchair, ArrowLeftRight, Ban, CalendarClock, UserRound, Clock3, Combine, Loader2, Plus, Receipt, ReceiptText, Split, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { SeatTableDialog } from './SeatTableDialog'
@@ -139,6 +140,7 @@ export function FloorView({
   ordersByBooking,
   canRequestVoidComp,
   canToggle86,
+  settingsPanel,
 }: {
   branchId: string
   /** Reservations are enabled for this venue + plan (M20). */
@@ -167,6 +169,8 @@ export function FloorView({
    *  setMenuItemAvailability re-checks canManageKitchen() server-side
    *  regardless (M17 #7). */
   canToggle86: boolean
+  /** Floor sections & servers form, for managers (rendered in a drawer); omitted for everyone else. */
+  settingsPanel?: React.ReactNode
 }) {
   const router = useRouter()
   const [now, setNow] = useState(() => Date.now())
@@ -234,6 +238,11 @@ export function FloorView({
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Your dining room at a glance. Select a free table to seat a party, or an occupied one to take orders and bill.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+        {settingsPanel && (
+          <SettingsDrawer title="Floor settings" description="Organise the floor into sections and say who is serving where." label="Floor settings">
+            {settingsPanel}
+          </SettingsDrawer>
+        )}
         {reservationsOn && (
           <Link
             href="/dashboard/reservations"
