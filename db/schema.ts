@@ -98,6 +98,8 @@ export const branches = pgTable(
       .references(() => tenants.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     address: text('address'),
+    /** 0190: shown in booking SMS ("Venue, City"). Optional; no backfill. */
+    city: text('city'),
     phone: text('phone'),
     timezone: text('timezone'),
     isPrimary: boolean('is_primary').notNull().default(false),

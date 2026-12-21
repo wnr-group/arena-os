@@ -4,7 +4,12 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2, Check, Loader2, Percent, ReceiptText, Star } from 'lucide-react'
 import { saveBusinessProfile } from '@/lib/actions/business-profile'
-import { DEFAULT_INVOICE_PREFIX, MAX_INVOICE_PREFIX_LENGTH } from '@/lib/settings/business-profile'
+import {
+  cityError as validateCity,
+  DEFAULT_INVOICE_PREFIX,
+  MAX_CITY_LENGTH,
+  MAX_INVOICE_PREFIX_LENGTH,
+} from '@/lib/settings/business-profile'
 import {
   isWhatsappGroupUrl,
   WHATSAPP_GROUP_URL_MESSAGE,
@@ -24,6 +29,7 @@ type Fields = {
   legalName: string
   gstin: string
   address: string
+  city: string
   logoUrl: string
   invoicePrefix: string
   placeOfSupply: string
@@ -79,6 +85,10 @@ export function BusinessProfileForm({
       ? `Keep it to ${MAX_INVOICE_PREFIX_LENGTH} characters.`
       : null
 
+  // The SAME predicate the action uses, so the field cannot say "fine" about a
+  // city the save will refuse. Blank is fine: the city is optional.
+  const cityError = validateCity(fields.city)
+
   const serviceChargePercent = Number(fields.serviceChargePercent || '0')
   const serviceChargeError =
     isRestaurant && (!Number.isFinite(serviceChargePercent) || serviceChargePercent < 0 || serviceChargePercent > 100)
@@ -109,7 +119,7 @@ export function BusinessProfileForm({
       : WHATSAPP_GROUP_URL_MESSAGE
 
   function submit() {
-    if (pending || prefixError || serviceChargeError || whatsappError || googleError) return
+    if (pending || prefixError || cityError || serviceChargeError || whatsappError || googleError) return
     setError(null)
     start(async () => {
       const r = await saveBusinessProfile({
@@ -180,6 +190,24 @@ export function BusinessProfileForm({
             placeholder="12 Anna Salai&#10;Chennai 600002"
             className={`${input} resize-y`}
           />
+        </Field>
+
+        <Field
+          id="city"
+          label="City (optional)"
+          hint="Shown with your business name in booking SMS, e.g. “Playzone, Chennai”. Leave blank to send just the name."
+        >
+          <input
+            id="city"
+            value={fields.city}
+            onChange={(e) => set({ city: e.target.value })}
+            disabled={pending}
+            maxLength={MAX_CITY_LENGTH}
+            placeholder="Chennai"
+            autoComplete="address-level2"
+            className={input}
+          />
+          {cityError && <p className="mt-1.5 text-xs text-destructive">{cityError}</p>}
         </Field>
 
         <Field id="logoUrl" label="Logo URL" hint="Paste a link to your logo. Direct file upload arrives with the storage module.">
@@ -373,7 +401,7 @@ export function BusinessProfileForm({
         </span>
         <button
           onClick={submit}
-          disabled={pending || Boolean(prefixError) || Boolean(serviceChargeError) || Boolean(whatsappError) || Boolean(googleError)}
+          disabled={pending || Boolean(prefixError) || Boolean(cityError) || Boolean(serviceChargeError) || Boolean(whatsappError) || Boolean(googleError)}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-sm transition hover:opacity-90 disabled:opacity-50"
         >
           {pending && <Loader2 size={14} className="animate-spin" />}

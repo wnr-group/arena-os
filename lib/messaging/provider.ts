@@ -12,8 +12,20 @@ export type OutboundMessage = {
   event: MessageEvent
   businessName: string
   bookingRef: string
-  /** Formatted in the business's timezone, e.g. "9 Dec, 6:00 PM". */
+  /** Formatted in the business's timezone, e.g. "9 Dec, 6:00 PM". WhatsApp only. */
   when: string
+  // ── what the SMS template variables are built from (WhatsApp ignores these) ──
+  bookingId: string
+  customerName: string | null
+  /** The branch's city, when the owner has set one. */
+  city: string | null
+  /** Distinct resource names, in the order the booking uses them. */
+  resources: string[]
+  startsAt: Date
+  /** Null for an open-tab walk-in, which has no end yet. */
+  endsAt: Date | null
+  /** The tenant's IANA timezone. */
+  timeZone: string
   /**
    * Our own message_log id, sent to the gateway as CRQID so a delivery callback
    * can be matched to the row even if recording the gateway's id failed.

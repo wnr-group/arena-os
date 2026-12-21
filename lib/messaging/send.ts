@@ -1,7 +1,7 @@
 import 'server-only'
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import { ownerDb, type DB } from '@/db'
-import { bookingSlots, bookings, customers, messageLog, tenants } from '@/db/schema'
+import { bookingSlots, bookings, branches, customers, messageLog, resources, tenants } from '@/db/schema'
 import type { MessageChannel, MessageEvent } from './channels'
 import { creditsFor, releaseCredits, reserveCredits } from './credits'
 import { getOrCreateMessage } from './log'
@@ -67,15 +67,20 @@ async function loadContext(db: DB, bookingId: string, event: MessageEvent): Prom
       tenantId: bookings.tenantId,
       bookingNumber: bookings.bookingNumber,
       phone: bookings.customerPhone,
+      customerName: bookings.customerName,
       status: bookings.status,
       customerId: bookings.customerId,
+      resourceId: bookings.resourceId,
       reservedFor: bookings.reservedFor,
+      reservedMinutes: bookings.reservedMinutes,
       createdAt: bookings.createdAt,
       tenantName: tenants.name,
       timezone: tenants.timezone,
+      city: branches.city,
     })
     .from(bookings)
     .innerJoin(tenants, eq(tenants.id, bookings.tenantId))
+    .innerJoin(branches, eq(branches.id, bookings.branchId))
     .where(eq(bookings.id, bookingId))
     .limit(1)
   // A last line of defence behind the call sites: "confirmed" is never sent for a
@@ -102,13 +107,30 @@ async function loadContext(db: DB, bookingId: string, event: MessageEvent): Prom
     )
   const optedOut = owners.some((c) => !c.smsOptIn)
 
-  const [slot] = await db
-    .select({ startsAt: bookingSlots.startsAt })
+  // Every slot, cancelled or not: a cancelled booking's slots are kept (inactive),
+  // and the cancellation message names the same resource and time as the
+  // confirmation did. The resource name is the slot's own snapshot, so renaming a
+  // resource later does not rewrite what the customer was told.
+  const slots = await db
+    .select({ startsAt: bookingSlots.startsAt, endsAt: bookingSlots.endsAt, resourceName: bookingSlots.resourceName })
     .from(bookingSlots)
     .where(eq(bookingSlots.bookingId, bookingId))
-    .orderBy(asc(bookingSlots.startsAt))
-    .limit(1)
-  const startsAt = b.reservedFor ?? slot?.startsAt ?? b.createdAt
+    .orderBy(asc(bookingSlots.startsAt), asc(bookingSlots.endsAt))
+  const first = slots[0]
+  const last = slots[slots.length - 1]
+  const startsAt = b.reservedFor ?? first?.startsAt ?? b.createdAt
+
+  // First slot's start to last slot's end. A booking with no slots (a table
+  // session linked straight to its resource) uses its own reservation window.
+  let endsAt: Date | null = last?.endsAt ?? null
+  let resourceNames = slots.map((s) => s.resourceName)
+  if (slots.length === 0) {
+    if (b.reservedFor && b.reservedMinutes) endsAt = new Date(b.reservedFor.getTime() + b.reservedMinutes * 60_000)
+    if (b.resourceId) {
+      const [r] = await db.select({ name: resources.name }).from(resources).where(eq(resources.id, b.resourceId)).limit(1)
+      if (r) resourceNames = [r.name]
+    }
+  }
 
   return {
     tenantId: b.tenantId,
@@ -122,6 +144,13 @@ async function loadContext(db: DB, bookingId: string, event: MessageEvent): Prom
       businessName: b.tenantName,
       bookingRef: b.bookingNumber,
       when: formatWhen(startsAt, b.timezone),
+      bookingId,
+      customerName: b.customerName,
+      city: b.city,
+      resources: resourceNames,
+      startsAt,
+      endsAt,
+      timeZone: b.timezone,
     },
   }
 }
@@ -137,7 +166,20 @@ function emptyCtx(bookingId: string, event: MessageEvent, tenantId: string) {
     event,
     phone: '',
     optedOut: false,
-    message: { phone: '', event, businessName: '', bookingRef: '', when: '' },
+    message: {
+      phone: '',
+      event,
+      businessName: '',
+      bookingRef: '',
+      when: '',
+      bookingId,
+      customerName: null,
+      city: null,
+      resources: [],
+      startsAt: new Date(0),
+      endsAt: null,
+      timeZone: 'Asia/Kolkata',
+    },
   }
 }
 

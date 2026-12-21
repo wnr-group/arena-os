@@ -17,37 +17,41 @@ function check(label: string, cond: boolean, detail?: string) {
 
 async function main() {
   loadEnv()
-  const { buildSmsText, smsLength, SMS_LIMIT_GSM7, SMS_LIMIT_UCS2 } = await import('../lib/messaging/text')
+  const { buildVars, renderSmsText, SMS_TEMPLATE_TEXT } = await import('../lib/messaging/text')
   const { parseDeliveryCallback, secretMatches } = await import('../lib/messaging/callback')
   const { ownerDb } = await import('../db')
   const { sendBookingMessage, sendSmsBackup, applyDeliveryUpdate, sweepStalledMessages } = await import('../lib/messaging/send')
   const { MessagingSendError } = await import('../lib/messaging/provider')
   type Provider = import('../lib/messaging/provider').MessagingProvider
+  type Outbound = import('../lib/messaging/provider').OutboundMessage
 
-  // ── SMS text: one segment, in either encoding ──────────────────────────────
-  const vars = { bookingRef: 'BK-100234', when: '9 Dec, 6:00 PM' }
-  const short = buildSmsText('confirmed', { ...vars, businessName: 'Arena One' })
-  check('a short name is left alone', !short.truncated && short.businessName === 'Arena One')
-  const longName = 'The Extraordinarily Long Named Gaming Lounge And Sports Bar Of Koramangala Bengaluru South Indiranagar Whitefield Hebbal'
-  const longSms = buildSmsText('confirmed', { ...vars, businessName: longName })
+  // ── SMS text: the DLT-approved wording, character for character ─────────────
   check(
-    'a long Latin name is cut to fit 160',
-    longSms.truncated && longSms.encoding === 'gsm7' && longSms.length <= SMS_LIMIT_GSM7,
-    JSON.stringify(longSms),
+    'confirmed template text is the DLT-approved wording',
+    SMS_TEMPLATE_TEXT.confirmed ===
+      'Dear ##var1##, thank you for booking with us. Your booking ##var2## at ##var3## for ##var4## on ##var5## is confirmed. Please show this booking ID at the venue for check-in. - ArenaOS',
   )
-  const hindi = 'अरेना गेमिंग लाउंज और स्पोर्ट्स बार कोरमंगला बेंगलुरु'
-  const hindiSms = buildSmsText('confirmed', { ...vars, businessName: hindi })
   check(
-    'a non-Latin name switches to the 70-char limit',
-    hindiSms.encoding === 'ucs2' && hindiSms.length <= SMS_LIMIT_UCS2 && hindiSms.truncated,
-    JSON.stringify(hindiSms),
+    'cancelled template text is the DLT-approved wording',
+    SMS_TEMPLATE_TEXT.cancelled ===
+      'Dear ##var1##, your booking ##var2## at ##var3## for ##var4## on ##var5## has been cancelled. This slot is no longer reserved. Please contact the venue for any queries. - ArenaOS',
   )
-  const emoji = buildSmsText('cancelled', { ...vars, businessName: '🎮'.repeat(60) })
+  const sample = buildVars({
+    customerName: 'santu pramanik',
+    bookingRef: 'BK-20261218-001',
+    venueName: 'Playzone',
+    city: 'Chennai',
+    resources: ['PS5 Station 1'],
+    startsAt: new Date('2026-12-18T13:00:00Z'), // 6:30 PM IST
+    endsAt: new Date('2026-12-18T14:00:00Z'),
+    timeZone: 'Asia/Kolkata',
+  })
   check(
-    'a name of surrogate pairs is never split mid-pair',
-    !/[\ud800-\udbff](?![\udc00-\udfff])/.test(emoji.text) && emoji.length <= SMS_LIMIT_UCS2,
+    'sample variables render the sample message',
+    renderSmsText('confirmed', sample) ===
+      'Dear Santu, thank you for booking with us. Your booking BK-20261218-001 at Playzone, Chennai for PS5 Station 1 on 18 Dec 2026, 6:30 to 7:30 PM is confirmed. Please show this booking ID at the venue for check-in. - ArenaOS',
+    renderSmsText('confirmed', sample),
   )
-  check('GSM extension characters count double', smsLength('{}').length === 4)
 
   // ── callbacks: parsing and the shared secret ───────────────────────────────
   const parsed = parseDeliveryCallback([
@@ -129,6 +133,7 @@ async function main() {
 
   function fake(opts: { waFail?: boolean; smsFail?: boolean; waConfigured?: boolean; smsConfigured?: boolean; delayMs?: number } = {}) {
     const calls = { wa: 0, sms: 0 }
+    const smsSent: Outbound[] = []
     const provider: Provider = {
       isConfigured: (ch) => (ch === 'whatsapp' ? opts.waConfigured !== false : opts.smsConfigured !== false),
       async sendWhatsApp() {
@@ -137,13 +142,14 @@ async function main() {
         if (opts.waFail) throw new MessagingSendError('unreachable', 'down')
         return { providerMessageId: `wa-${tag}-${calls.wa}-${Math.random()}` }
       },
-      async sendSms() {
+      async sendSms(m) {
         calls.sms++
+        smsSent.push(m)
         if (opts.smsFail) throw new MessagingSendError('unreachable', 'down')
         return { providerMessageId: `sms-${tag}-${calls.sms}-${Math.random()}` }
       },
     }
-    return { provider, calls }
+    return { provider, calls, smsSent }
   }
   const send = (bookingId: string, p: Provider, event: 'confirmed' | 'cancelled' = 'confirmed') =>
     sendBookingMessage({ bookingId, event }, { db: ownerDb, provider: p })
@@ -310,6 +316,58 @@ async function main() {
     f = fake({ waConfigured: false })
     await send(b, f.provider)
     check('WhatsApp not configured falls to SMS', f.calls.sms === 1 && (await logRows(b)).find((r) => r.channel === 'sms')?.status === 'sent')
+
+    // what the SMS is built from: the branch's city, the customer, every slot
+    {
+      await q(`update messaging_settings set credit_balance=20 where tenant_id=$1`, [tenantId]) // three SMS at 2 credits each
+      await q(`update branches set city='Chennai' where id=$1`, [branchId])
+      const typeId = (await q<{ id: string }>(`insert into resource_types (tenant_id,name,hourly_rate) values ($1,'Table','100.00') returning id`, [tenantId])).rows[0].id
+      const res = async (name: string) =>
+        (await q<{ id: string }>(`insert into resources (tenant_id,branch_id,resource_type_id,name) values ($1,$2,$3,$4) returning id`, [tenantId, branchId, typeId, name])).rows[0].id
+      const r1 = await res(`PS5 Station 1`)
+      const r2 = await res(`PS5 Station 2`)
+      const bk = (
+        await q<{ id: string }>(
+          `insert into bookings (tenant_id,branch_id,booking_number,customer_name,customer_phone) values ($1,$2,$3,'santu pramanik','9876543210') returning id`,
+          [tenantId, branchId, `T-${tag}-${n++}`],
+        )
+      ).rows[0].id
+      const slot = (rid: string, name: string, from: string, to: string) =>
+        q(
+          `insert into booking_slots (tenant_id,booking_id,resource_id,starts_at,ends_at,rate_applied,slot_total,resource_name,resource_type_name)
+           values ($1,$2,$3,$4,$5,'100.00','100.00',$6,'Table')`,
+          [tenantId, bk, rid, from, to, name],
+        )
+      await slot(r1, 'PS5 Station 1', '2026-12-18T13:00:00Z', '2026-12-18T14:00:00Z') // 6:30-7:30 PM IST
+      await slot(r2, 'PS5 Station 2', '2026-12-18T14:00:00Z', '2026-12-18T15:00:00Z') // 7:30-8:30 PM IST
+      const varsOf = (m: Outbound) =>
+        buildVars({ customerName: m.customerName, bookingRef: m.bookingRef, venueName: m.businessName, city: m.city, resources: m.resources, startsAt: m.startsAt, endsAt: m.endsAt, timeZone: m.timeZone })
+      const fs = fake({ waConfigured: false })
+      await send(bk, fs.provider)
+      const m = fs.smsSent[0]
+      const v = m && varsOf(m)
+      check('SMS: bookingId, city, customer and both resources reach the provider', !!m && m.bookingId === bk && m.city === 'Chennai' && m.customerName === 'santu pramanik' && m.resources.join() === 'PS5 Station 1,PS5 Station 2', JSON.stringify(m))
+      check(
+        'SMS vars: first name, "venue, city", first resource +1, first start to last end',
+        !!v && v.var1 === 'Santu' && v.var3 === `msgsend-${tag}, Chennai` && v.var4 === 'PS5 Station 1 +1' && v.var5 === '18 Dec 2026, 6:30 to 8:30 PM',
+        JSON.stringify(v),
+      )
+
+      // a cancelled booking still names its resource and time (slots are kept, inactive)
+      await q(`update bookings set status='cancelled', cancelled_at=now() where id=$1`, [bk])
+      await q(`update booking_slots set active=false where booking_id=$1`, [bk])
+      const fc2 = fake({ waConfigured: false })
+      await send(bk, fc2.provider, 'cancelled')
+      const cv = fc2.smsSent[0] && varsOf(fc2.smsSent[0])
+      check('cancelled SMS still has the resource and time', !!cv && cv.var4 === 'PS5 Station 1 +1' && cv.var5 === '18 Dec 2026, 6:30 to 8:30 PM', JSON.stringify(cv))
+
+      // no city set → venue name alone
+      await q(`update branches set city=null where id=$1`, [branchId])
+      const bk2 = await booking()
+      const fn = fake({ waConfigured: false })
+      await send(bk2, fn.provider)
+      check('no city: var3 is the venue name alone', !!fn.smsSent[0] && varsOf(fn.smsSent[0]).var3 === `msgsend-${tag}`, JSON.stringify(fn.smsSent[0] && varsOf(fn.smsSent[0])))
+    }
 
     // callbacks
     b = await booking()

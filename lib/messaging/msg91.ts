@@ -1,33 +1,34 @@
 import 'server-only'
 import type { MessageChannel, MessageEvent } from './channels'
 import { MessagingSendError, type MessagingProvider, type OutboundMessage } from './provider'
-import { buildSmsText, whatsappName } from './text'
+import { buildVars, maskPhone, normalizePhone, whatsappName } from './text'
 
 /**
  * MSG91 delivery of booking messages: WhatsApp template messages and DLT SMS.
  *
- * Same ground rules as lib/otp/msg91.ts — plain `fetch`, the auth key only ever
- * in a request header, and nothing here logs the key, a phone number or message
- * text. Everything comes from the environment and FAILS CLOSED: a channel with
- * any missing setting reports `isConfigured() === false` and the sender skips
- * it rather than sending something half-formed.
+ * Same ground rules as lib/otp/msg91.ts — plain `fetch` and the auth key only
+ * ever in a request header. The auth key is never logged. The SMS path logs one
+ * line per send (booking id, HTTP status, MSG91's response, phone masked to its
+ * last 4 digits); the WhatsApp path logs nothing. Everything comes from the
+ * environment and FAILS CLOSED: a channel with any missing setting reports
+ * `isConfigured() === false` and the sender skips it rather than sending
+ * something half-formed.
  *
  *   MSG91_AUTH_KEY                      shared with the OTP flow
  *   MSG91_WA_NUMBER                     the integrated WhatsApp business number
  *   MSG91_WA_NAMESPACE                  the WhatsApp template namespace
  *   MSG91_WA_TEMPLATE_CONFIRMED / _CANCELLED
- *   MSG91_SMS_SENDER                    the 6-character DLT header
- *   MSG91_SMS_ENTITY_ID                 the DLT principal-entity id
- *   MSG91_SMS_TEMPLATE_CONFIRMED / _CANCELLED   MSG91 flow ids of the DLT templates
+ *   MSG91_SMS_TEMPLATE_CONFIRMED / _CANCELLED   MSG91 flow template ids (DLT)
+ *
+ * SMS needs only the key and the two template ids: the sender header and the
+ * DLT entity are linked to the flow inside MSG91, so they are not sent.
  *
  * ── Verify before go-live ───────────────────────────────────────────────────
  * Request/response shapes follow MSG91's v5 docs for the bulk WhatsApp endpoint
- * and the Flow SMS API; WhatsApp body variables are body_1..3 (business
- * name, booking number, date/time) and SMS flow variables are var1..3 (booking
- * number, business name, date/time) — both must match the approved templates.
- * The DLT entity id is required config (the operator links it to the flow in
- * MSG91's panel) but MSG91's flow API takes no entity id in the request, so it
- * is not sent; confirm that against the account's setup.
+ * and the Flow SMS API. WhatsApp body variables are body_1..3 (business name,
+ * booking number, date/time). SMS flow variables are var1..var5 (first name,
+ * booking number, "business, city", resource, date and time) — see text.ts's
+ * SMS_TEMPLATE_TEXT; they must match the approved templates.
  */
 
 const WA_URL = 'https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/'
@@ -39,12 +40,7 @@ type Env = NodeJS.ProcessEnv
 const get = (env: Env, k: string) => env[k]?.trim() || null
 
 type WaConfig = { authKey: string; number: string; namespace: string; templates: Record<MessageEvent, string> }
-type SmsConfig = {
-  authKey: string
-  sender: string
-  entityId: string
-  templates: Record<MessageEvent, string>
-}
+type SmsConfig = { authKey: string; templates: Record<MessageEvent, string> }
 
 function waConfig(env: Env): WaConfig | null {
   const authKey = get(env, 'MSG91_AUTH_KEY')
@@ -58,12 +54,10 @@ function waConfig(env: Env): WaConfig | null {
 
 function smsConfig(env: Env): SmsConfig | null {
   const authKey = get(env, 'MSG91_AUTH_KEY')
-  const sender = get(env, 'MSG91_SMS_SENDER')
-  const entityId = get(env, 'MSG91_SMS_ENTITY_ID')
   const confirmed = get(env, 'MSG91_SMS_TEMPLATE_CONFIRMED')
   const cancelled = get(env, 'MSG91_SMS_TEMPLATE_CANCELLED')
-  if (!authKey || !sender || !entityId || !confirmed || !cancelled) return null
-  return { authKey, sender, entityId, templates: { confirmed, cancelled } }
+  if (!authKey || !confirmed || !cancelled) return null
+  return { authKey, templates: { confirmed, cancelled } }
 }
 
 /** MSG91 wants digits only, country code first. */
@@ -72,7 +66,8 @@ function mobile(e164: string): string {
   return e164.slice(1)
 }
 
-async function post(url: string, authKey: string, body: unknown): Promise<Record<string, unknown>> {
+/** One POST to MSG91: the HTTP status and the (possibly empty) JSON body. */
+async function request(url: string, authKey: string, body: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
   let res: Response
   try {
     res = await fetch(url, {
@@ -91,12 +86,18 @@ async function post(url: string, authKey: string, body: unknown): Promise<Record
   } catch {
     /* non-JSON body — the status will have to do */
   }
-  if (res.status >= 500 || res.status === 429) {
-    throw new MessagingSendError('unreachable', `MSG91 answered ${res.status}.`)
+  return { status: res.status, json }
+}
+
+/** The WhatsApp call: any 2xx that is not an error payload is accepted. */
+async function post(url: string, authKey: string, body: unknown): Promise<Record<string, unknown>> {
+  const { status, json } = await request(url, authKey, body)
+  if (status >= 500 || status === 429) {
+    throw new MessagingSendError('unreachable', `MSG91 answered ${status}.`)
   }
-  if (!res.ok) {
+  if (status < 200 || status >= 300) {
     // Do not echo the gateway's text: auth errors can quote part of the key.
-    throw new MessagingSendError('rejected', `MSG91 rejected the request (${res.status}).`)
+    throw new MessagingSendError('rejected', `MSG91 rejected the request (${status}).`)
   }
   // MSG91 answers 200 with an error payload for several real failures.
   const failed = json.type === 'error' || json.status === 'fail' || json.status === 'error'
@@ -104,10 +105,49 @@ async function post(url: string, authKey: string, body: unknown): Promise<Record
   return json
 }
 
+/** MSG91's answer as a log-safe string: the key (or the start of it) removed, and capped. */
+function logSafe(json: Record<string, unknown>, authKey: string): string {
+  let text = JSON.stringify(json)
+  text = text.split(authKey).join('[redacted]')
+  // Auth errors can quote part of the key; take out its start too.
+  if (authKey.length >= 12) text = text.split(authKey.slice(0, 8)).join('[redacted]')
+  return text.length > 300 ? `${text.slice(0, 300)}…` : text
+}
+
+/**
+ * The SMS call. Success is HTTP 200 AND a body of type "success" — anything
+ * else is a failure. Every outcome is logged with the booking id, the status,
+ * MSG91's response and the phone masked to its last 4 digits.
+ */
+async function postSms(
+  authKey: string,
+  body: unknown,
+  who: { bookingId: string; phone: string },
+): Promise<Record<string, unknown>> {
+  const tag = `[msg91-sms] booking=${who.bookingId} phone=${maskPhone(who.phone)}`
+  let reply: Awaited<ReturnType<typeof request>>
+  try {
+    reply = await request(SMS_URL, authKey, body)
+  } catch (e) {
+    console.error(`${tag} status=none response=no answer from MSG91`)
+    throw e
+  }
+  const { status, json } = reply
+  const accepted = status === 200 && json.type === 'success'
+  const line = `${tag} status=${status} response=${logSafe(json, authKey)}`
+  if (accepted) console.info(line)
+  else console.error(line)
+
+  if (status >= 500 || status === 429) throw new MessagingSendError('unreachable', `MSG91 answered ${status}.`)
+  if (!accepted) throw new MessagingSendError('rejected', 'MSG91 did not accept the message.')
+  return json
+}
+
 /**
  * MSG91's CRQID: a caller-chosen id (top level of the request) that comes back
  * as-is in delivery reports and webhooks. Alphanumerics plus _ . - only, 80 max.
- * Whether MSG91 honours it on these two endpoints is unverified — see
+ * Sent on WhatsApp only (the SMS Flow body is exactly template_id, short_url and
+ * recipients). Whether MSG91 honours it is unverified — see
  * docs/messaging-rollout.md — so nothing relies on it being echoed yet.
  */
 function crqid(m: OutboundMessage): { crqid?: string } {
@@ -160,16 +200,32 @@ export function createMsg91Provider(env: Env = process.env): MessagingProvider {
     async sendSms(m: OutboundMessage) {
       const c = smsConfig(env)
       if (!c) throw new MessagingSendError('not_configured', 'SMS is not configured.')
-      // The template text is fixed at the operator; what we control is that the
-      // name variable is short enough for the message to stay one segment.
-      const { businessName } = buildSmsText(m.event, m)
-      const json = await post(SMS_URL, c.authKey, {
-        ...crqid(m),
-        template_id: c.templates[m.event],
-        sender: c.sender,
-        short_url: '0',
-        recipients: [{ mobiles: mobile(m.phone), var1: m.bookingRef, var2: businessName, var3: m.when }],
+      // The template text is fixed at the operator (SMS_TEMPLATE_TEXT mirrors it);
+      // we send its id and the five variables.
+      const mobiles = normalizePhone(m.phone)
+      if (!mobiles) {
+        console.warn(`[msg91-sms] booking=${m.bookingId} phone=${maskPhone(m.phone)} is not a sendable number; SMS not sent`)
+        throw new MessagingSendError('bad_phone', 'Recipient is not a 10-digit Indian number.')
+      }
+      const vars = buildVars({
+        customerName: m.customerName,
+        bookingRef: m.bookingRef,
+        venueName: m.businessName,
+        city: m.city,
+        resources: m.resources,
+        startsAt: m.startsAt,
+        endsAt: m.endsAt,
+        timeZone: m.timeZone,
       })
+      const json = await postSms(
+        c.authKey,
+        {
+          template_id: c.templates[m.event],
+          short_url: '0',
+          recipients: [{ mobiles, ...vars }],
+        },
+        { bookingId: m.bookingId, phone: m.phone },
+      )
       return { providerMessageId: idOf(json) }
     },
   }

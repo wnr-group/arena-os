@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isOwner } from '@/lib/auth/roles'
-import { getBusinessProfile } from '@/lib/settings/business'
+import { getBusinessProfile, getPrimaryBranchCity } from '@/lib/settings/business'
 import { DEFAULT_INVOICE_PREFIX } from '@/lib/settings/business-profile'
 import { listTaxRates } from '@/lib/tax-rates/data'
 import { BusinessProfileForm } from '@/components/settings/BusinessProfileForm'
@@ -24,8 +24,9 @@ export default async function BusinessSettingsPage() {
   // enforcement point) — not fetching tax rates for a non-restaurant tenant
   // is just avoiding a pointless query, the form itself hides the section.
   const isRestaurant = ctx.tenant.industry === 'restaurant'
-  const [profile, taxRates] = await Promise.all([
+  const [profile, city, taxRates] = await Promise.all([
     getBusinessProfile(ctx),
+    getPrimaryBranchCity(ctx),
     isRestaurant ? listTaxRates(ctx) : Promise.resolve([]),
   ])
   // Never carries the client secret or refresh token — see the status type.
@@ -43,6 +44,7 @@ export default async function BusinessSettingsPage() {
           legalName: profile?.legalName ?? '',
           gstin: profile?.gstin ?? '',
           address: profile?.address ?? '',
+          city: city ?? '',
           logoUrl: profile?.logoUrl ?? '',
           invoicePrefix: profile?.invoicePrefix ?? DEFAULT_INVOICE_PREFIX,
           placeOfSupply: profile?.placeOfSupply ?? '',
