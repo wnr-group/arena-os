@@ -25,10 +25,12 @@ SMS is configured by `MSG91_AUTH_KEY` plus the two template ids, nothing else. `
 
 **SMS template ids** (set them as env vars; they are not hard-coded):
 
-| Event | `template_id` |
+| Event | Env var |
 |---|---|
-| Booking confirmed (`MSG91_SMS_TEMPLATE_CONFIRMED`) | `6b25705abbf23b45f304fb03` |
-| Booking cancelled (`MSG91_SMS_TEMPLATE_CANCELLED`) | `6b28bd0bcc95eda8ba04ad82` |
+| Booking confirmed | `MSG91_SMS_TEMPLATE_CONFIRMED` |
+| Booking cancelled | `MSG91_SMS_TEMPLATE_CANCELLED` |
+
+The ids come from the MSG91 dashboard (Flow → template) and are kept out of the repo.
 
 **SMS request and variables.** `POST https://control.msg91.com/api/v5/flow/` with `authkey` in a header and the body `{ template_id, short_url: "0", recipients: [{ mobiles, var1…var5 }] }`. Success means HTTP 200 **and** `type: "success"` in the body. The variables are the same, in the same order, for both templates, each at most 40 characters:
 
