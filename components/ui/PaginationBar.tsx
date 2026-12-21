@@ -14,6 +14,8 @@ type Props = {
   /** Rows-per-page choices. The bar hides when the total fits the smallest one. */
   pageSizes?: number[]
   className?: string
+  /** Anchor to land on after a page change, e.g. 'ledger', so a long page doesn't jump to the top. */
+  hash?: string
 } & (
   | {
       /**
@@ -62,7 +64,7 @@ const BTN_OFF = 'pointer-events-none border-border text-muted-foreground/50'
  * mode renders links (the URL carries ?page= and ?size=); client mode renders
  * buttons that call back into the caller's own state.
  */
-export function PaginationBar({ page, pageSize, total, label, pageSizes = PAGE_SIZE_OPTIONS, className = '', ...mode }: Props) {
+export function PaginationBar({ page, pageSize, total, label, pageSizes = PAGE_SIZE_OPTIONS, className = '', hash, ...mode }: Props) {
   const router = useRouter()
   if (total <= Math.min(...pageSizes)) return null
 
@@ -79,7 +81,8 @@ export function PaginationBar({ page, pageSize, total, label, pageSizes = PAGE_S
     if (size !== mode.defaultPageSize) params.set('size', String(size))
     if (target > 1) params.set('page', String(target))
     const qs = params.toString()
-    return qs ? `${base}?${qs}` : base
+    const url = qs ? `${base}?${qs}` : base
+    return hash ? `${url}#${hash}` : url
   }
 
   function changeSize(next: number) {

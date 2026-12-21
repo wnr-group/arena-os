@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { MessageSquare } from 'lucide-react'
+import { PaginationBar } from '@/components/ui/PaginationBar'
 import { newIdempotencyUuid } from '@/lib/utils/idempotency-key'
 import {
   addMessagingCredits,
@@ -49,6 +50,10 @@ export function MessagingPanel({
   balance,
   threshold,
   ledger,
+  ledgerTotal,
+  ledgerPage,
+  ledgerPageSize,
+  ledgerDefaultPageSize,
   usage,
   range,
 }: {
@@ -58,6 +63,10 @@ export function MessagingPanel({
   balance: number
   threshold: number
   ledger: LedgerRow[]
+  ledgerTotal: number
+  ledgerPage: number
+  ledgerPageSize: number
+  ledgerDefaultPageSize: number
   usage: { sent: number; failed: number; skipped: number; credits: number }
   range: { from: string; to: string }
 }) {
@@ -209,7 +218,7 @@ export function MessagingPanel({
           </dl>
         </div>
 
-        <div>
+        <div id="ledger" className="scroll-mt-20">
           <h3 className="text-sm font-semibold">Ledger</h3>
           {ledger.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">No credit activity yet.</p>
@@ -244,6 +253,17 @@ export function MessagingPanel({
                   ))}
                 </tbody>
               </table>
+              <PaginationBar
+                page={ledgerPage}
+                pageSize={ledgerPageSize}
+                total={ledgerTotal}
+                label="Ledger"
+                basePath={`/admin/companies/${tenantId}`}
+                query={{ from: range.from, to: range.to }}
+                defaultPageSize={ledgerDefaultPageSize}
+                hash="ledger"
+                className="border-t bg-muted/30 px-4 py-3"
+              />
             </div>
           )}
         </div>
