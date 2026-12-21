@@ -108,7 +108,7 @@ export function PlatformShell({
   }
 
   return (
-    <div className="flex min-h-dvh bg-muted">
+    <div className="platform-shell flex min-h-dvh bg-muted">
       <a
         href="#main"
         className="sr-only z-[60] rounded-lg bg-card px-3 py-2 text-sm font-medium shadow focus:not-sr-only focus:fixed focus:left-3 focus:top-3"

@@ -697,7 +697,8 @@ html:has(.marketing-root) {
  * same family StoreForge's dashboard uses, instead of the Helvetica Neue →
  * Arial system stack the rest of the app falls back to. Applied on AppShell's
  * root only, so the public sites and marketing pages keep their own fonts. */
-.dashboard-shell {
+.dashboard-shell,
+.platform-shell {
   font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: 'cv11', 'ss01';
 }
