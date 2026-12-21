@@ -121,8 +121,8 @@ export async function purchaseCustomerMembership(
       )
     })
 
-    revalidatePath(`/customers/${v.customerId}`)
-    revalidatePath('/customers')
+    revalidatePath(`/dashboard/customers/${v.customerId}`)
+    revalidatePath('/dashboard/customers')
 
     return {
       success: true,
@@ -157,8 +157,8 @@ export async function cancelCustomerMembership(
 
     await withUser(ctx.user.id, (tx) => cancelMembership(tx, ctx.tenant.id, id))
 
-    revalidatePath(`/customers/${customerId}`)
-    revalidatePath('/customers')
+    revalidatePath(`/dashboard/customers/${customerId}`)
+    revalidatePath('/dashboard/customers')
     return { success: true }
   } catch (e) {
     return fail(e, 'cancel')

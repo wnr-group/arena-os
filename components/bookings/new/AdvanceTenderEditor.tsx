@@ -63,7 +63,7 @@ export function AdvanceTenderEditor({
   return (
     <section
       aria-labelledby={`${idPrefix}-title`}
-      className="overflow-hidden rounded-2xl border border-border/70 bg-gradient-to-br from-card to-muted/10 shadow-sm"
+      className="overflow-hidden rounded-xl border border-border bg-card shadow-sm"
     >
       {/* Header */}
       <div className="flex items-start gap-3 p-4 sm:p-5">

@@ -1,6 +1,8 @@
 'use client'
 
+import { DateTimeInput } from '@/components/ui/DateTimeInput'
 import { useMemo, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
@@ -81,8 +83,6 @@ type Modal = { mode: 'add' } | { mode: 'edit'; row: EventRow }
 const input =
   'w-full rounded-lg border border-border bg-background px-3 py-2.5 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30'
 const label = 'text-sm font-medium text-muted-foreground'
-const btn =
-  'rounded-lg px-3.5 py-2.5 text-base font-medium transition disabled:cursor-not-allowed disabled:opacity-50'
 
 /**
  * The statuses that HOLD resources — the client-side mirror of statusBlocks()
@@ -165,7 +165,7 @@ export function EventsManager({
       )}
 
       {events.length === 0 ? (
-        <p className="mt-8 text-center text-sm text-muted-foreground">No events yet.</p>
+        <p className="mt-8 text-center text-sm text-muted-foreground">No events yet. Create your first tournament, class or party to get started.</p>
       ) : (
         <ul className="mt-4 space-y-3">
           {events.map((e) => (
@@ -229,7 +229,7 @@ export function EventsManager({
 
                 <div className="flex shrink-0 items-center gap-1.5">
                   <Link
-                    href={`/settings/events/${e.id}`}
+                    href={`/dashboard/settings/events/${e.id}`}
                     aria-label="View entrants"
                     className="rounded-lg p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground"
                   >
@@ -490,14 +490,14 @@ function EventModal({
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4">
             <div>
               <label className={label} htmlFor="ev-start">Starts<span className="text-destructive"> *</span></label>
-              <input id="ev-start" type="datetime-local" className={input} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+              <DateTimeInput id="ev-start" className={input} value={startsAt} onChange={setStartsAt} />
             </div>
             <div>
               <label className={label} htmlFor="ev-end">Ends<span className="text-destructive"> *</span></label>
-              <input id="ev-end" type="datetime-local" className={input} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+              <DateTimeInput id="ev-end" className={input} value={endsAt} onChange={setEndsAt} />
             </div>
           </div>
 

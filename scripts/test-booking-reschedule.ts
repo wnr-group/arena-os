@@ -41,6 +41,7 @@ const iso = (d: Date) => d.toISOString()
 async function main() {
   const { createBooking, setBookingStatus, rescheduleBooking: rescheduleRaw, quoteReschedule, getRescheduleContext } = await import('../lib/actions/bookings')
   const { createInvoiceForBooking } = await import('../lib/actions/billing')
+  const { timeInZone } = await import('../lib/format')
   // The action now requires a reason; most checks do not care what it is.
   const rescheduleBooking = (a: Omit<Parameters<typeof rescheduleRaw>[0], 'reason'> & { reason?: string }) =>
     rescheduleRaw({ reason: 'test', ...a })
@@ -232,7 +233,7 @@ async function main() {
     `select message_body, kind, recipient_phone from notifications where tenant_id=$1 and kind='booking_rescheduled'`,
     [tenantId],
   )
-  const fmt = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(d)
+  const fmt = (d: Date) => timeInZone(d, TZ)
   check(
     'the customer is texted with the old and new time',
     note.rows.length >= 1 && note.rows.some((n) => n.recipient_phone?.endsWith('9000000005') && n.message_body.includes(fmt(at(DAY + 3, '12:00'))) && n.message_body.includes(fmt(at(DAY + 3, '14:00')))),

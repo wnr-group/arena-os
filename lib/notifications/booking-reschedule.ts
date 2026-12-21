@@ -5,6 +5,7 @@
  * provider means network I/O. Records one `notifications` row and never throws,
  * like every other notification here.
  */
+import { timeInZone } from '@/lib/format'
 import 'server-only'
 import { and, eq } from 'drizzle-orm'
 import { ownerDb } from '@/db'
@@ -20,12 +21,12 @@ export type BookingRescheduledInfo = {
 
 function when(d: Date, timeZone: string): string {
   const date = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short' }).format(d)
-  const time = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(d)
+  const time = timeInZone(d, timeZone)
   return `${date}, ${time}`
 }
 
 function time(d: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(d)
+  return timeInZone(d, timeZone)
 }
 
 // Copy to be reviewed before a real SMS provider is switched on.

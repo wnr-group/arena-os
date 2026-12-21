@@ -618,7 +618,7 @@ export async function createPublicBooking(
     // A booking still awaiting online payment is not confirmed yet: the payment
     // webhook sends the message once it is paid (lib/payments/webhook.ts).
     if (!pendingPaymentUntil) dispatchBookingMessage(result.id, 'confirmed')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return {
       bookingNumber: result.bookingNumber,
       confirmationToken: result.confirmationToken,

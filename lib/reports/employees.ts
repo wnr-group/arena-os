@@ -1,12 +1,12 @@
 import 'server-only'
 import { and, asc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm'
 import { withUser } from '@/db'
-import { attendance, bookings, memberships, payments, refunds } from '@/db/schema'
+import { attendance, bookings, memberships, payments, refunds, shifts } from '@/db/schema'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { ReportAccessError } from './daily-revenue'
-import { requireEntitlement } from '@/lib/platform/entitlement-guard'
-import { addDays, zonedTimeToUtc } from '@/lib/booking/time'
+import { addDays, todayInZone, zonedTimeToUtc } from '@/lib/booking/time'
+import { ensureTenantRoster } from '@/lib/roster/ensure'
 
 export type EmployeeAnalyticsRow = {
   membershipId: string
@@ -17,6 +17,8 @@ export type EmployeeAnalyticsRow = {
   bookingsCreated: number
   daysPresent: number
   hoursWorked: number
+  /** Rostered working days (up to yesterday) with no clock-in. See `getEmployeeAnalytics`. */
+  daysAbsent: number
 }
 
 /**
@@ -37,9 +39,9 @@ export async function getEmployeeAnalytics(ctx: ActiveContext, from: string, to:
   // Defence in depth, matching the rest of lib/reports — the page redirects a
   // non-manager, but this reader refuses on its own account too.
   requireReportAccess(ctx)
-  // Module gate (M16 #2): the plan must include Reports. Authoritative —
-  // the page redirects for presentation, this is what actually refuses.
-  await requireEntitlement(ctx, 'module.reports')
+
+  // The absence count reads generated shifts, so make sure they exist (no cron).
+  await ensureTenantRoster(ctx.tenant.id)
 
   const tz = ctx.tenant.timezone
   const rangeStart = zonedTimeToUtc(from, '00:00', tz)
@@ -118,6 +120,44 @@ export async function getEmployeeAnalytics(ctx: ActiveContext, from: string, to:
       .groupBy(attendance.membershipId)
       .as('attendance_agg')
 
+    // Absent = a day the roster said "working" (a live, non-cancelled shift; a
+    // weekly off or an unassigned day is never an absence) on which the employee
+    // has no clock-in. Only days BEFORE today count — today is still in progress —
+    // and only inside the report range. Reads the roster and attendance; changes neither.
+    //
+    // It counts stored shift rows, so it is only as complete as the roster is
+    // generated. Recurring patterns are materialised ahead of time on demand
+    // (ensureTenantRoster in lib/roster/ensure.ts: clock-ins and this report) rather
+    // than only when a manager happens to open the roster page, so every working
+    // day has its row before it passes. A day that was never rostered is "unassigned", not absent.
+    // There is no leave/time-off record in the product yet: when there is, an
+    // approved leave day must be excluded here alongside weekly offs.
+    const lastAbsentDay = [to, addDays(todayInZone(tz), -1)].sort()[0]
+    const absentAgg = tx
+      .select({
+        membershipId: shifts.membershipId,
+        daysAbsent: sql<number>`count(distinct ${shifts.shiftDate})::int`.as('days_absent'),
+      })
+      .from(shifts)
+      .where(
+        and(
+          eq(shifts.tenantId, ctx.tenant.id),
+          eq(shifts.kind, 'work'),
+          eq(shifts.status, 'scheduled'),
+          gte(shifts.shiftDate, from),
+          lte(shifts.shiftDate, lastAbsentDay),
+          sql`not exists (
+            select 1 from ${attendance} a
+             where a.tenant_id = ${shifts.tenantId}
+               and a.membership_id = ${shifts.membershipId}
+               and a.work_date = ${shifts.shiftDate}
+               and a.clock_in is not null
+          )`,
+        ),
+      )
+      .groupBy(shifts.membershipId)
+      .as('absent_agg')
+
     const rows = await tx
       .select({
         membershipId: memberships.id,
@@ -128,12 +168,14 @@ export async function getEmployeeAnalytics(ctx: ActiveContext, from: string, to:
         bookingsCreated: sql<number>`coalesce(${bookingsAgg.bookingsCreated}, 0)::int`,
         daysPresent: sql<number>`coalesce(${attendanceAgg.daysPresent}, 0)::int`,
         hoursWorked: sql<number>`coalesce(${attendanceAgg.hoursWorked}, 0)::float`,
+        daysAbsent: sql<number>`coalesce(${absentAgg.daysAbsent}, 0)::int`,
       })
       .from(memberships)
       .leftJoin(paidAgg, eq(paidAgg.membershipId, memberships.id))
       .leftJoin(refundedAgg, eq(refundedAgg.membershipId, memberships.id))
       .leftJoin(bookingsAgg, eq(bookingsAgg.membershipId, memberships.id))
       .leftJoin(attendanceAgg, eq(attendanceAgg.membershipId, memberships.id))
+      .leftJoin(absentAgg, eq(absentAgg.membershipId, memberships.id))
       .where(and(eq(memberships.tenantId, ctx.tenant.id), eq(memberships.status, 'active')))
       .orderBy(asc(memberships.role), asc(memberships.fullName))
 

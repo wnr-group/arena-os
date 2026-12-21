@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { ownerDb } from '@/db'
 import { planEntitlements, plans, tenants, tenantSubscriptions } from '@/db/schema'
@@ -253,7 +253,12 @@ const entitlementValue = z.union([
   z.object({ type: z.literal('unlimited') }),
 ])
 
-function toJson(v: z.infer<typeof entitlementValue>): number | boolean | string | null {
+/**
+ * The jsonb value to store. Unlimited is the JSON literal `null`, which must be
+ * written as `'null'::jsonb`: a bare JS `null` is bound as SQL NULL, and the
+ * column is NOT NULL.
+ */
+function toJson(v: z.infer<typeof entitlementValue>): number | boolean | string | SQL {
   switch (v.type) {
     case 'number':
       return v.number
@@ -262,7 +267,7 @@ function toJson(v: z.infer<typeof entitlementValue>): number | boolean | string 
     case 'string':
       return v.string
     case 'unlimited':
-      return null
+      return sql`'null'::jsonb`
   }
 }
 

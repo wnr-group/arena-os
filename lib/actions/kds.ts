@@ -49,7 +49,7 @@ async function kdsAction(fn: (tx: Parameters<Parameters<typeof withUser>[1]>[0],
         console.error('[kds] order-ready notification failed:', e instanceof Error ? e.message : e)
       }
     }
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/kitchen')
     return {}
   } catch (e) {
     return fail(e)
@@ -85,7 +85,7 @@ export async function saveKdsSettings(v: {
     await requireEntitlement(ctx, KDS_MODULE)
     if (ctx.tenant.industry !== 'restaurant') throw new AuthError('The kitchen display is for restaurant venues.')
     await withUser(ctx.user.id, (tx) => saveKdsSettingsCore(tx, ctx.tenant.id, v, ctx.membershipId))
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/kitchen')
     return {}
   } catch (e) {
     return fail(e)
@@ -108,9 +108,9 @@ export async function fireCourse(orderId: string, course: number): Promise<Resul
       // Kitchen paper for exactly the lines just fired (no-op without a printer).
       await enqueueKitchenTicketsForOrderBestEffort(tx, ctx.tenant.id, orderId, 'fire', ctx.membershipId, lineIds)
     })
-    revalidatePath('/kitchen')
-    revalidatePath('/bookings')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/kitchen')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)

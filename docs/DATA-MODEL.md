@@ -761,8 +761,8 @@ Mostly non-schema (infra, security, ops). Schema touches:
   fully-lapsed (no subscription at all) case, plus that an employee still cannot
   read a colleague's payslip.
 
-  **Related, deliberately NOT changed:** the P&L report gates on
-  `module.reports` alone, so a tenant with Reports but without Payroll/Expenses
+  **Related, deliberately NOT changed:** the P&L report is open to every
+  plan (there is no `module.reports` gate any more), so a tenant without Payroll/Expenses
   still sees the wage-bill and expense lines. Reviewed and kept — zeroing those
   lines would not degrade the report but falsify it, since `netProfit` is
   revenue − expenses − payroll and an owner would read all revenue as profit.

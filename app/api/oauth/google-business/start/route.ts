@@ -32,7 +32,7 @@ import {
  * than to a Google error page that would not explain itself.
  */
 export async function GET(req: NextRequest) {
-  const settings = new URL('/settings/business', req.nextUrl.origin)
+  const settings = new URL('/dashboard/settings/business', req.nextUrl.origin)
 
   let ctx: Awaited<ReturnType<typeof requireOwner>>
   try {

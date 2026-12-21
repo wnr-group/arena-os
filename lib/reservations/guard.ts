@@ -4,7 +4,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type * as schema from '@/db/schema'
 import { auditLog, bookings, bookingSlots, tenants } from '@/db/schema'
 import { BookingError } from '@/lib/booking/booking-error'
-import { formatTimeInZone } from '@/lib/booking/time'
+import { timeInZone } from '@/lib/format'
 import { isManager, type MemberRole } from '@/lib/auth/roles'
 import { getReservationSettingsCore } from './settings'
 import { reservationBlocksWalkin } from './rules'
@@ -132,14 +132,14 @@ async function timezoneOf(tx: Db, tenantId: string, given?: string): Promise<str
  * it is a heads-up, never a wall a manager has to override.
  */
 export function upcomingReservationNotice(b: BlockingReservation, timezone: string): string {
-  const at = formatTimeInZone(b.startsAt, timezone)
+  const at = timeInZone(b.startsAt, timezone)
   if (b.kind === 'event') return `Heads up: this table is held for an event at ${at}.`
   const who = b.customerName ? ` for ${b.customerName}` : ''
   return `Heads up: another reservation${who} is due on this table at ${at} — keep an eye on the time.`
 }
 
 function conflictMessage(b: BlockingReservation, timezone: string): string {
-  const at = formatTimeInZone(b.startsAt, timezone)
+  const at = timeInZone(b.startsAt, timezone)
   if (b.kind === 'event') {
     return `This table is held for an event at ${at}. Seat them elsewhere, or seat anyway.`
   }

@@ -217,7 +217,7 @@ export async function upsertEventSeries(input: z.input<typeof seriesInput>): Pro
       }
     })
 
-    revalidatePath('/settings/events')
+    revalidatePath('/dashboard/settings/events')
     return {}
   } catch (e) {
     return fail(e)
@@ -244,7 +244,7 @@ export async function setEventSeriesActive(seriesId: string, active: boolean): P
         .where(and(eq(eventSeries.id, id), eq(eventSeries.tenantId, ctx.tenant.id))),
     )
 
-    revalidatePath('/settings/events')
+    revalidatePath('/dashboard/settings/events')
     return {}
   } catch (e) {
     return fail(e)
@@ -270,7 +270,7 @@ export async function deleteEventSeries(seriesId: string): Promise<Result> {
         .where(and(eq(eventSeries.id, id), eq(eventSeries.tenantId, ctx.tenant.id))),
     )
 
-    revalidatePath('/settings/events')
+    revalidatePath('/dashboard/settings/events')
     return {}
   } catch (e) {
     return fail(e)
@@ -336,7 +336,7 @@ export async function createSkippedOccurrence(skipId: string): Promise<Result> {
 
     if (outcome === 'gone') return { error: 'That skipped occurrence was already resolved.' }
     if (outcome === 'past') return { error: 'That occurrence has already ended, so it cannot be created. Dismiss it instead.' }
-    revalidatePath('/settings/events')
+    revalidatePath('/dashboard/settings/events')
     return {}
   } catch (e) {
     return fail(e)
@@ -354,7 +354,7 @@ export async function dismissSkippedOccurrence(skipId: string): Promise<Result> 
         .delete(eventSeriesSkips)
         .where(and(eq(eventSeriesSkips.id, id), eq(eventSeriesSkips.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/settings/events')
+    revalidatePath('/dashboard/settings/events')
     return {}
   } catch (e) {
     return fail(e)

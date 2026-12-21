@@ -55,6 +55,13 @@ const NEXT_ACTION: Partial<Record<KotStatus, { status: KotStatus; label: string;
   ready: { status: 'served', label: 'Mark served', icon: Bell },
 }
 
+/** The board's columns, left to right — one per live ticket status. */
+const COLUMNS: { status: KotStatus; title: string; hint: string; head: string; dot: string }[] = [
+  { status: 'pending', title: 'New', hint: 'Just arrived', head: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500' },
+  { status: 'preparing', title: 'Preparing', hint: 'Being cooked', head: 'text-blue-700 dark:text-blue-400', dot: 'bg-blue-500' },
+  { status: 'ready', title: 'Ready', hint: 'Waiting to be served', head: 'text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-500' },
+]
+
 function elapsedLabel(createdAt: string, now: number): string {
   const mins = Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 60000))
   if (mins < 1) return 'just now'
@@ -114,8 +121,32 @@ export function KitchenQueue({ tickets, menuItems }: { tickets: KotTicket[]; men
           No active tickets. New orders will appear here automatically.
         </div>
       ) : (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {tickets.map((ticket) => {
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+        {COLUMNS.map((col) => {
+          const inColumn = tickets.filter((t) => t.status === col.status)
+          return (
+            <section
+              key={col.status}
+              aria-label={`${col.title} tickets`}
+              className="min-h-40 rounded-2xl border border-border bg-muted/30 p-3"
+            >
+              <header className="mb-3 flex items-center justify-between gap-2 px-1">
+                <h2 className={`flex items-center gap-2 text-sm font-semibold ${col.head}`}>
+                  <span aria-hidden className={`size-2 rounded-full ${col.dot}`} />
+                  {col.title}
+                  <span className="text-xs font-normal text-muted-foreground">· {col.hint}</span>
+                </h2>
+                <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-background px-2 py-0.5 text-xs font-semibold tabular-nums shadow-sm ring-1 ring-border">
+                  {inColumn.length}
+                </span>
+              </header>
+              <div className="space-y-3">
+                {inColumn.length === 0 && (
+                  <p className="rounded-xl border border-dashed border-border px-3 py-8 text-center text-sm text-muted-foreground">
+                    No tickets
+                  </p>
+                )}
+                {inColumn.map((ticket) => {
           const next = NEXT_ACTION[ticket.status]
           const Icon = next?.icon
           const isPending = pendingId === ticket.kotId
@@ -133,7 +164,7 @@ export function KitchenQueue({ tickets, menuItems }: { tickets: KotTicket[]; men
                 </div>
                 <div className="flex items-center gap-2">
                   <Link
-                    href={`/kitchen/${ticket.kotId}/print`}
+                    href={`/dashboard/kitchen/${ticket.kotId}/print`}
                     aria-label={`Print ticket ${ticket.kotNumber}`}
                     className="text-muted-foreground transition hover:text-foreground"
                   >
@@ -184,6 +215,10 @@ export function KitchenQueue({ tickets, menuItems }: { tickets: KotTicket[]; men
                 </button>
               )}
             </div>
+          )
+                })}
+              </div>
+            </section>
           )
         })}
       </div>

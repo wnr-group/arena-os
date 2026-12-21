@@ -1,5 +1,6 @@
 'use client'
 
+import { DateTimeInput } from '@/components/ui/DateTimeInput'
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, Loader2 } from 'lucide-react'
@@ -145,7 +146,7 @@ export function WalkinCheckoutDialog({
         return
       }
       toast.success(`Tab closed for ${booking.bookingNumber} — review the bill.`)
-      router.push(`/pos/${booking.bookingId}`)
+      router.push(`/dashboard/pos/${booking.bookingId}`)
     })
   }
 
@@ -167,13 +168,12 @@ export function WalkinCheckoutDialog({
         </label>
         {late ? (
           <div className="mt-2">
-            <input
+            <DateTimeInput
               id="walkin-late-end"
-              type="datetime-local"
               value={lateValue}
               min={lateMin}
               max={lateMax}
-              onChange={(e) => setLateValue(e.target.value)}
+              onChange={setLateValue}
               disabled={pending}
               className="min-h-11 w-full rounded-lg border border-border bg-background px-3 py-2 text-base tabular-nums outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/40 disabled:opacity-50"
             />

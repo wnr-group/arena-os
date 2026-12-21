@@ -91,7 +91,7 @@ export async function savePaymentSettings(
       await upsertPaymentSettings(tx, ctx.tenant.id, v)
     })
 
-    revalidatePath('/settings/payments')
+    revalidatePath('/dashboard/settings/payments')
     return { success: true }
   } catch (e) {
     return fail(e, 'save')
@@ -111,7 +111,7 @@ export async function clearRazorpaySecret(): Promise<SaveResult> {
     const { revertedToVenue } = await withUser(ctx.user.id, (tx) =>
       clearPaymentSecret(tx, ctx.tenant.id, ctx.membershipId),
     )
-    revalidatePath('/settings/payments')
+    revalidatePath('/dashboard/settings/payments')
     return revertedToVenue
       ? {
           success: true,
@@ -138,7 +138,7 @@ export async function clearRazorpayWebhookSecret(): Promise<SaveResult> {
     const { revertedToVenue } = await withUser(ctx.user.id, (tx) =>
       clearWebhookSecret(tx, ctx.tenant.id, ctx.membershipId),
     )
-    revalidatePath('/settings/payments')
+    revalidatePath('/dashboard/settings/payments')
     return revertedToVenue
       ? {
           success: true,
@@ -167,7 +167,7 @@ export async function saveBookingPaymentSettings(
     await withUser(ctx.user.id, (tx) =>
       saveBookingPaymentMode(tx, ctx.tenant.id, ctx.membershipId, input),
     )
-    revalidatePath('/settings/payments')
+    revalidatePath('/dashboard/settings/payments')
     return { success: true }
   } catch (e) {
     return fail(e, 'save booking mode')

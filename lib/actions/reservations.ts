@@ -5,11 +5,13 @@ import { revalidatePath } from 'next/cache'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { withUser } from '@/db'
-import { auditLog, bookings } from '@/db/schema'
+import { auditLog, bookings, paymentIntents } from '@/db/schema'
 import { requireContext, requireManager, AuthError } from '@/lib/auth/guard'
-import { canManageWalkins } from '@/lib/auth/roles'
+import { canManageWalkins, isManager } from '@/lib/auth/roles'
 import { assertCanOverride } from '@/lib/reservations/guard'
 import { BookingError } from '@/lib/booking/service'
+import { advancePaidTotal } from '@/lib/booking/advance-ledger'
+import { findLiveBilling } from '@/lib/billing/invoice'
 import { isValidPhone } from '@/lib/customers/phone'
 import { sweepTenantHolds } from '@/lib/booking/payment-hold'
 import { EntitlementError, hasEntitlement, requireEntitlement } from '@/lib/platform/entitlement-guard'
@@ -88,8 +90,8 @@ export async function createReservation(
       ),
     )
     dispatchBookingMessage(r.id, 'confirmed')
-    revalidatePath('/reservations')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/reservations')
+    revalidatePath('/dashboard/floor')
     return { bookingId: r.id, bookingNumber: r.bookingNumber }
   } catch (e) {
     return fail(e)
@@ -120,8 +122,8 @@ export async function seatReservation(
         v,
       ),
     )
-    revalidatePath('/reservations')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/reservations')
+    revalidatePath('/dashboard/floor')
     return { bookingId: r.bookingId, tableName: r.tableName, coverCount: r.coverCount, warning: r.nextReservationWarning ?? undefined }
   } catch (e) {
     if (e instanceof ReservationConflictError) return { error: e.message, reservationConflict: true }
@@ -150,9 +152,48 @@ export async function cancelReservation(input: z.input<typeof cancelInput>): Pro
       if (b.status !== 'confirmed' && b.status !== 'no_show') {
         throw new BookingError(`This reservation is ${b.status.replace('_', ' ')} and can’t be cancelled.`)
       }
+
+      // Same rules as cancelling any booking (setBookingStatus in
+      // lib/actions/bookings.ts) — a reservation is a booking, and this path
+      // must not be a way round them. The row is already locked FOR UPDATE above,
+      // so an invoice or a deposit settling concurrently is waited for, not missed.
+      //
+      // A live (non-void) invoice means it has been billed, usually paid:
+      // cancelling would leave a live invoice for a booking that never happened.
+      // Staff refund and void it first (manager-only, audited on its own).
+      if (await findLiveBilling(tx, ctx.tenant.id, b.id)) {
+        throw new BookingError(
+          'This reservation has a bill. Refund its payments and void the invoice first, then cancel the reservation.',
+        )
+      }
+      // A paid online deposit is money the venue now owes back — raise the same
+      // review flag the customer portal and the staff booking cancel raise.
+      const [paid] = await tx
+        .select({ id: paymentIntents.id })
+        .from(paymentIntents)
+        .where(
+          and(
+            eq(paymentIntents.tenantId, ctx.tenant.id),
+            eq(paymentIntents.bookingId, b.id),
+            eq(paymentIntents.purpose, 'booking_deposit'),
+            eq(paymentIntents.status, 'paid'),
+          ),
+        )
+        .limit(1)
+      // Cancelling a booking that holds the customer's money (an online deposit
+      // or a cash/card/UPI advance) commits the venue to a refund, so it is a
+      // manager decision.
+      if (!isManager(ctx.role) && (paid || (await advancePaidTotal(tx, ctx.tenant.id, b.id)) > 0)) {
+        throw new BookingError('Only a manager can cancel a reservation that has been paid for.')
+      }
       await tx
         .update(bookings)
-        .set({ status: 'cancelled', cancelledAt: new Date(), cancellationReason: v.reason })
+        .set({
+          status: 'cancelled',
+          cancelledAt: new Date(),
+          cancellationReason: v.reason,
+          ...(paid ? { depositReviewRequired: true } : {}),
+        })
         .where(and(eq(bookings.id, b.id), eq(bookings.tenantId, ctx.tenant.id)))
       await tx.insert(auditLog).values({
         tenantId: ctx.tenant.id,
@@ -161,12 +202,12 @@ export async function cancelReservation(input: z.input<typeof cancelInput>): Pro
         entityType: 'booking',
         entityId: b.id,
         before: { status: b.status },
-        after: { status: 'cancelled', reason: v.reason },
+        after: { status: 'cancelled', reason: v.reason, ...(paid ? { deposit_review_required: true } : {}) },
       })
     })
     if (cancelledNow) dispatchBookingMessage(v.bookingId, 'cancelled')
-    revalidatePath('/reservations')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/reservations')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)
@@ -201,8 +242,8 @@ export async function markReservationNoShow(bookingId: string): Promise<Result> 
         after: { status: 'no_show', marked: 'manual' },
       })
     })
-    revalidatePath('/reservations')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/reservations')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)
@@ -215,8 +256,8 @@ export async function lapseNoShows(): Promise<Result & { lapsed?: number }> {
     const ctx = await requireReservationStaff()
     const r = await withUser(ctx.user.id, (tx) => lapseNoShowReservationsCore(tx, ctx.tenant.id))
     if (r.lapsed > 0) {
-      revalidatePath('/reservations')
-      revalidatePath('/floor')
+      revalidatePath('/dashboard/reservations')
+      revalidatePath('/dashboard/floor')
     }
     return { lapsed: r.lapsed }
   } catch (e) {
@@ -285,10 +326,10 @@ export async function saveReservationSettings(input: z.input<typeof settingsInpu
     await withUser(ctx.user.id, (tx) =>
       applyReservationSettings(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
-    revalidatePath('/settings/reservations')
-    revalidatePath('/waitlist')
-    revalidatePath('/reservations')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/settings/reservations')
+    revalidatePath('/dashboard/waitlist')
+    revalidatePath('/dashboard/reservations')
+    revalidatePath('/dashboard/floor')
     revalidatePath('/', 'layout')
     return {}
   } catch (e) {

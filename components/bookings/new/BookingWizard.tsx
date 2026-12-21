@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, CalendarClock, Zap } from 'lucide-react'
+import { ArrowLeft, CalendarClock, History, Zap } from 'lucide-react'
+import { BackdatedBookingForm, type BackdatedResource } from '@/components/bookings/BackdatedBookingForm'
 import { WalkinWizard } from './WalkinWizard'
 import { FutureWizard } from './FutureWizard'
 
@@ -55,6 +56,8 @@ export function BookingWizard({
   resources,
   walkinEnabled,
   advancePaymentEnabled,
+  pastEnabled = false,
+  pastResources = [],
 }: {
   branchId: string
   timeZone: string
@@ -67,38 +70,52 @@ export function BookingWizard({
   slotMinutes?: number
   closedWeekdays?: number[]
   canChangeSettings?: boolean
-  initialTab: 'walkin' | 'future'
+  initialTab: 'walkin' | 'future' | 'past'
   initialResourceTypeId?: string
   initialResourceId?: string
   resources: WizardResource[]
   walkinEnabled: boolean
   /** M26 #4: "amount collected now" — gaming_cafe only. */
   advancePaymentEnabled: boolean
+  /** Owner/manager only: offer "Past booking" (recordBackdatedBooking re-checks the role server-side). */
+  pastEnabled?: boolean
+  pastResources?: BackdatedResource[]
 }) {
-  const [tab, setTab] = useState<'walkin' | 'future'>(initialTab)
+  const [tab, setTab] = useState<'walkin' | 'future' | 'past'>(initialTab)
+  const showModeCards = walkinEnabled || pastEnabled
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <Link
-        href="/bookings"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition hover:text-foreground"
-      >
-        <ArrowLeft size={16} /> Back to bookings
-      </Link>
+    <div className="px-4 py-8 sm:px-6 lg:px-8">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        <Link href="/dashboard/bookings" className="inline-flex items-center gap-1.5 transition hover:text-foreground">
+          <ArrowLeft size={14} /> Bookings
+        </Link>
+        <span aria-hidden className="text-border-strong">/</span>
+        <span className="font-medium text-foreground">New</span>
+      </nav>
 
-      <div className="mt-4">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">New booking</h1>
-      </div>
+      <header className="mt-5">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">New booking</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">
+          Start a session now, reserve a slot for later, or record one that already happened.
+        </p>
+      </header>
 
-      {walkinEnabled && (
-        <div className="mx-auto mt-6 grid max-w-xl grid-cols-1 gap-3 sm:grid-cols-2">
-          <ModeCard
-            selected={tab === 'walkin'}
-            onClick={() => setTab('walkin')}
-            icon={<Zap size={20} />}
-            title="Walk-in"
-            description="A customer is here right now — start their session in a couple of taps."
-          />
+      {showModeCards && (
+        <div
+          role="tablist"
+          aria-label="Booking type"
+          className={`mt-6 grid grid-cols-1 gap-3 ${walkinEnabled && pastEnabled ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
+        >
+          {walkinEnabled && (
+            <ModeCard
+              selected={tab === 'walkin'}
+              onClick={() => setTab('walkin')}
+              icon={<Zap size={20} />}
+              title="Walk-in"
+              description="A customer is here right now — start their session in a couple of taps."
+            />
+          )}
           <ModeCard
             selected={tab === 'future'}
             onClick={() => setTab('future')}
@@ -106,11 +123,29 @@ export function BookingWizard({
             title="Future booking"
             description="Reserve a date, duration and time slot for later."
           />
+          {pastEnabled && (
+            <ModeCard
+              selected={tab === 'past'}
+              onClick={() => setTab('past')}
+              icon={<History size={20} />}
+              title="Past booking"
+              description="Record a session that already happened but was never logged."
+            />
+          )}
         </div>
       )}
 
       <div className="mt-6">
-        {tab === 'walkin' && walkinEnabled ? (
+        {tab === 'past' && pastEnabled ? (
+          <BackdatedBookingForm
+            embedded
+            branchId={branchId}
+            timeZone={timeZone}
+            currency={currency}
+            today={today}
+            resources={pastResources}
+          />
+        ) : tab === 'walkin' && walkinEnabled ? (
           <WalkinWizard
             branchId={branchId}
             timeZone={timeZone}
@@ -159,36 +194,28 @@ function ModeCard({
   return (
     <button
       type="button"
+      role="tab"
       onClick={onClick}
-      aria-pressed={selected}
-      className={`group relative flex items-start gap-3 rounded-2xl border p-4 text-left transition-all duration-200 motion-safe:hover:-translate-y-0.5 ${
+      aria-selected={selected}
+      className={`group flex items-start gap-3 rounded-xl border p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         selected
-          ? 'border-primary bg-accent/60 shadow-[0_4px_16px_-6px_rgba(139,34,66,0.35)] ring-1 ring-primary/30'
-          : 'border-border bg-card hover:border-primary/40 hover:shadow-sm'
+          ? 'border-primary bg-accent/40 ring-1 ring-primary'
+          : 'border-border bg-card hover:border-border-strong hover:bg-muted/60'
       }`}
     >
       <span
-        className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
-          selected ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground'
+        className={`flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+          selected
+            ? 'border-primary bg-primary text-primary-foreground'
+            : 'border-border bg-muted text-muted-foreground group-hover:text-foreground'
         }`}
       >
         {icon}
       </span>
       <span className="min-w-0">
-        <span className={`block text-sm font-semibold ${selected ? 'text-primary' : 'text-foreground'}`}>{title}</span>
-        <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{description}</span>
+        <span className="block text-sm font-semibold leading-5 text-foreground">{title}</span>
+        <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">{description}</span>
       </span>
-      {selected && (
-        <span className="absolute right-3 top-3 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
-          <svg viewBox="0 0 20 20" fill="currentColor" className="size-3">
-            <path
-              fillRule="evenodd"
-              d="M16.704 5.29a1 1 0 010 1.415l-7.5 7.5a1 1 0 01-1.415 0l-3.5-3.5a1 1 0 111.415-1.414L8.5 12.086l6.79-6.796a1 1 0 011.414 0z"
-              clipRule="evenodd"
-            />
-          </svg>
-        </span>
-      )}
     </button>
   )
 }

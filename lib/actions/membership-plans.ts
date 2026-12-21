@@ -114,7 +114,7 @@ export async function createMembershipPlan(input: z.input<typeof planInput>): Pr
       tx.insert(membershipPlans).values({ tenantId: ctx.tenant.id, ...toValues(v) }),
     )
 
-    revalidatePath('/settings/memberships')
+    revalidatePath('/dashboard/settings/memberships')
     return {}
   } catch (e) {
     return fail(e)
@@ -148,7 +148,7 @@ export async function updateMembershipPlan(
         .where(and(eq(membershipPlans.id, target), eq(membershipPlans.tenantId, ctx.tenant.id))),
     )
 
-    revalidatePath('/settings/memberships')
+    revalidatePath('/dashboard/settings/memberships')
     return {}
   } catch (e) {
     return fail(e)
@@ -175,7 +175,7 @@ export async function setMembershipPlanActive(id: string, isActive: boolean): Pr
         .where(and(eq(membershipPlans.id, target), eq(membershipPlans.tenantId, ctx.tenant.id))),
     )
 
-    revalidatePath('/settings/memberships')
+    revalidatePath('/dashboard/settings/memberships')
     return {}
   } catch (e) {
     return fail(e)
