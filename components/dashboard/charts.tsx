@@ -2,21 +2,53 @@ import { formatHour12 } from '@/lib/format'
 
 /** Server-rendered SVG charts — no chart library, same approach as the Reports pages. */
 
-/** 12-point trend line for a KPI card. Decorative: the card's number carries the value. */
+/**
+ * Trend strip for a KPI card: a smooth line over a soft fill, with the latest
+ * value marked. Decorative — the card's number carries the value. The curve
+ * stretches to the card's width; the end dot is an HTML element so it stays
+ * round however wide the strip is.
+ */
 export function Sparkline({ values, className }: { values: number[]; className?: string }) {
-  const W = 120
-  const H = 32
+  const W = 200
+  const H = 48
+  const PADX = 4
+  const n = values.length
+  if (n < 2) return <div aria-hidden className={className} />
   const max = Math.max(...values, 0)
-  if (values.length < 2 || max === 0) return <div aria-hidden className={className} />
-  const x = (i: number) => (i / (values.length - 1)) * (W - 6) + 3
-  const y = (v: number) => H - 4 - (v / max) * (H - 8)
-  const d = values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('')
-  const last = values.length - 1
+  const x = (i: number) => PADX + (i / (n - 1)) * (W - PADX * 2)
+  const y = (v: number) => H - 3 - (max > 0 ? v / max : 0) * (H - 12)
+  // Flat-tangent curve: smooth, and it can never overshoot the data.
+  const line = values.reduce((d, v, i) => {
+    if (i === 0) return `M${x(0).toFixed(1)},${y(v).toFixed(1)}`
+    const mid = ((x(i - 1) + x(i)) / 2).toFixed(1)
+    return `${d}C${mid},${y(values[i - 1]).toFixed(1)} ${mid},${y(v).toFixed(1)} ${x(i).toFixed(1)},${y(v).toFixed(1)}`
+  }, '')
+  const last = n - 1
   return (
-    <svg aria-hidden viewBox={`0 0 ${W} ${H}`} className={className} preserveAspectRatio="none">
-      <path d={d} fill="none" stroke="var(--primary)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      <circle cx={x(last)} cy={y(values[last])} r="3.5" fill="var(--primary)" stroke="var(--card)" strokeWidth="2" />
-    </svg>
+    <div aria-hidden className={`relative ${className ?? ''}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+        <defs>
+          <linearGradient id="spark-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="var(--primary)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {max === 0 ? (
+          <line x1={PADX} x2={W - PADX} y1={y(0)} y2={y(0)} stroke="var(--chart-grid)" strokeWidth="2" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
+        ) : (
+          <>
+            <path d={`${line}L${x(last).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z`} fill="url(#spark-fill)" />
+            <path d={line} fill="none" stroke="var(--primary)" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          </>
+        )}
+      </svg>
+      {max > 0 && (
+        <span
+          className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-primary shadow-sm"
+          style={{ left: `${(x(last) / W) * 100}%`, top: `${(y(values[last]) / H) * 100}%` }}
+        />
+      )}
+    </div>
   )
 }
 

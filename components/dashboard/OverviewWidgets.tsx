@@ -106,14 +106,25 @@ function Kpi({
         <p className="min-w-0 truncate text-sm font-medium text-muted-foreground">{label}</p>
         <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-xl', tone)}>{icon}</span>
       </div>
-      <div className="mt-3 flex items-end justify-between gap-3">
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <p className="min-w-0 text-[1.75rem] font-bold leading-none tracking-tight tabular-nums">{value}</p>
-        {spark && <Sparkline values={spark} className="h-8 w-20 shrink-0" />}
+        {delta && (
+          <span
+            className={cn(
+              'rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
+              delta.up ? 'bg-mint-bg text-mint' : 'bg-amber-bg text-amber',
+            )}
+          >
+            {delta.text}
+          </span>
+        )}
       </div>
-      <p className="mt-3 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-        {delta && <span className={cn('font-semibold', delta.up ? 'text-mint' : 'text-amber')}>{delta.text}</span>}
-        {hint && <span>{hint}</span>}
-      </p>
+      {hint && <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
+      {spark && (
+        <div className="mt-auto pt-4">
+          <Sparkline values={spark} className="h-12 w-full" />
+        </div>
+      )}
     </div>
   )
 }
