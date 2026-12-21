@@ -150,11 +150,11 @@ export type PeriodPreview = {
 export async function previewTipPeriodCore(tx: Db, tenantId: string, period: string): Promise<PeriodPreview> {
   if (!isTipPeriod(period)) throw new TipError('Pick a month (YYYY-MM).')
   const range = periodRange(period)
-  const [rules, entries, people] = await Promise.all([
-    getTipRulesCore(tx, tenantId),
-    loadTipsByRecipient(tx, tenantId, range),
-    loadHoursWorked(tx, tenantId, range),
-  ])
+  // Sequential, not Promise.all: `tx` is a single pg connection, and overlapping
+  // queries on it trigger pg's "client is already executing a query" deprecation.
+  const rules = await getTipRulesCore(tx, tenantId)
+  const entries = await loadTipsByRecipient(tx, tenantId, range)
+  const people = await loadHoursWorked(tx, tenantId, range)
   const nameOf = new Map(people.map((p) => [p.membershipId, p.name]))
 
   const [closed] = await tx
@@ -240,7 +240,8 @@ export async function finalizeTipPeriodCore(
   if (problem) throw new TipError(problem)
 
   const range = periodRange(period)
-  const [entries, people] = await Promise.all([loadTipsByRecipient(tx, a.tenantId, range), loadHoursWorked(tx, a.tenantId, range)])
+  const entries = await loadTipsByRecipient(tx, a.tenantId, range)
+  const people = await loadHoursWorked(tx, a.tenantId, range)
   const result = computeTipDistribution({ rules, tips: entries, people })
 
   await tx.insert(tipPeriods).values({
