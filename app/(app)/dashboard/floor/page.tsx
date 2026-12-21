@@ -170,7 +170,17 @@ export default async function FloorPage() {
       upcomingReservations={upcomingReservations}
       waitlistOn={waitlistOn}
       servers={servers}
-      waitlist={waitlistEntries.map((w) => ({ createdAt: w.createdAt.toISOString() }))}
+      waitlist={waitlistEntries.map((e) => ({
+        id: e.id,
+        name: e.name,
+        phone: e.phone,
+        partySize: e.partySize,
+        quotedWaitMinutes: e.quotedWaitMinutes,
+        notes: e.notes,
+        status: e.status,
+        createdAt: e.createdAt.toISOString(),
+        notifiedAt: e.notifiedAt ? e.notifiedAt.toISOString() : null,
+      }))}
       currency={ctx.tenant.currency}
       timeZone={ctx.tenant.timezone}
       tables={tables.map((t) => {

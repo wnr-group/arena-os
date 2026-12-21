@@ -327,7 +327,6 @@ export async function saveReservationSettings(input: z.input<typeof settingsInpu
       applyReservationSettings(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
     revalidatePath('/dashboard/settings/reservations')
-    revalidatePath('/dashboard/waitlist')
     revalidatePath('/dashboard/reservations')
     revalidatePath('/dashboard/floor')
     revalidatePath('/', 'layout')

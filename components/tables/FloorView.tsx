@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from 'react'
 import { EmptyState } from '@/components/ui/EmptyState'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Armchair, ArrowLeftRight, Ban, CalendarClock, UserRound, ListOrdered, Clock3, Combine, Loader2, Plus, Receipt, ReceiptText, Split, Users, X } from 'lucide-react'
+import { Armchair, ArrowLeftRight, Ban, CalendarClock, UserRound, Clock3, Combine, Loader2, Plus, Receipt, ReceiptText, Split, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { SeatTableDialog } from './SeatTableDialog'
 import { TransferTableDialog } from './TransferTableDialog'
@@ -19,7 +19,7 @@ import { groupTablesBySection } from '@/lib/sections/rules'
 import { formatMoney, timeInZone } from '@/lib/format'
 import type { HappyHourRule } from '@/lib/happy-hours/apply'
 import type { OrderSummary } from '@/components/bookings/BookingsView'
-import { waitlistSummary } from '@/lib/waitlist/rules'
+import { WaitlistPanel, type WaitlistItem } from '@/components/waitlist/WaitlistPanel'
 import type { TableStatus } from '@/lib/booking/table-status'
 
 /** Poll for status changes from other terminals (another waiter, the kitchen,
@@ -146,8 +146,8 @@ export function FloorView({
   upcomingReservations: FloorReservation[]
   /** The walk-in waitlist is enabled for this venue + plan (M20). */
   waitlistOn: boolean
-  /** Active (waiting/notified) parties — only their join time is needed here. */
-  waitlist: { createdAt: string }[]
+  /** Active (waiting/notified) parties, in arrival order. */
+  waitlist: WaitlistItem[]
   /** Servers a front-of-house user may reassign a running table to (M20); empty hides the control. */
   servers: { id: string; name: string }[]
   currency: string
@@ -234,20 +234,6 @@ export function FloorView({
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Your dining room at a glance. Select a free table to seat a party, or an occupied one to take orders and bill.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-        {waitlistOn && (
-          <Link
-            href="/dashboard/waitlist"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
-          >
-            <ListOrdered size={15} /> Waitlist
-            {waitlist.length > 0 && (
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {waitlist.length} waiting · longest{' '}
-                {waitlistSummary(waitlist.map((w) => ({ createdAt: new Date(w.createdAt) })), new Date(now)).longestMinutes}m
-              </span>
-            )}
-          </Link>
-        )}
         {reservationsOn && (
           <Link
             href="/dashboard/reservations"
@@ -278,8 +264,9 @@ export function FloorView({
           />
         </div>
       ) : (
-        <>
-          <div className="mt-6 space-y-7 rounded-2xl border bg-card p-5 shadow-sm sm:p-8">
+        <div className={waitlistOn ? 'mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]' : 'mt-6'}>
+          <div>
+          <div className="space-y-7 rounded-2xl border bg-card p-5 shadow-sm sm:p-8">
             {groupTablesBySection(tables).map((group) => (
               <div key={group.sectionId ?? 'none'}>
                 {group.name && (
@@ -288,7 +275,7 @@ export function FloorView({
                     <span className="text-xs font-normal normal-case text-muted-foreground/70">{group.tables.length} tables</span>
                   </h2>
                 )}
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 ${waitlistOn ? 'xl:grid-cols-4 2xl:grid-cols-5' : ''}`}>
                   {group.tables.map((t) => {
                     const isOccupied = Boolean(t.bookingId)
                     const nextRes = nextReservationByTable.get(t.id)
@@ -354,7 +341,15 @@ export function FloorView({
               </span>
             ))}
           </div>
-        </>
+          </div>
+          {waitlistOn && (
+            <WaitlistPanel
+              branchId={branchId}
+              entries={waitlist}
+              tables={tables.map((t) => ({ id: t.id, name: t.name, occupied: Boolean(t.bookingId) }))}
+            />
+          )}
+        </div>
       )}
 
       {seatTarget && (

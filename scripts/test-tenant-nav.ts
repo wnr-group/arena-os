@@ -26,7 +26,7 @@ assert.ok(!manager.includes('/dashboard/expenses'), 'plan module hides Expenses'
 
 // Plan gating: a workspace with no modules sees none of the plan-gated entries.
 const none = hrefs(ctx('owner', 'restaurant'))
-for (const h of ['/dashboard/reservations', '/dashboard/waitlist', '/dashboard/orders/takeaway', '/dashboard/inventory', '/dashboard/settings/events', '/dashboard/settings/payroll/salary-structures', '/dashboard/reports/tips', '/dashboard/reports/events', '/dashboard/settings/sections', '/dashboard/settings/takeaway-delivery', '/dashboard/settings/tips', '/dashboard/expenses', '/dashboard/income']) {
+for (const h of ['/dashboard/reservations', '/dashboard/orders/takeaway', '/dashboard/inventory', '/dashboard/settings/events', '/dashboard/settings/payroll/salary-structures', '/dashboard/reports/tips', '/dashboard/reports/events', '/dashboard/settings/sections', '/dashboard/settings/takeaway-delivery', '/dashboard/settings/tips', '/dashboard/expenses', '/dashboard/income']) {
   assert.ok(!none.includes(h), `${h} hidden without its plan module`)
 }
 // ...and every gated entry appears once its module(s) are granted.

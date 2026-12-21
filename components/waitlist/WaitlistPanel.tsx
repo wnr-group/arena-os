@@ -1,9 +1,8 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
-import { EmptyState } from '@/components/ui/EmptyState'
 import { useRouter } from 'next/navigation'
-import { BellRing, Loader2, MessageCircle, Phone, Plus, Users, X } from 'lucide-react'
+import { BellRing, Clock3, ListOrdered, Loader2, Phone, Plus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   addToWaitlist,
@@ -15,7 +14,8 @@ import {
 import { isValidPhone } from '@/lib/customers/phone'
 import { isOverQuote, waitedMinutes, waitlistSummary } from '@/lib/waitlist/rules'
 
-const POLL_MS = 10000
+/** Re-render cadence for the waited-minutes labels; FloorView already polls the data. */
+const CLOCK_MS = 15000
 const input = 'w-full rounded-md border bg-background px-3 py-2 text-base outline-none focus:ring-2 focus:ring-ring'
 const label = 'text-sm font-medium text-muted-foreground'
 
@@ -191,7 +191,7 @@ function SeatDialog({
   )
 }
 
-export function WaitlistView({
+export function WaitlistPanel({
   branchId,
   entries,
   tables,
@@ -207,12 +207,9 @@ export function WaitlistView({
   const [pending, start] = useTransition()
 
   useEffect(() => {
-    const id = setInterval(() => {
-      setNow(Date.now())
-      router.refresh()
-    }, POLL_MS)
+    const id = setInterval(() => setNow(Date.now()), CLOCK_MS)
     return () => clearInterval(id)
-  }, [router])
+  }, [])
 
   const rows = entries.map((e) => ({ ...e, createdDate: new Date(e.createdAt) }))
   const summary = waitlistSummary(rows.map((r) => ({ createdAt: r.createdDate })), new Date(now))
@@ -245,78 +242,109 @@ export function WaitlistView({
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Waitlist</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {summary.count === 0
-              ? 'Nobody waiting'
-              : `${summary.count} waiting · longest ${summary.longestMinutes} min`}{' '}
-            · {freeCount} {freeCount === 1 ? 'table' : 'tables'} free
-          </p>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Walk-in parties waiting for a table, in the order they arrived. Notify a party when their table is ready, then seat them.</p>
+    <aside className="flex max-h-[calc(100vh-7rem)] flex-col overflow-hidden rounded-2xl border bg-card shadow-sm xl:sticky xl:top-6">
+      <div className="border-b bg-gradient-to-br from-primary/10 via-primary/5 to-transparent px-5 pb-4 pt-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
+              <ListOrdered size={18} />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold leading-tight">Waitlist</h2>
+              <p className="text-xs text-muted-foreground">
+                {freeCount} {freeCount === 1 ? 'table' : 'tables'} free now
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setAdding(true)}
+            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary-hover"
+          >
+            <Plus size={14} /> Add
+          </button>
         </div>
-        <button
-          onClick={() => setAdding(true)}
-          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
-        >
-          <Plus size={15} /> Add party
-        </button>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <div className="rounded-xl border bg-card/70 px-3 py-2">
+            <div className="text-xl font-semibold tabular-nums leading-none">{summary.count}</div>
+            <div className="mt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Waiting</div>
+          </div>
+          <div className="rounded-xl border bg-card/70 px-3 py-2">
+            <div className="text-xl font-semibold tabular-nums leading-none">
+              {summary.longestMinutes}
+              <span className="ml-0.5 text-sm font-medium text-muted-foreground">m</span>
+            </div>
+            <div className="mt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Longest wait</div>
+          </div>
+        </div>
       </div>
 
       {rows.length === 0 ? (
-        <div className="mt-6">
-          <EmptyState
-            icon={Users}
-            title="The waitlist is empty"
-            description="When the restaurant is full, add a walk-in party with “Add party” and give them an estimated wait."
-          />
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-12 text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+            <Users size={20} />
+          </span>
+          <p className="text-sm font-medium">Nobody waiting</p>
+          <p className="max-w-[16rem] text-xs text-muted-foreground">
+            When the room is full, add a walk-in party with an estimated wait.
+          </p>
         </div>
       ) : (
-        <ul className="mt-5 space-y-2.5">
+        <ul className="flex-1 space-y-2 overflow-y-auto p-3">
           {rows.map((r, i) => {
             const waited = waitedMinutes(r.createdDate, new Date(now))
             const over = isOverQuote(r.quotedWaitMinutes, r.createdDate, new Date(now))
             const notified = r.status === 'notified'
             return (
-              <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card p-4 shadow-sm">
-                <div className="w-8 text-lg font-semibold tabular-nums text-muted-foreground">{i + 1}</div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate font-medium">{r.name}</span>
-                    {notified && <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600">Notified</span>}
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
-                    <span className="inline-flex items-center gap-1"><Users size={13} /> {r.partySize}</span>
-                    <span className={over ? 'font-medium text-amber-600' : ''}>
-                      waited {waited}m{r.quotedWaitMinutes !== null ? ` / quoted ${r.quotedWaitMinutes}m` : ''}
-                    </span>
-                    {r.phone && <span className="inline-flex items-center gap-1"><Phone size={12} /> {r.phone}</span>}
+              <li
+                key={r.id}
+                className={`rounded-xl border p-3 transition-colors ${notified ? 'border-emerald-500/30 bg-emerald-500/5' : 'bg-background hover:bg-muted/40'}`}
+              >
+                <div className="flex items-start gap-3">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums text-muted-foreground">
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-semibold">{r.name}</span>
+                      {notified && (
+                        <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                          Notified
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1"><Users size={12} /> {r.partySize}</span>
+                      <span className={`inline-flex items-center gap-1 ${over ? 'font-semibold text-amber-600 dark:text-amber-400' : ''}`}>
+                        <Clock3 size={12} /> {waited}m{r.quotedWaitMinutes !== null ? ` / ${r.quotedWaitMinutes}m` : ''}
+                      </span>
+                      {r.phone && <span className="inline-flex items-center gap-1"><Phone size={11} /> {r.phone}</span>}
+                    </div>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    onClick={() => notify(r)}
-                    disabled={pending}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                  >
-                    {r.phone ? <MessageCircle size={14} /> : <BellRing size={14} />}
-                    {notified ? 'Notify again' : 'Notify'}
-                  </button>
+                <div className="mt-3 flex items-center gap-1.5">
                   <button
                     onClick={() => setSeating(r)}
                     disabled={pending}
-                    className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                    className="flex-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition hover:bg-primary-hover disabled:opacity-50"
                   >
                     Seat
                   </button>
                   <button
+                    onClick={() => notify(r)}
+                    disabled={pending}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition hover:bg-muted disabled:opacity-50"
+                  >
+                    <BellRing size={13} />
+                    {notified ? 'Again' : 'Notify'}
+                  </button>
+                  <button
                     onClick={() => leave(r)}
                     disabled={pending}
-                    className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                    aria-label={`Remove ${r.name}`}
+                    title="Left"
+                    className="rounded-lg border p-1.5 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
                   >
-                    Left
+                    <X size={14} />
                   </button>
                 </div>
               </li>
@@ -344,10 +372,10 @@ export function WaitlistView({
           onSeated={() => {
             setSeating(null)
             toast.success(`${seating.name} seated.`)
-            router.push('/dashboard/floor')
+            router.refresh()
           }}
         />
       )}
-    </div>
+    </aside>
   )
 }

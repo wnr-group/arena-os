@@ -24,7 +24,6 @@ import {
   Layers,
   LayoutDashboard,
   ListChecks,
-  ListOrdered,
   PiggyBank,
   Receipt,
   ScanLine,
@@ -171,7 +170,6 @@ export const NAV_ITEMS: NavItem[] = [
 
   // ── Operations ──────────────────────────────────────────────────────────
   { href: '/dashboard/reservations', label: 'Reservations', icon: CalendarClock, group: 'frontdesk', can: canManageWalkins, industries: RESTAURANT, module: 'module.table_reservations' },
-  { href: '/dashboard/waitlist', label: 'Waitlist', icon: ListOrdered, group: 'frontdesk', can: canManageWalkins, industries: RESTAURANT, module: 'module.waitlist' },
   { href: '/dashboard/orders/takeaway', label: 'Takeaway & Delivery', icon: ShoppingBag, group: 'frontdesk', can: canManageWalkins, industries: RESTAURANT, module: 'module.takeaway_delivery' },
   { href: '/dashboard/orders/void-requests', label: 'Void/Comp Requests', icon: Ban, group: 'frontdesk', can: isManager, industries: RESTAURANT },
 
