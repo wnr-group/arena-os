@@ -19,8 +19,8 @@ export const dynamic = 'force-dynamic'
 async function handle(request: NextRequest): Promise<NextResponse> {
   const denied = cronAuthFailure(request)
   if (denied) return denied
-  const { settled } = await sweepStalledMessages()
-  return NextResponse.json({ settled })
+  const { settled, backupsSent } = await sweepStalledMessages()
+  return NextResponse.json({ settled, backupsSent })
 }
 
 export const GET = handle

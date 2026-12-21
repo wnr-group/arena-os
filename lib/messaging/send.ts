@@ -407,8 +407,8 @@ export async function applyDeliveryUpdate(db: DB, u: DeliveryUpdate): Promise<De
  */
 export async function sweepStalledMessages(
   db: DB = ownerDb,
-  opts: { olderThanMinutes?: number; limit?: number } = {},
-): Promise<{ settled: number }> {
+  opts: { olderThanMinutes?: number; limit?: number; backupDeps?: Deps } = {},
+): Promise<{ settled: number; backupsSent: number }> {
   const minutes = opts.olderThanMinutes ?? 15
   const limit = opts.limit ?? 200
   const stale = await db.execute<{ id: string }>(sql`
@@ -429,5 +429,31 @@ export async function sweepStalledMessages(
     })
     if (done) settled++
   }
-  return { settled }
+
+  // The SMS backup for a failed WhatsApp message runs in after(), which is lost
+  // if the process dies between the failure being committed and the SMS going
+  // out. The failed WhatsApp row with no SMS row beside it is the trace of that:
+  // send the backup now. The SMS row's unique key keeps this once-only, so racing
+  // a live after() run (or this sweep running twice) sends nothing twice. A
+  // 'stalled' row is excluded on purpose: it may have been delivered, and a
+  // second message to the customer is worse than a missed one. Rows older than a
+  // day are left alone — a confirmation arriving days late is worse than none.
+  const orphaned = await db.execute<{ booking_id: string; event: string }>(sql`
+    select w.booking_id, w.event from public.message_log w
+     where w.channel = 'whatsapp' and w.status = 'failed'
+       and w.skip_reason is distinct from 'stalled'
+       and w.booking_id is not null
+       and w.created_at < now() - make_interval(mins => ${minutes})
+       and w.created_at > now() - interval '1 day'
+       and not exists (
+         select 1 from public.message_log s
+          where s.booking_id = w.booking_id and s.event = w.event and s.channel = 'sms')
+     order by w.created_at
+     limit ${limit}`)
+  let backupsSent = 0
+  for (const o of orphaned.rows) {
+    const r = await sendSmsBackup({ bookingId: o.booking_id, event: o.event as MessageEvent }, opts.backupDeps)
+    if (r.outcome === 'attempted' && r.attempts.some((a) => a.result === 'sent')) backupsSent++
+  }
+  return { settled, backupsSent }
 }
