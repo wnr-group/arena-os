@@ -1,15 +1,18 @@
+'use client'
+
+import { useState } from 'react'
 import {
   Award,
-  BarChart3,
-  CalendarClock,
   CalendarDays,
   ChevronDown,
   Cpu,
+  GitBranch,
   Lightbulb,
   Lock,
   MapPin,
   QrCode,
   ShieldCheck,
+  Smartphone,
   Timer,
   Trophy,
   Wallet,
@@ -32,26 +35,33 @@ function Switch({ on }: { on?: boolean }) {
 
 const miniCard = 'rounded-xl border border-border bg-card shadow-md shadow-primary/10'
 
+/** Two live switches, as on the real dashboard: toggling flips the label under each one. */
 function HardwareVisual() {
+  const [lock, setLock] = useState(true)
+  const [relay, setRelay] = useState(true)
+  const rows = [
+    { icon: Lock, label: 'Console Lock', on: lock, onText: 'Auto-lock at session end', toggle: () => setLock((v) => !v), tone: 'text-primary' },
+    { icon: Lightbulb, label: 'Lighting Relay 1', on: relay, onText: 'ON', toggle: () => setRelay((v) => !v), tone: 'text-success' },
+  ]
   return (
-    <div className={cn(miniCard, 'w-44 space-y-2.5 p-3')}>
-      <div className="flex items-center gap-2">
-        <Lock size={13} className="text-muted-foreground" />
-        <div className="min-w-0 flex-1 leading-tight">
-          <p className="text-[11px] font-bold">Console Lock</p>
-          <p className="text-[9px] text-muted-foreground">Toggle</p>
-        </div>
-        <Switch />
-      </div>
-      <div className="h-px bg-border" />
-      <div className="flex items-center gap-2">
-        <Lightbulb size={13} className="text-primary" />
-        <div className="min-w-0 flex-1 leading-tight">
-          <p className="text-[11px] font-bold">Lighting Relay 1</p>
-          <p className="text-[9px] text-muted-foreground">Active</p>
-        </div>
-        <Switch on />
-      </div>
+    <div className={cn(miniCard, 'w-52 space-y-1.5 p-2')}>
+      {rows.map(({ icon: Icon, label, on, onText, toggle, tone }) => (
+        <button
+          key={label}
+          type="button"
+          role="switch"
+          aria-checked={on}
+          onClick={toggle}
+          className="flex w-full items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-2 text-left transition hover:border-primary/40"
+        >
+          <Icon size={13} className={tone} />
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="text-[11px] font-bold">{label}</p>
+            <p className={cn('text-[9px] font-semibold', on ? tone : 'text-muted-foreground')}>{on ? onText : 'Paused'}</p>
+          </div>
+          <Switch on={on} />
+        </button>
+      ))}
     </div>
   )
 }
@@ -59,12 +69,8 @@ function HardwareVisual() {
 function HappyHourVisual() {
   return (
     <div className={cn(miniCard, 'flex items-center gap-2 px-2.5 py-2')}>
-      <Timer size={14} className="text-primary" />
-      <div className="leading-tight">
-        <p className="text-[8px] uppercase tracking-wide text-muted-foreground">Active</p>
-        <p className="text-[11px] font-bold">Happy Hour</p>
-      </div>
-      <span className="rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-extrabold text-primary-foreground">-20%</span>
+      <span className="rounded-md bg-success px-1.5 py-0.5 text-[10px] font-extrabold text-primary-foreground">-20%</span>
+      <p className="text-[11px] font-bold leading-tight">Happy Hour 4–7 PM</p>
     </div>
   )
 }
@@ -240,11 +246,11 @@ function TournamentVisual() {
 
 function OwnerVisual() {
   return (
-    <div className={cn(miniCard, 'w-24 space-y-2 p-2.5')}>
-      {['Auth', 'Lock'].map((l) => (
-        <div key={l} className="flex items-center justify-between gap-2 text-[10px] font-semibold">
+    <div className="space-y-1.5">
+      {['Auth OTP', 'Void Lock'].map((l) => (
+        <div key={l} className={cn(miniCard, 'flex w-28 items-center justify-between gap-2 px-2.5 py-1.5 text-[10px] font-bold shadow-sm')}>
           {l}
-          <Switch on />
+          <span className="rounded bg-success-bg px-1.5 py-0.5 text-[9px] font-extrabold text-success">ON</span>
         </div>
       ))}
     </div>
@@ -326,8 +332,11 @@ function PnlVisual() {
 
 type Item = {
   icon: LucideIcon
+  kicker: string
   title: string
   description: string
+  /** One-line "how it behaves" note at the foot of the card. */
+  note: string
   visual: React.ReactNode
   /** Tailwind column span on the 12-col desktop grid. */
   span: string
@@ -340,68 +349,86 @@ type Item = {
 const ITEMS: Item[] = [
   {
     icon: Cpu,
+    kicker: 'IoT & Control',
     title: 'Hardware automation',
-    description: 'Auto-lock consoles and control smart lighting relays without proprietary hardware.',
+    description: 'Trigger console locks, court lighting relays, and power grids directly from booking schedules.',
+    note: 'Fires automatically when POS marks slot paid',
     visual: <HardwareVisual />,
     span: 'lg:col-span-6',
     wide: true,
   },
   {
     icon: Timer,
+    kicker: 'Revenue',
     title: 'Happy hours',
-    description: 'Dynamic pricing and time-based discounts applied live at checkout.',
+    description: 'Auto-apply dynamic off-peak pricing rules live at checkout.',
+    note: 'Applies rule automatically at billing',
     visual: <HappyHourVisual />,
     span: 'lg:col-span-3',
   },
   {
     icon: Award,
+    kicker: 'Revenue',
     title: 'Memberships',
-    description: 'Sell combo passes, recurring plans, and loyalty points.',
+    description: 'Sell combo passes, recurring plans, and tiered loyalty perks.',
+    note: 'Syncs perks instantly on OTP check-in',
     visual: <MembershipVisual />,
     span: 'lg:col-span-3',
   },
   {
     icon: Wallet,
+    kicker: 'Guest Flow',
     title: 'RFID wallets',
-    description: 'Tap-to-pay prepaid wallets with merged play and F&B tabs.',
+    description: 'Tap-and-play prepaid balances on bands across play & F&B.',
+    note: 'Deducts stations & snacks in one tap',
     visual: <RfidVisual />,
     span: 'lg:col-span-3',
   },
   {
     icon: QrCode,
+    kicker: 'Guest Flow',
     title: 'QR self-serve',
-    description: 'Guests scan to order food, sign waivers, or check in.',
+    description: 'Guests scan to order food, sign waivers, or check in at seats.',
+    note: 'Routes seat orders direct to KDS',
     visual: <QrVisual />,
     span: 'lg:col-span-3',
     visualClass: 'scale-[0.72]',
   },
   {
     icon: Trophy,
+    kicker: 'Guest Flow',
     title: 'Tournaments',
-    description: 'Automated brackets and master folios for groups and parties.',
+    description: 'Automated brackets, match scores & master group folios.',
+    note: 'Advances match brackets on score lock',
     visual: <TournamentVisual />,
     span: 'lg:col-span-3',
     visualClass: 'scale-[0.8]',
   },
   {
     icon: ShieldCheck,
+    kicker: 'Security',
     title: 'Owner controls',
-    description: 'OTP locks for voids, shift cash audits, and offline billing.',
+    description: 'OTP locks for voids, shift cash audits & override logs.',
+    note: 'Enforces manager OTP on void & comps',
     visual: <OwnerVisual />,
     span: 'lg:col-span-3',
   },
   {
-    icon: CalendarClock,
+    icon: Smartphone,
+    kicker: 'Guest Flow',
     title: 'Customer portal',
-    description: 'App-free phone OTP login to rebook, check wallets, and get WhatsApp invoices.',
+    description: 'Let players rebook slots, view wallet balance & grab WhatsApp invoices without any app install.',
+    note: 'Opens OTP self-service straight from WhatsApp bill',
     visual: <PortalVisual />,
     span: 'lg:col-span-6',
     wide: true,
   },
   {
-    icon: BarChart3,
+    icon: GitBranch,
+    kicker: 'Scale',
     title: 'Multi-branch P&L',
-    description: 'Live sync across locations with real-time inventory, expenses, and analytics.',
+    description: 'Consolidated financial performance & real-time sync across every venue location.',
+    note: 'Updates branch P&L live as invoices close',
     visual: <PnlVisual />,
     span: 'lg:col-span-6',
     wide: true,
@@ -410,28 +437,36 @@ const ITEMS: Item[] = [
 
 export function BentoGrid() {
   return (
-    <section className="relative overflow-hidden bg-background py-20 sm:py-28">
+    <section id="more-details" className="relative overflow-hidden border-t border-border-strong/60 bg-muted py-20 sm:py-28">
       <div className="mk-blob pointer-events-none absolute -left-24 top-0 size-[26rem] rounded-full bg-primary/10 blur-3xl" />
       <div className="mk-blob pointer-events-none absolute -right-28 bottom-10 size-[24rem] rounded-full bg-[#e3b565]/15 blur-3xl" />
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
         <SectionHeading
           eyebrow="And so much more"
-          title="Every detail, already thought through."
+          title={
+            <>
+              Every detail, <span className="mk-gradient-text">already thought through.</span>
+            </>
+          }
           subtitle="The small things that make a venue run smoothly are built in, not bolted on."
         />
 
         <div className="mt-14 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
-          {ITEMS.map(({ icon: Icon, title, description, visual, span, wide, visualClass }, i) => (
+          {ITEMS.map(({ icon: Icon, kicker, title, description, note, visual, span, wide, visualClass }, i) => (
             <Reveal key={title} delay={(i % 4) * 80} className={cn(span, wide && 'sm:col-span-2')}>
               <div className="group relative h-full overflow-hidden rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-md shadow-primary/5 transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-xl hover:shadow-primary/10">
                 <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-primary/10 opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100" />
                 {wide ? (
                   <div className="relative flex h-full items-center justify-between gap-4">
-                    <div className="min-w-0 max-w-[15rem]">
-                      <IconTile icon={Icon} />
-                      <h3 className="mt-4 text-[15px] font-bold tracking-tight">{title}</h3>
-                      <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{description}</p>
+                    <div className="flex h-full min-w-0 max-w-[15rem] flex-col justify-between">
+                      <div>
+                        <IconTile icon={Icon} />
+                        <p className="mt-3 text-[10px] font-extrabold uppercase tracking-widest text-primary">{kicker}</p>
+                        <h3 className="mt-1 text-[15px] font-bold tracking-tight">{title}</h3>
+                        <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{description}</p>
+                      </div>
+                      <p className="mt-3 border-t border-border-strong/70 pt-2.5 text-[10.5px] font-medium text-muted-foreground">{note}</p>
                     </div>
                     <div className="shrink-0 self-center">{visual}</div>
                   </div>
@@ -443,8 +478,10 @@ export function BentoGrid() {
                     <div className="min-h-[4.5rem]">
                       <IconTile icon={Icon} />
                     </div>
-                    <h3 className="mt-5 text-[15px] font-bold tracking-tight">{title}</h3>
+                    <p className="mt-5 text-[10px] font-extrabold uppercase tracking-widest text-primary">{kicker}</p>
+                    <h3 className="mt-1 text-[15px] font-bold tracking-tight">{title}</h3>
                     <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{description}</p>
+                    <p className="mt-auto border-t border-border-strong/70 pt-2.5 text-[10.5px] font-medium text-muted-foreground">{note}</p>
                   </div>
                 )}
               </div>
