@@ -895,3 +895,49 @@ html:has(.marketing-root) {
     transition: none;
   }
 }
+
+/* Platform showcase: step cards on the left, a cross-fading stage of panels on the right. */
+.platform-step-card {
+  transform-origin: center center;
+  transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease,
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.platform-step-card:hover {
+  transform: scale(1.03) translateY(-3px);
+  border-color: rgba(112, 38, 61, 0.42);
+  box-shadow: 0 22px 42px -12px rgba(51, 42, 43, 0.16), 0 4px 14px rgba(112, 38, 61, 0.08);
+  z-index: 20;
+}
+.platform-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+}
+.platform-panel {
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.55s ease;
+}
+.platform-panel[data-state='active'] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  z-index: 10;
+}
+.platform-panel[data-state='prev'] {
+  transform: translateX(-28px) scale(0.96);
+}
+.platform-panel[data-state='next'] {
+  transform: translateX(28px) scale(0.96);
+}
+@media (prefers-reduced-motion: reduce) {
+  .platform-panel,
+  .platform-step-card {
+    transition: none;
+  }
+}

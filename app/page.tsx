@@ -86,8 +86,8 @@ async function PlatformHome() {
         <Hero />
         <PosCarousel />
         <IndustriesStrip />
-        <ModuleCards />
         <FeatureShowcase />
+        <ModuleCards />
         <BentoGrid />
         <WhyBand />
         <HowItWorks />
