@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import {
   AlarmClock,
   ArrowRight,
@@ -23,6 +22,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
+import { useBookDemo } from '../BookDemo'
 import { Reveal } from '../ui/Reveal'
 import { SectionHeading } from '../ui/SectionHeading'
 
@@ -153,6 +153,7 @@ const MODULES: Module[] = [
 /** The five operational modules as light cards with paired sub-modules; "View module" opens a detail drawer. */
 export function ModuleCards() {
   const [active, setActive] = useState<number | null>(null)
+  const demo = useBookDemo()
   const open = active !== null
   const mod = active !== null ? MODULES[active] : null
 
@@ -314,15 +315,19 @@ export function ModuleCards() {
                 </div>
 
                 <div className="flex items-center gap-2.5 border-t border-border-strong bg-muted px-5 py-4 sm:px-6">
-                  <Link
-                    href="/contact"
-                    onClick={() => setActive(null)}
-                    className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground shadow-lg shadow-primary/20 transition hover:bg-primary-hover sm:text-[13px]"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActive(null)
+                      demo?.open(mod.title)
+                    }}
+                    disabled={!demo}
+                    className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground shadow-lg shadow-primary/20 transition hover:bg-primary-hover disabled:opacity-50 sm:text-[13px]"
                   >
                     <CalendarClock size={16} className="shrink-0" />
                     <span>Book a 15-Min Demo</span>
                     <ArrowRight size={14} className="shrink-0" />
-                  </Link>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setActive(null)}

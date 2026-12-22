@@ -1,6 +1,7 @@
 import Link from 'next/link'
-import { LayoutDashboard } from 'lucide-react'
+import { CalendarClock, LayoutDashboard } from 'lucide-react'
 import { Reveal } from '../ui/Reveal'
+import { BookDemoButton } from '../BookDemo'
 import type { MarketingViewer } from '../viewer'
 
 export function FinalCta({ viewer = null }: { viewer?: MarketingViewer } = {}) {
@@ -20,6 +21,10 @@ export function FinalCta({ viewer = null }: { viewer?: MarketingViewer } = {}) {
             </p>
             {!viewer && (
               <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+                <BookDemoButton className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border-strong bg-background px-8 py-3.5 text-base font-semibold shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 sm:w-auto">
+                  <CalendarClock size={18} />
+                  Book a 15-Min Demo
+                </BookDemoButton>
                 <Link
                   href="/login"
                   className="inline-flex w-full items-center justify-center rounded-xl bg-primary px-8 py-3.5 text-base font-semibold text-white shadow-lg shadow-primary/25 transition hover:-translate-y-0.5 hover:bg-primary/90 sm:w-auto"

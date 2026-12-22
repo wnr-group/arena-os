@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CheckCircle2, ChevronLeft, ChevronRight, LayoutDashboard, Smartphone } from 'lucide-react'
+import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, LayoutDashboard, Smartphone, X } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
+import { EXPLORE_SANDBOX_EVENT } from '../ExploreSandboxButton'
 import { POS_SLIDES, type PosRow } from './pos-carousel-data'
 
 const AUTOPLAY_MS = 4500
+const SANDBOX_MS = 2800
 const COUNT = POS_SLIDES.length
 
 type Tab = 'owner' | 'customer'
@@ -62,6 +64,8 @@ export function PosCarousel() {
   const [hover, setHover] = useState(false)
   const [tabs, setTabs] = useState<Tab[]>(() => POS_SLIDES.map(() => 'owner'))
   const [toast, setToast] = useState<string | null>(null)
+  const [sandboxOpen, setSandboxOpen] = useState(false)
+  const sectionRef = useRef<HTMLElement>(null)
   const [stageH, setStageH] = useState(480)
   const cardRefs = useRef<(HTMLDivElement | null)[]>([])
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -98,8 +102,45 @@ export function PosCarousel() {
   }
   const setTab = (i: number, tab: Tab) => setTabs((prev) => prev.map((t, n) => (n === i ? tab : t)))
 
+  const closeSandbox = () => {
+    setSandboxOpen(false)
+    notify('Interactive Arena OS Sandbox ready — switch venues or toggle Customer App!')
+  }
+  const closeSandboxRef = useRef(closeSandbox)
+  useEffect(() => {
+    closeSandboxRef.current = closeSandbox
+  })
+
+  // The hero's "Explore Live Sandbox": show the venue-manager POS on the current card, bring the carousel into view
+  // and flash a short walkthrough modal.
+  useEffect(() => {
+    const onExplore = () => {
+      setTabs((prev) => prev.map((t, n) => (n === index ? 'owner' : t)))
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      sectionRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+      setSandboxOpen(true)
+    }
+    window.addEventListener(EXPLORE_SANDBOX_EVENT, onExplore)
+    return () => window.removeEventListener(EXPLORE_SANDBOX_EVENT, onExplore)
+  }, [index])
+
+  useEffect(() => {
+    if (!sandboxOpen) return
+    const t = setTimeout(() => closeSandboxRef.current(), SANDBOX_MS)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeSandboxRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [sandboxOpen])
+
   return (
     <section
+      ref={sectionRef}
+      id="pos-carousel-section"
       aria-roledescription="carousel"
       aria-label="Arena OS for every kind of venue, product preview"
       className="relative overflow-hidden bg-white py-16 sm:py-20"
@@ -306,6 +347,58 @@ export function PosCarousel() {
           </button>
         </div>
       </div>
+
+      {sandboxOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sandbox-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeSandbox()
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/70 p-4 backdrop-blur-sm"
+        >
+          <div className="mk-sandbox-card relative w-full max-w-md overflow-hidden rounded-3xl border border-border-strong bg-card p-7 text-center text-foreground shadow-2xl sm:p-8">
+            <button
+              type="button"
+              onClick={closeSandbox}
+              aria-label="Close sandbox walkthrough"
+              className="absolute right-4 top-4 z-20 rounded-xl p-1.5 text-muted-foreground transition hover:bg-accent hover:text-foreground"
+            >
+              <X size={16} />
+            </button>
+            <div className="relative z-10">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-border-strong bg-accent px-3 py-1 text-[10.5px] font-bold uppercase tracking-widest text-primary">
+                <span className="size-2 animate-ping rounded-full bg-primary" />
+                <span>Live Interactive Sandbox</span>
+              </div>
+              <h3 id="sandbox-title" className="text-2xl font-extrabold tracking-tight">
+                Walking through <span className="mk-gradient-text">Arena OS</span>
+              </h3>
+              <p className="mt-1.5 text-xs text-muted-foreground sm:text-[13px]">
+                Initializing multi-venue timers, live KOT kitchen routing &amp; GST billing view...
+              </p>
+              <div className="mt-6 space-y-3 rounded-2xl border border-border-strong bg-muted p-4 text-left">
+                <div className="grid grid-cols-3 gap-2.5">
+                  {[0, 1, 2].map((n) => (
+                    <div key={n} className="mk-sandbox-line h-12 rounded-xl border border-border-strong" />
+                  ))}
+                </div>
+                <div className="mk-sandbox-line h-9 rounded-xl border border-border-strong" />
+                <div className="mk-sandbox-line h-9 rounded-xl border border-border-strong" />
+              </div>
+              <button
+                type="button"
+                onClick={closeSandbox}
+                className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground shadow-md transition hover:bg-primary-hover sm:text-[13px]"
+              >
+                <span>Enter Live Sandbox</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div
         role="status"

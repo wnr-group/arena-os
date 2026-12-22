@@ -9,6 +9,8 @@ import { publicSiteFont } from '@/lib/fonts'
 import { TenantHome } from '@/components/public-booking/TenantHome'
 import { HappyHourFloatingWidget } from '@/components/public-booking/HappyHourFloatingWidget'
 import { MarketingNavbar } from '@/components/marketing/MarketingNavbar'
+import { DemoProvider } from '@/components/marketing/BookDemo'
+import { getContactDetails } from '@/lib/marketing/contact'
 import { MarketingFooter } from '@/components/marketing/MarketingFooter'
 import { Hero } from '@/components/marketing/sections/Hero'
 import { PosCarousel } from '@/components/marketing/sections/PosCarousel'
@@ -80,6 +82,7 @@ async function PlatformHome() {
   const viewer = await getMarketingViewer()
 
   return (
+    <DemoProvider toEmail={getContactDetails().email}>
     <div className={`marketing-root flex min-h-screen flex-col overflow-x-clip bg-background ${publicSiteFont.className}`}>
       <MarketingNavbar viewer={viewer} />
 
@@ -100,5 +103,6 @@ async function PlatformHome() {
 
       <MarketingFooter viewer={viewer} />
     </div>
+    </DemoProvider>
   )
 }

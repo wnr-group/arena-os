@@ -941,3 +941,34 @@ html:has(.marketing-root) {
     transition: none;
   }
 }
+
+/* "Explore Live Sandbox" walkthrough modal: a sheen sweeping across the card and shimmering placeholder bars. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes mk-sandbox-sheen {
+    0% { transform: translateX(-130%) skewX(-18deg); }
+    100% { transform: translateX(230%) skewX(-18deg); }
+  }
+  @keyframes mk-sandbox-pulse {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+  .mk-sandbox-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 55%;
+    background: linear-gradient(90deg, transparent, rgba(252, 238, 241, 0.78), rgba(227, 181, 101, 0.2), transparent);
+    animation: mk-sandbox-sheen 1.85s ease-in-out infinite;
+    pointer-events: none;
+  }
+  .mk-sandbox-line {
+    background: linear-gradient(90deg, var(--muted) 20%, var(--accent) 45%, var(--card) 55%, var(--muted) 80%);
+    background-size: 220% 100%;
+    animation: mk-sandbox-pulse 1.6s linear infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mk-sandbox-line {
+    background: var(--accent);
+  }
+}

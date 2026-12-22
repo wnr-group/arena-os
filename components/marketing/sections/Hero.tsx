@@ -1,5 +1,7 @@
-import { Check, Sparkles } from 'lucide-react'
+import { ArrowRight, CalendarClock, Check, Sparkles } from 'lucide-react'
 import { Reveal } from '../ui/Reveal'
+import { BookDemoButton } from '../BookDemo'
+import { ExploreSandboxButton } from '../ExploreSandboxButton'
 
 const CAPABILITIES = ['Bookings', 'Walk-ins', 'POS', 'Kitchen & staff', 'Revenue']
 const TRUST = ['No double bookings', 'GST-ready invoices', 'Your own branded site']
@@ -45,6 +47,12 @@ export function Hero() {
 
           <Reveal delay={300}>
             <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <BookDemoButton className="group inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-primary px-7 py-3.5 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition hover:-translate-y-0.5 hover:bg-primary-hover sm:w-auto">
+                <CalendarClock size={18} className="shrink-0" />
+                Book a 15-Min Live Demo
+                <ArrowRight size={16} className="shrink-0 transition-transform group-hover:translate-x-1" />
+              </BookDemoButton>
+              <ExploreSandboxButton className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-primary/30 bg-accent px-7 py-3.5 text-base font-semibold text-accent-foreground transition hover:-translate-y-0.5 hover:border-primary/60 sm:w-auto" />
               <a
                 href="#features"
                 className="inline-flex w-full items-center justify-center rounded-xl border border-border-strong bg-background/80 px-7 py-3.5 text-base font-semibold backdrop-blur transition hover:-translate-y-0.5 hover:border-primary/40 hover:bg-background sm:w-auto"
