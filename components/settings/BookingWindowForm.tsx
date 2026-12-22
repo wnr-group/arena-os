@@ -39,7 +39,8 @@ export function BookingWindowForm({ initialDays }: { initialDays: number }) {
     <SettingsCard
       icon={CalendarRange}
       title="Advance booking window"
-      description="Customers and staff can book up to this far ahead. Working hours and holiday prices are applied as currently configured, so a booking made months ahead won't reflect later schedule changes."
+      description="How far ahead customers and staff can book."
+      note="Hours and holiday prices apply as currently configured, so a booking made months ahead won't reflect later schedule changes."
       footer={
         <SaveBar
           onSave={submit}

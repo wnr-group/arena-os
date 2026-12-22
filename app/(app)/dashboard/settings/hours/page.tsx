@@ -41,7 +41,7 @@ export default async function HoursSettingsPage() {
   })
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">Working hours &amp; booking rules</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
@@ -50,7 +50,7 @@ export default async function HoursSettingsPage() {
         </p>
       </header>
 
-      <div className="mt-6 space-y-6">
+      <div className="mt-8 divide-y divide-border border-t border-border">
         <WorkingHoursForm branchId={branch.id} initialDays={days} />
         <BookingWindowForm initialDays={bookingSettings.maxAdvanceDays} />
         <SlotStepForm initialMinutes={bookingSettings.slotStepMinutes} />
