@@ -58,7 +58,7 @@ function Row({ row, onAction }: { row: PosRow; onAction: (msg: string) => void }
  * arrows / dots to move. Everything on the cards is demo data.
  */
 export function PosCarousel() {
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(2)
   const [hover, setHover] = useState(false)
   const [tabs, setTabs] = useState<Tab[]>(() => POS_SLIDES.map(() => 'owner'))
   const [toast, setToast] = useState<string | null>(null)
@@ -109,6 +109,30 @@ export function PosCarousel() {
       <div className="pointer-events-none absolute right-[10%] top-10 size-[30rem] rounded-full bg-[#d49a3a]/10 blur-3xl" />
 
       <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mb-7 flex justify-center">
+          <div
+            role="tablist"
+            aria-label="Select venue type"
+            className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#e6d3d8] bg-white/95 p-1.5 shadow-sm"
+          >
+            {POS_SLIDES.map((s, i) => (
+              <button
+                key={s.tab}
+                type="button"
+                role="tab"
+                aria-selected={i === index}
+                onClick={() => go(i)}
+                className={cn(
+                  'rounded-xl px-3.5 py-1.5 text-xs transition',
+                  i === index ? 'bg-[#8b2242] font-bold text-white shadow-sm' : 'font-semibold text-[#7d6d73] hover:bg-[#faf7f7] hover:text-[#2c1b21]',
+                )}
+              >
+                {s.tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div
           className="pos-carousel-viewport"
           style={{ minHeight: stageH }}
