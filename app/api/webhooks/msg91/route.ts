@@ -1,7 +1,7 @@
 import { after, NextResponse, type NextRequest } from 'next/server'
 import { ownerDb } from '@/db'
 import { parseDeliveryCallback, secretMatches } from '@/lib/messaging/callback'
-import { applyDeliveryUpdate, sendSmsBackup } from '@/lib/messaging/send'
+import { applyDeliveryUpdate, sendSmsBackupWithRetry } from '@/lib/messaging/send'
 
 /**
  * POST /api/webhooks/msg91 — delivery-status callbacks for booking messages.
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (r.applied === 'unknown') unknown++
       if (r.applied === 'failed' && r.backup) {
         const backup = r.backup
-        after(() => sendSmsBackup(backup))
+        after(() => sendSmsBackupWithRetry(backup))
       }
     }
   } catch {

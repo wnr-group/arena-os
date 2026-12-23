@@ -144,14 +144,16 @@ async function postSms(
 }
 
 /**
- * MSG91's CRQID: a caller-chosen id (top level of the request) that comes back
- * as-is in delivery reports and webhooks. Alphanumerics plus _ . - only, 80 max.
- * Sent on WhatsApp only (the SMS Flow body is exactly template_id, short_url and
- * recipients). Whether MSG91 honours it is unverified — see
- * docs/messaging-rollout.md — so nothing relies on it being echoed yet.
+ * MSG91's CRQID: a caller-chosen id (top level of the request) that MSG91's docs
+ * say comes back as `crqid` in the WhatsApp delivery webhook. Its docs spell the
+ * request key `CRQID` on one page and `crqid` on another, so both are sent.
+ * Alphanumerics plus _ . - only, 80 max. Sent on WhatsApp only (the SMS Flow body
+ * is exactly template_id, short_url and recipients). The echo is documented but
+ * not yet seen in a live callback (see docs/messaging-rollout.md), so a callback
+ * is matched by it only as a second way to find the row, never as the only one.
  */
-function crqid(m: OutboundMessage): { crqid?: string } {
-  return m.clientRef && /^[A-Za-z0-9_.-]{1,80}$/.test(m.clientRef) ? { crqid: m.clientRef } : {}
+function crqid(m: OutboundMessage): { crqid?: string; CRQID?: string } {
+  return m.clientRef && /^[A-Za-z0-9_.-]{1,80}$/.test(m.clientRef) ? { crqid: m.clientRef, CRQID: m.clientRef } : {}
 }
 
 function idOf(json: Record<string, unknown>): string {

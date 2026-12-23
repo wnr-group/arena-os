@@ -20,7 +20,7 @@ async function main() {
   const { buildVars, renderSmsText, SMS_TEMPLATE_TEXT } = await import('../lib/messaging/text')
   const { parseDeliveryCallback, secretMatches } = await import('../lib/messaging/callback')
   const { ownerDb } = await import('../db')
-  const { sendBookingMessage, sendSmsBackup, applyDeliveryUpdate, sweepStalledMessages } = await import('../lib/messaging/send')
+  const { sendBookingMessage, sendSmsBackup, sendSmsBackupWithRetry, applyDeliveryUpdate, sweepStalledMessages } = await import('../lib/messaging/send')
   const { MessagingSendError } = await import('../lib/messaging/provider')
   type Provider = import('../lib/messaging/provider').MessagingProvider
   type Outbound = import('../lib/messaging/provider').OutboundMessage
@@ -62,6 +62,22 @@ async function main() {
     {},
   ])
   check('parses delivered / failed, drops interim states', parsed.map((x) => `${x.providerMessageId}:${x.status}`).join() === 'a:delivered,b:failed')
+  const U1 = '3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b'
+  const pc = parseDeliveryCallback([
+    { crqid: U1, requestId: 'r1', eventName: 'delivered' }, // MSG91's documented WhatsApp report shape
+    { CRQID: U1.toUpperCase(), eventName: 'failed', reason: 'blocked' },
+    { crqid: 'not-a-uuid', eventName: 'delivered' }, // invalid crqid and no other id: dropped
+    { crqid: "x'; drop table message_log;--", requestId: 'r2', status: 'delivered' }, // invalid crqid ignored, requestId kept
+    { crqid: '', requestId: 'r3', eventName: 'sent' },
+  ])
+  check(
+    'crqid / CRQID are read when they are UUIDs (and lower-cased); eventName is the status',
+    pc.length === 3 &&
+      pc[0].crqid === U1 && pc[0].providerMessageId === 'r1' && pc[0].status === 'delivered' &&
+      pc[1].crqid === U1 && pc[1].providerMessageId === undefined && pc[1].status === 'failed' &&
+      pc[2].crqid === undefined && pc[2].providerMessageId === 'r2',
+    JSON.stringify(pc),
+  )
   check('secret matches only when equal', secretMatches('s3cret', 's3cret') && !secretMatches('s3cre', 's3cret') && !secretMatches('x', 's3cret'))
   check('no configured secret refuses everything', !secretMatches('anything', undefined) && !secretMatches('', ''))
 
@@ -446,8 +462,11 @@ async function main() {
     }
 
     // B. the write that records a send throws AFTER the gateway accepted it
+    let stuckB = ''
+    let stuckC = ''
     {
       const bk = await booking()
+      stuckB = bk
       const fb = fake()
       const before = await balance()
       await inject('tst_fail_sent', 'message_log', `update:new.status = 'sent' and new.tenant_id = '${tenantId}'`)
@@ -462,9 +481,10 @@ async function main() {
       check('…the row waits as queued for the sweep', (await logRows(bk))[0].status === 'queued')
     }
 
-    // C. a failed send whose refund throws: the row must not be stranded for good
+    // C. a failed send whose refund throws: nothing half-settled, credit held
     {
       const bk = await booking()
+      stuckC = bk
       const fc = fake({ waFail: true })
       const before = await balance()
       await inject('tst_fail_release', 'messaging_credit_ledger', `insert:new.kind = 'release' and new.tenant_id = '${tenantId}'`)
@@ -477,36 +497,188 @@ async function main() {
       check('…a plain retry only sees a duplicate (this is why the sweep exists)', again.outcome === 'attempted' && again.attempts[0].result === 'duplicate')
     }
 
-    // D. the sweep settles B and C, refunding each once, and sends nothing
+    // D. the sweep parks B and C as stalled — and refunds NOTHING (outcome unknown)
+    const fd = fake()
     {
       const before = await balance()
-      const young = await sweepStalledMessages(ownerDb, { olderThanMinutes: 60 })
-      check('the sweep leaves recent rows alone', young.settled === 0 || (await balance()) === before)
-      const swept = await sweepStalledMessages(ownerDb, { olderThanMinutes: 0 })
-      check('the sweep settles the stranded rows', swept.settled >= 2)
-      check('…each refunded exactly once (2 rows, 1 credit each)', (await balance()) === before + 2, `before=${before} after=${await balance()}`)
+      const young = await sweepStalledMessages(ownerDb, { olderThanMinutes: 60, backupAfterMinutes: 100000, backupDeps: { db: ownerDb, provider: fd.provider } })
+      check('the sweep leaves recent rows alone', young.settled === 0 && (await balance()) === before)
+      const swept = await sweepStalledMessages(ownerDb, { olderThanMinutes: 0, backupAfterMinutes: 100000, backupDeps: { db: ownerDb, provider: fd.provider } })
+      check('the sweep parks the stranded rows', swept.settled >= 2)
+      check('…and refunds nothing: balance unchanged, no release rows', (await balance()) === before && (await releaseCount(stuckB)) === 0 && (await releaseCount(stuckC)) === 0, `before=${before} after=${await balance()}`)
       const stuck = await q<{ n: number }>(`select count(*)::int n from message_log where tenant_id=$1 and status='queued'`, [tenantId])
       check('…no row is left queued', stuck.rows[0].n === 0)
-      const reasons = await q<{ r: string }>(`select skip_reason r from message_log where tenant_id=$1 and status='failed' and skip_reason='stalled'`, [tenantId])
-      check('…marked failed with reason "stalled"', reasons.rows.length >= 2)
-      const second = await sweepStalledMessages(ownerDb, { olderThanMinutes: 0 })
-      check('running the sweep again changes nothing', second.settled === 0 && (await balance()) === before + 2)
+      for (const [label, id] of [['B (accepted, unrecorded)', stuckB], ['C (failed send, refund threw)', stuckC]] as const) {
+        const r = (await logRows(id))[0]
+        check(`…${label}: failed/"stalled", charge not written, reserve still held`, r.status === 'failed' && r.skip_reason === 'stalled' && r.credits_charged === 0 && (await ledgerCount(id, 'reserve')) === 1)
+      }
+      check('…a stalled row triggers no SMS', fd.calls.sms === 0 && (await logRows(stuckB)).length === 1 && (await logRows(stuckC)).length === 1)
+      const second = await sweepStalledMessages(ownerDb, { olderThanMinutes: 0, backupAfterMinutes: 100000, backupDeps: { db: ownerDb, provider: fd.provider } })
+      check('running the sweep again changes nothing', second.settled === 0 && (await balance()) === before && fd.calls.sms === 0)
+    }
+
+    // D2. callbacks settle stalled / queued rows through the crqid (our message_log id)
+    {
+      const rowId = async (bk: string, channel = 'whatsapp') =>
+        (await q<{ id: string }>(`select id from message_log where booking_id=$1 and channel=$2`, [bk, channel])).rows[0].id
+      const idB = await rowId(stuckB)
+      const idC = await rowId(stuckC)
+      const bal0 = await balance()
+
+      check('an invalid crqid matches nothing', (await applyDeliveryUpdate(ownerDb, { crqid: 'not-a-uuid', status: 'delivered' })).applied === 'unknown')
+      check('a well-formed but unknown crqid matches nothing', (await applyDeliveryUpdate(ownerDb, { crqid: '00000000-0000-4000-8000-000000000000', status: 'failed' })).applied === 'unknown')
+      check('…and changed no row or ledger entry', (await logRows(stuckB))[0].status === 'failed' && (await balance()) === bal0)
+
+      // B: it really was delivered → keeps the charge, saves the provider id, no ledger change
+      const dB = await applyDeliveryUpdate(ownerDb, { crqid: idB.toUpperCase(), providerMessageId: `late-${tag}-B`, status: 'delivered' })
+      const rB = (await logRows(stuckB))[0]
+      check('crqid callback delivers a stalled row', dB.applied === 'delivered' && rB.status === 'delivered' && rB.skip_reason === null)
+      check('…saves the provider message id', rB.provider_message_id === `late-${tag}-B`)
+      check('…records the 1-credit charge, ledger untouched', rB.credits_charged === 1 && (await balance()) === bal0 && (await ledgerCount(stuckB, 'reserve')) === 1 && (await releaseCount(stuckB)) === 0)
+      const dup = await Promise.all([1, 2, 3].map(() => applyDeliveryUpdate(ownerDb, { crqid: idB, status: 'delivered' })))
+      check('duplicate delivered callbacks change nothing', dup.every((r) => r.applied === 'ignored') && (await balance()) === bal0)
+      const lateFail = await applyDeliveryUpdate(ownerDb, { crqid: idB, providerMessageId: `late-${tag}-B`, status: 'failed' })
+      check('a late failure cannot overwrite a delivered message', lateFail.applied === 'ignored' && (await logRows(stuckB))[0].status === 'delivered' && (await balance()) === bal0)
+      const viaPid = await applyDeliveryUpdate(ownerDb, { providerMessageId: `late-${tag}-B`, status: 'failed' })
+      check('…nor by provider id', viaPid.applied === 'ignored' && (await logRows(stuckB))[0].status === 'delivered')
+
+      // C: MSG91 reports it failed → the credit is released once, backup offered once
+      const fails = await Promise.all(Array.from({ length: 5 }, () => applyDeliveryUpdate(ownerDb, { crqid: idC, status: 'failed', reason: 'blocked' })))
+      check('five concurrent crqid failure callbacks on a stalled row: one wins', fails.filter((r) => r.applied === 'failed').length === 1)
+      check('…refunded exactly once', (await balance()) === bal0 + 1 && (await releaseCount(stuckC)) === 1)
+      const rC = (await logRows(stuckC))[0]
+      check('…now a confirmed failure (reason replaces "stalled")', rC.status === 'failed' && rC.skip_reason === 'blocked')
+      const winner = fails.find((r) => r.applied === 'failed') as { backup: { bookingId: string; event: 'confirmed' } | null }
+      check('…and its SMS backup is offered', winner.backup?.bookingId === stuckC)
+      const dB2 = await applyDeliveryUpdate(ownerDb, { crqid: idC, status: 'delivered' })
+      check('a delivered callback after a confirmed failure is ignored', dB2.applied === 'ignored' && (await logRows(stuckC))[0].status === 'failed')
+
+      // a crqid can never steer onto a row that has a different provider id, or override an exact match
+      const bx = await booking()
+      await send(bx, fake().provider)
+      const rx = (await logRows(bx))[0]
+      const by = await booking()
+      await send(by, fake().provider)
+      const idY = await rowId(by)
+      const bx2 = await applyDeliveryUpdate(ownerDb, { crqid: idY, providerMessageId: rx.provider_message_id!, status: 'delivered' })
+      check(
+        'the provider id wins over a mismatched crqid: only that message changes',
+        bx2.applied === 'delivered' && (await logRows(bx))[0].status === 'delivered' && (await logRows(by))[0].status === 'sent',
+      )
+      const mism = await applyDeliveryUpdate(ownerDb, { crqid: idY, providerMessageId: 'someone-elses-id', status: 'delivered' })
+      check('a crqid cannot steer onto a row that already has a different provider id', mism.applied === 'ignored' && (await logRows(by))[0].status === 'sent')
+
+      // SMS rows are never matched by crqid (the SMS request carries none)
+      const bs = await booking()
+      await inject('tst_fail_sent', 'message_log', `update:new.status = 'sent' and new.tenant_id = '${tenantId}'`)
+      const fs2 = fake({ waConfigured: false })
+      await send(bs, fs2.provider)
+      await clear('tst_fail_sent', 'message_log')
+      const idS = await rowId(bs, 'sms')
+      const sbal = await balance()
+      check('SMS accepted but unrecorded: queued, 2 credits held', (await logRows(bs))[0].status === 'queued')
+      await sweepStalledMessages(ownerDb, { olderThanMinutes: 0, backupAfterMinutes: 100000, backupDeps: { db: ownerDb, provider: fd.provider } })
+      const sr = (await logRows(bs))[0]
+      check('SMS stalled row is parked, NOT refunded', sr.status === 'failed' && sr.skip_reason === 'stalled' && (await balance()) === sbal && (await releaseCount(bs)) === 0)
+      const bySms = await applyDeliveryUpdate(ownerDb, { crqid: idS, status: 'failed' })
+      check('a crqid never matches an SMS row', bySms.applied === 'unknown' && (await logRows(bs))[0].skip_reason === 'stalled' && (await balance()) === sbal)
+
+      // a `queued` row (not yet swept) is also settled by crqid
+      const bq = await booking()
+      await inject('tst_fail_sent', 'message_log', `update:new.status = 'sent' and new.tenant_id = '${tenantId}'`)
+      await send(bq, fake().provider)
+      await clear('tst_fail_sent', 'message_log')
+      const idQ = await rowId(bq)
+      const dq = await applyDeliveryUpdate(ownerDb, { crqid: idQ, providerMessageId: `q-${tag}`, status: 'delivered' })
+      const rq = (await logRows(bq))[0]
+      check('crqid callback settles a still-queued row: delivered, provider id saved, 1 credit', dq.applied === 'delivered' && rq.status === 'delivered' && rq.provider_message_id === `q-${tag}` && rq.credits_charged === 1)
+      const sw = await sweepStalledMessages(ownerDb, { olderThanMinutes: 0, backupAfterMinutes: 100000, backupDeps: { db: ownerDb, provider: fd.provider } })
+      check('…and the sweep leaves it alone', (await logRows(bq))[0].status === 'delivered' && sw.settled === 0)
     }
 
     // E. a late failure whose SMS backup was lost with the process: the sweep sends it, once
+    await q(`update messaging_settings set credit_balance=60 where tenant_id=$1`, [tenantId]) // earlier sections held credits
     {
       const bk = await booking()
       await send(bk, fake({ waFail: true, smsConfigured: false }).provider)
       // The process died before the backup ran: a failed WhatsApp row, no SMS row.
       await q(`delete from message_log where booking_id=$1 and channel='sms'`, [bk])
       const fe = fake()
-      const swept = await sweepStalledMessages(ownerDb, { olderThanMinutes: 0, backupDeps: { db: ownerDb, provider: fe.provider } })
+      const swept = await sweepStalledMessages(ownerDb, { olderThanMinutes: 0, backupAfterMinutes: 0, backupDeps: { db: ownerDb, provider: fe.provider } })
       check('the sweep sends the lost SMS backup', swept.backupsSent >= 1 && fe.calls.sms >= 1 && fe.calls.wa === 0, JSON.stringify(swept))
       const rows = await logRows(bk)
       check('…the booking now has its SMS row', rows.some((r) => r.channel === 'sms' && r.status === 'sent'), JSON.stringify(rows))
       const smsBefore = fe.calls.sms
-      await sweepStalledMessages(ownerDb, { olderThanMinutes: 0, backupDeps: { db: ownerDb, provider: fe.provider } })
+      await sweepStalledMessages(ownerDb, { olderThanMinutes: 0, backupAfterMinutes: 0, backupDeps: { db: ownerDb, provider: fe.provider } })
       check('…running the sweep again sends nothing more', fe.calls.sms === smsBefore)
+    }
+
+    // F. SMS fallback recovery
+    {
+      // a recent failure on an OLD booking still gets its SMS (window = when it failed)
+      const bk = await booking()
+      await send(bk, fake({ waFail: true, smsConfigured: false }).provider)
+      await q(`delete from message_log where booking_id=$1 and channel='sms'`, [bk])
+      await q(`update message_log set created_at = now() - interval '3 days' where booking_id=$1`, [bk]) // bumps updated_at to now
+      const ff = fake()
+      const sw = await sweepStalledMessages(ownerDb, { olderThanMinutes: 15, backupAfterMinutes: 0, backupDeps: { db: ownerDb, provider: ff.provider } })
+      check('a 3-day-old booking whose WhatsApp just failed still gets its SMS', sw.backupsSent >= 1 && (await logRows(bk)).some((r) => r.channel === 'sms' && r.status === 'sent'))
+
+      // …but a failure recorded more than a day ago does not
+      const bo = await booking()
+      await send(bo, fake({ waFail: true, smsConfigured: false }).provider)
+      await q(`delete from message_log where booking_id=$1 and channel='sms'`, [bo])
+      await q(`alter table message_log disable trigger trg_message_log_updated`)
+      await q(`update message_log set updated_at = now() - interval '2 days' where booking_id=$1`, [bo])
+      await q(`alter table message_log enable trigger trg_message_log_updated`)
+      await sweepStalledMessages(ownerDb, { olderThanMinutes: 15, backupAfterMinutes: 0, backupDeps: { db: ownerDb, provider: fake().provider } })
+      check('a failure recorded over a day ago is left alone', !(await logRows(bo)).some((r) => r.channel === 'sms'))
+
+      // the grace period: a failure only seconds old is left to its live after()
+      const bg = await booking()
+      await send(bg, fake({ waFail: true, smsConfigured: false }).provider)
+      await q(`delete from message_log where booking_id=$1 and channel='sms'`, [bg])
+      await sweepStalledMessages(ownerDb, { olderThanMinutes: 15, backupDeps: { db: ownerDb, provider: fake().provider } })
+      check('a failure only seconds old is left to the live callback task (2-minute grace)', !(await logRows(bg)).some((r) => r.channel === 'sms'))
+      await sendSmsBackup({ bookingId: bg, event: 'confirmed' }, { db: ownerDb, provider: fake().provider }) // the live task, so later sweeps count only their own
+
+      // a confirmed callback failure → SMS; the task is lost → the next sweep sends it; repeats send nothing
+      const bc = await booking()
+      await send(bc, fake().provider)
+      const pidC = (await logRows(bc))[0].provider_message_id!
+      const before = await balance()
+      const cb = await applyDeliveryUpdate(ownerDb, { providerMessageId: pidC, status: 'failed', reason: 'blocked' })
+      check('a confirmed WhatsApp failure callback offers the SMS backup', cb.applied === 'failed' && cb.backup?.bookingId === bc)
+      const fl = fake()
+      const sw1 = await sweepStalledMessages(ownerDb, { olderThanMinutes: 15, backupAfterMinutes: 0, backupDeps: { db: ownerDb, provider: fl.provider } }) // after() was lost
+      const sw2 = await sweepStalledMessages(ownerDb, { olderThanMinutes: 15, backupAfterMinutes: 0, backupDeps: { db: ownerDb, provider: fl.provider } })
+      check('the lost after() is recovered by the next sweep; a repeat sweep sends nothing more', sw1.backupsSent >= 1 && sw2.backupsSent === 0 && fl.calls.sms === 1)
+      check('WhatsApp 1 credit refunded, SMS 2 charged, once', (await balance()) === before + 1 - 2 && (await ledgerCount(bc, 'reserve')) === 2)
+
+      // webhook retries + after() + two cron runs all at once → one SMS, one SMS reservation
+      const bz = await booking()
+      await send(bz, fake().provider)
+      const pidZ = (await logRows(bz))[0].provider_message_id!
+      const fz = fake({ delayMs: 30 })
+      const opts = { olderThanMinutes: 15, backupAfterMinutes: 0, backupDeps: { db: ownerDb, provider: fz.provider } }
+      await Promise.all([
+        ...Array.from({ length: 4 }, async () => {
+          const r = await applyDeliveryUpdate(ownerDb, { providerMessageId: pidZ, status: 'failed', reason: 'blocked' })
+          if (r.applied === 'failed' && r.backup) await sendSmsBackupWithRetry(r.backup, { db: ownerDb, provider: fz.provider })
+        }),
+        sweepStalledMessages(ownerDb, opts),
+        sweepStalledMessages(ownerDb, opts),
+      ])
+      await sweepStalledMessages(ownerDb, opts)
+      const smsRows = (await logRows(bz)).filter((r) => r.channel === 'sms')
+      const smsReserves = (
+        await q<{ c: number }>(`select count(*)::int c from messaging_credit_ledger l join message_log m on m.id=l.message_log_id where m.booking_id=$1 and m.channel='sms' and l.kind='reserve'`, [bz])
+      ).rows[0].c
+      check('concurrent callbacks, retries and sweeps: exactly one SMS, one SMS row, one SMS reservation', fz.calls.sms === 1 && smsRows.length === 1 && smsReserves === 1, `sms=${fz.calls.sms} rows=${smsRows.length} reserves=${smsReserves}`)
+
+      // the retry wrapper only retries "could not even try", never a duplicate
+      const rr = await sendSmsBackupWithRetry({ bookingId: bz, event: 'confirmed' }, { db: ownerDb, provider: fz.provider }, [0, 1])
+      check('retrying an already-sent backup is a duplicate, not a second SMS', rr.outcome === 'attempted' && fz.calls.sms === 1)
     }
 
     // ── a mixed run on a properly funded tenant: the ledger must add up ─────
@@ -533,6 +705,16 @@ async function main() {
     for (let i = 0; i < 3; i++) {
       const r = await applyDeliveryUpdate(ownerDb, { providerMessageId: providerId, status: 'failed' })
       if (r.applied === 'failed' && r.backup) await sendSmsBackup(r.backup, { db: ownerDb, provider: lateF.provider })
+    }
+    // an accepted-but-unrecorded WhatsApp message, parked by the sweep, then confirmed by its crqid
+    {
+      const sb = await mBooking()
+      await inject('tst_fail_sent', 'message_log', `update:new.status = 'sent' and new.tenant_id = '${M}'`)
+      await send(sb, fake().provider)
+      await clear('tst_fail_sent', 'message_log')
+      await sweepStalledMessages(ownerDb, { olderThanMinutes: 0, backupAfterMinutes: 0, backupDeps: { db: ownerDb, provider: fake().provider } })
+      const sid = (await q<{ id: string }>(`select id from message_log where booking_id=$1 and channel='whatsapp'`, [sb])).rows[0].id
+      for (let i = 0; i < 3; i++) await applyDeliveryUpdate(ownerDb, { crqid: sid, providerMessageId: `mix-${tag}`, status: 'delivered' })
     }
     const led = (await q<{ s: number }>(`select coalesce(sum(credits),0)::int s from messaging_credit_ledger where tenant_id=$1`, [M])).rows[0].s
     const bal = (await q<{ b: number }>(`select credit_balance b from messaging_settings where tenant_id=$1`, [M])).rows[0].b

@@ -27,7 +27,7 @@ export type OutboundMessage = {
   /** The tenant's IANA timezone. */
   timeZone: string
   /**
-   * Our own message_log id, sent to the gateway as CRQID so a delivery callback
+   * Our own message_log id, sent to the gateway as crqid so a delivery callback
    * can be matched to the row even if recording the gateway's id failed.
    * Optional: a gateway that does not echo it simply ignores it.
    */

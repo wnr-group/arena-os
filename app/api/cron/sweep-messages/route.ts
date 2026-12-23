@@ -3,9 +3,10 @@ import { sweepStalledMessages } from '@/lib/messaging/send'
 import { cronAuthFailure } from '@/lib/cron/auth'
 
 /**
- * Scheduler hook that settles messaging rows stuck in `queued` — a process that
- * died mid-send, or a failed-send write that threw — by marking them failed
- * ("stalled") and giving their credit back. See sweepStalledMessages().
+ * Scheduler hook (every 5 minutes). It parks messaging rows stuck in `queued` —
+ * a process that died mid-send, or a write that threw — as "stalled" WITHOUT
+ * refunding them (the outcome is unknown), and sends any lost SMS backup for a
+ * confirmed WhatsApp failure. See sweepStalledMessages().
  *
  * Machine-to-machine: no session, no tenant. Authentication is the shared
  * CRON_SECRET bearer check in lib/cron/auth.ts. The response is only a count.
