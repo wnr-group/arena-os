@@ -1,5 +1,6 @@
 import 'server-only'
 import { sql } from 'drizzle-orm'
+import { unstable_cache } from 'next/cache'
 import { withUser } from '@/db'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
@@ -19,6 +20,10 @@ import { getPnlReport } from '@/lib/reports/pnl'
  * Revenue figures are manager-only (the readers refuse anyone else); everyone
  * else gets the operational half. Hiding is convenience — the readers and RLS
  * are the guard.
+ *
+ * Operational counts follow the member's branch: a member pinned to a branch
+ * (ctx.branchId) sees that branch's bookings, deposits, stock, tasks, voids and
+ * attendance; an owner/manager with no branch sees the whole tenant.
  */
 
 export const PERIODS = [7, 30, 90] as const
@@ -86,8 +91,26 @@ export type OperationalOverview = {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+/** How long a manager's money figures are reused instead of re-running the report queries. */
+const MONEY_KPI_CACHE_SECONDS = 60
+
+/**
+ * The money half, cached briefly. Building it runs five report queries (revenue
+ * and bookings for this period and the one before, plus the month's P&L), and
+ * every manager load, tab switch and refresh would repeat them for the same
+ * answer. Keyed by tenant + user + period + the tenant's local day, so one
+ * person's (RLS-scoped) figures can never answer for another and the "today"
+ * column rolls over at local midnight. Figures can be up to a minute old.
+ */
 export async function getMoneyKpis(ctx: ActiveContext, period: Period = 7): Promise<MoneyKpis | null> {
   if (!isManager(ctx.role)) return null
+  const today = todayInZone(ctx.tenant.timezone)
+  return unstable_cache(() => computeMoneyKpis(ctx, period), ['dashboard-money-kpis', ctx.tenant.id, ctx.user.id, String(period), today], {
+    revalidate: MONEY_KPI_CACHE_SECONDS,
+  })()
+}
+
+async function computeMoneyKpis(ctx: ActiveContext, period: Period): Promise<MoneyKpis> {
   const tz = ctx.tenant.timezone
   const today = todayInZone(tz)
   const start = addDays(today, -(period - 1))
@@ -162,6 +185,9 @@ export async function getOperationalOverview(
 ): Promise<OperationalOverview> {
   const tz = ctx.tenant.timezone
   const tenantId = ctx.tenant.id
+  const branchId = ctx.branchId
+  /** `and <column> = <the member's branch>`; nothing for a member with no branch. */
+  const inBranch = (column: string) => (branchId ? sql`and ${sql.raw(column)} = ${branchId}::uuid` : sql``)
   const manager = isManager(ctx.role)
   const today = todayInZone(tz)
   const dayStart = zonedTimeToUtc(today, '00:00', tz)
@@ -183,7 +209,7 @@ export async function getOperationalOverview(
          where booking_id = b.id and active order by starts_at limit 1
       ) s on true
       left join resources r on r.id = b.resource_id
-     where b.tenant_id = ${tenantId}`
+     where b.tenant_id = ${tenantId} ${inBranch('b.branch_id')}`
 
   return withUser(ctx.user.id, async (tx) => {
     const one = async <T>(q: ReturnType<typeof sql>) => (await tx.execute(q)).rows as T[]
@@ -214,25 +240,28 @@ export async function getOperationalOverview(
     if (manager) {
       const [dep] = await one<{ n: number }>(sql`
         select count(*)::int as n from bookings
-         where tenant_id = ${tenantId} and deposit_review_required`)
+         where tenant_id = ${tenantId} and deposit_review_required ${inBranch('branch_id')}`)
       push('deposit', 'Deposit reviews', dep?.n ?? 0, '/dashboard/bookings', 'Customer cancelled a booking with a deposit held')
 
       if (enabledModules.includes('module.inventory')) {
         const [stock] = await one<{ n: number }>(sql`
           select count(*)::int as n from stock_items
-           where tenant_id = ${tenantId} and active and reorder_level > 0 and quantity <= reorder_level`)
+           where tenant_id = ${tenantId} and active and reorder_level > 0 and quantity <= reorder_level ${inBranch('branch_id')}`)
         push('stock', 'Low stock', stock?.n ?? 0, '/dashboard/inventory', 'At or below the reorder level')
       }
 
       const [tk] = await one<{ n: number }>(sql`
         select count(*)::int as n from tasks
-         where tenant_id = ${tenantId} and status <> 'done' and due_date < ${today}`)
+         where tenant_id = ${tenantId} and status <> 'done' and due_date < ${today}
+           ${branchId ? sql`and (branch_id = ${branchId}::uuid or branch_id is null)` : sql``}`)
       push('tasks', 'Overdue tasks', tk?.n ?? 0, '/dashboard/tasks', 'Past their due date')
 
       if (ctx.tenant.industry === 'restaurant') {
         const [vr] = await one<{ n: number }>(sql`
-          select count(*)::int as n from order_item_void_requests
-           where tenant_id = ${tenantId} and status = 'pending'`)
+          select count(*)::int as n from order_item_void_requests v
+           where v.tenant_id = ${tenantId} and v.status = 'pending'
+             ${branchId ? sql`and exists (select 1 from order_items oi join orders o on o.id = oi.order_id
+                                          where oi.id = v.order_item_id and o.branch_id = ${branchId}::uuid)` : sql``}`)
         push('voids', 'Void/comp requests', vr?.n ?? 0, '/dashboard/orders/void-requests', 'Waiting for your decision')
       }
 
@@ -240,7 +269,7 @@ export async function getOperationalOverview(
         select count(*)::int as clocked,
                count(*) filter (where clock_out is null)::int as on_shift
           from attendance
-         where tenant_id = ${tenantId} and work_date = ${today} and clock_in is not null`)
+         where tenant_id = ${tenantId} and work_date = ${today} and clock_in is not null ${inBranch('branch_id')}`)
       staff = { clockedInToday: att?.clocked ?? 0, onShiftNow: att?.on_shift ?? 0 }
     }
 

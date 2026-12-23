@@ -12,7 +12,7 @@ import {
 } from '@/db/schema'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
-import { addDaysISO, findOverlappingShiftIds, hhmm } from './rules'
+import { addDaysISO, findOverlappingShiftIds, hhmm, isMovedPlaceholder } from './rules'
 import { generateRecurringCore, GENERATION_HORIZON_DAYS, loadBranch } from './service'
 import { todayInZone } from '@/lib/booking/time'
 
@@ -166,7 +166,9 @@ export async function getRosterBoard(
       edge.map((s) => ({ ...s, starts: s.starts ? hhmm(s.starts) : null, ends: s.ends ? hhmm(s.ends) : null })),
     )
 
-    const boardShifts: BoardShift[] = shiftRows.map((s) => ({
+    // A moved generated shift leaves a cancelled guard row on its old date; it is
+    // bookkeeping, not something the roster should show as a cancelled shift.
+    const boardShifts: BoardShift[] = shiftRows.filter((s) => !isMovedPlaceholder(s)).map((s) => ({
       id: s.id,
       membershipId: s.membershipId,
       shiftDate: s.shiftDate,

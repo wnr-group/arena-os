@@ -464,6 +464,43 @@ async function main() {
   check('a non-manager sees only their own schedule', own!.members.length === 1 && own!.shifts.every((s) => s.membershipId === cctx.membershipId), own?.members.length)
   check('…and gets no templates or recurring patterns', own!.templates.length === 0 && own!.recurring.length === 0)
 
+  // moving a generated shift leaves a guard row, but the roster does not draw it as a cancelled shift
+  as(T, 'manager')
+  const mira = await staff(T, 'mira')
+  await A.saveRecurringSchedule({ membershipId: mira, branchId: T.main, effectiveFrom: nextWeek(0), days: [{ weekday: 1, kind: 'shift', templateId: morning.id! }] })
+  const miraMon = (await shiftsOf(mira, nextWeek(0), nextWeek(0)))[0]
+  const moved = await A.saveShift({ id: miraMon.id, membershipId: mira, branchId: T.main, date: nextWeek(2), kind: 'work', templateId: morning.id! })
+  check('a generated shift can be moved to another date', !!moved.id, moved)
+  const guard = (await shiftsOf(mira, nextWeek(0), nextWeek(0)))
+  check('…the old date keeps a cancelled guard row (so generation does not recreate it)', guard.length === 1 && guard[0].status === 'cancelled' && guard[0].source === 'recurring', guard)
+  await withUser(mctx.user.id, (tx) => generateRecurringCore(tx, { tenantId: T.tenantId, membershipId: mctx.membershipId }, { from: today, to: addDaysISO(today, 56) }))
+  check('…and regeneration leaves the old date alone', (await shiftsOf(mira, nextWeek(0), nextWeek(0))).length === 1)
+  const mboard = await getRosterBoard(await ctxOf('manager'), T.main, nextWeek(0), nextWeek(6))
+  const miraCells = mboard!.shifts.filter((x) => x.membershipId === mira)
+  check('the roster does not show the guard row as a cancelled shift', !miraCells.some((x) => x.status === 'cancelled'), miraCells.map((x) => `${x.shiftDate}:${x.status}`))
+  check('…but shows the moved shift on its new date', miraCells.some((x) => x.shiftDate === nextWeek(2) && x.status === 'scheduled'))
+  // a genuinely cancelled generated shift is still shown as cancelled
+  const nora = await staff(T, 'nora')
+  await A.saveRecurringSchedule({ membershipId: nora, branchId: T.main, effectiveFrom: nextWeek(0), days: [{ weekday: 1, kind: 'shift', templateId: morning.id! }] })
+  await A.removeShift({ id: (await shiftsOf(nora, nextWeek(0), nextWeek(0)))[0].id })
+  const nboard = await getRosterBoard(await ctxOf('manager'), T.main, nextWeek(0), nextWeek(6))
+  check('…while a shift that was really cancelled still shows as cancelled', nboard!.shifts.some((x) => x.membershipId === nora && x.status === 'cancelled'))
+
+  // shift_history: one row per change, however many — a bulk assign must not hit the 65,535-parameter limit
+  {
+    const { history } = await import('../lib/roster/service')
+    const N = 7000
+    const rows = Array.from({ length: N }, () => ({ shiftId: null, membershipId: mira, branchId: T.main, shiftDate: day(0), action: 'chunk-test' }))
+    let threw = false
+    try {
+      await withUser(mctx.user.id, (tx) => history(tx, { tenantId: T.tenantId, membershipId: mctx.membershipId }, rows))
+    } catch {
+      threw = true
+    }
+    const n = (await q<{ n: number }>(`select count(*)::int n from shift_history where tenant_id=$1 and action='chunk-test'`, [T.tenantId])).rows[0].n
+    check('a history write of 7,000 rows (past one statement parameter limit) succeeds, all rows recorded', !threw && n === N, { threw, n })
+  }
+
   // ══ 10. attendance ═════════════════════════════════════════════════════════
   console.log('\n── attendance ──')
   const attendanceAfter = (await q<{ n: number }>(`select count(*)::int as n from attendance where tenant_id=$1`, [T.tenantId])).rows[0].n

@@ -41,6 +41,7 @@
     "test:messaging-send": "tsx --import ./scripts/server-only-hook.mjs scripts/test-messaging-send.ts",
     "test:tenant-nav": "tsx scripts/test-tenant-nav.ts",
     "test:sweep-cron": "tsx --import ./scripts/server-only-hook.mjs --import ./scripts/next-runtime-hook.mjs scripts/test-sweep-cron.ts",
+    "test:dashboard-branch": "tsx --import ./scripts/server-only-hook.mjs scripts/test-dashboard-branch.ts",
     "test:elapsed-time-pricing": "tsx scripts/test-elapsed-time-pricing.ts",
     "test:booking-ranges": "tsx scripts/test-booking-ranges.ts",
     "test:walkin-auto-close-rules": "tsx scripts/test-walkin-auto-close-rules.ts",

@@ -154,6 +154,21 @@ export type ShiftLike = {
 
 const live = (s: ShiftLike) => s.status === 'scheduled'
 
+const MOVED_NOTE = 'Moved to '
+
+/**
+ * The note on the cancelled row left behind when a generated shift is moved to
+ * another date. The row only stops generation recreating the shift there.
+ */
+export function movedPlaceholderNote(toDate: string): string {
+  return `${MOVED_NOTE}${toDate}`
+}
+
+/** True for that guard row (a recurring-sourced cancelled shift carrying the marker note). */
+export function isMovedPlaceholder(s: { status: string; source: string; note: string | null }): boolean {
+  return s.status === 'cancelled' && s.source === 'recurring' && !!s.note?.startsWith(MOVED_NOTE)
+}
+
 function intervalOf(s: ShiftLike): Interval | null {
   if (s.kind !== 'work' || !s.starts || !s.ends) return null
   return shiftInterval(s.shiftDate, s.starts, s.ends)

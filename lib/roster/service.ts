@@ -21,6 +21,7 @@ import {
   evaluateCandidate,
   hasError,
   hhmm,
+  movedPlaceholderNote,
   inferShiftType,
   isoWeekday,
   isValidDate,
@@ -82,7 +83,7 @@ async function lockMembers(tx: Db, tenantId: string, ids: string[]) {
     .for('update')
 }
 
-async function history(
+export async function history(
   tx: Db,
   actor: Actor,
   rows: {
@@ -96,22 +97,28 @@ async function history(
     reason?: string | null
   }[],
 ) {
-  if (rows.length === 0) return
-  await tx.insert(shiftHistory).values(
-    rows.map((r) => ({
-      tenantId: actor.tenantId,
-      shiftId: r.shiftId,
-      membershipId: r.membershipId,
-      branchId: r.branchId,
-      shiftDate: r.shiftDate,
-      action: r.action,
-      before: r.before ?? null,
-      after: r.after ?? null,
-      reason: r.reason ?? null,
-      actorMembershipId: actor.membershipId,
-    })),
-  )
+  // ~10 bind parameters per row: a bulk assign (200 people over 33+ days, every
+  // weekday) is one history row per created shift, so one statement would pass
+  // Postgres's 65,535 limit. Same chunking as insertPlacements.
+  for (let i = 0; i < rows.length; i += HISTORY_CHUNK) {
+    await tx.insert(shiftHistory).values(
+      rows.slice(i, i + HISTORY_CHUNK).map((r) => ({
+        tenantId: actor.tenantId,
+        shiftId: r.shiftId,
+        membershipId: r.membershipId,
+        branchId: r.branchId,
+        shiftDate: r.shiftDate,
+        action: r.action,
+        before: r.before ?? null,
+        after: r.after ?? null,
+        reason: r.reason ?? null,
+        actorMembershipId: actor.membershipId,
+      })),
+    )
+  }
 }
+
+const HISTORY_CHUNK = 2000
 
 async function audit(
   tx: Db,
@@ -689,7 +696,9 @@ export async function saveShiftCore(tx: Db, actor: Actor, input: SaveShiftInput)
   // Moving a generated shift to another date: the pattern still owns the
   // original date, so leave a cancelled placeholder there (generation sees it
   // and does not recreate the shift) and release the schedule id from the moved
-  // row, which would otherwise collide with uq_shifts_recurring_date.
+  // row, which would otherwise collide with uq_shifts_recurring_date. The
+  // placeholder is only a guard, not a real cancellation: its note marks it
+  // (movedPlaceholderNote) so the roster does not draw it as "Cancelled".
   const movedGenerated = Boolean(before.recurringScheduleId) && before.shiftDate !== p.date
   await tx
     .update(shifts)
@@ -730,6 +739,7 @@ export async function saveShiftCore(tx: Db, actor: Actor, input: SaveShiftInput)
       breakMinutes: before.breakMinutes,
       breakPaid: before.breakPaid,
       recurringScheduleId: before.recurringScheduleId,
+      note: movedPlaceholderNote(p.date),
       cancelledAt: new Date(),
       cancelledBy: actor.membershipId,
       createdBy: actor.membershipId,

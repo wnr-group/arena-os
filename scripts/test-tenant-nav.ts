@@ -24,6 +24,23 @@ const manager = hrefs(ctx('manager'))
 assert.ok(!manager.includes('/dashboard/settings/billing') && !manager.includes('/dashboard/settings/business') && manager.includes('/dashboard/reports'))
 assert.ok(!manager.includes('/dashboard/expenses'), 'plan module hides Expenses')
 
+// The Dashboard group: Reports, Expenses and Other Income are manager-only, whatever the plan grants.
+const dashboardLabels = (c: NavContext) => visibleNavGroups(c).find((g) => g.id === 'dashboard')?.items.map((i) => i.label) ?? []
+const MANAGER_ONLY = ['Reports', 'Expenses', 'Other Income']
+const nonManagerRoles = ['cashier', 'receptionist', 'floor_staff', 'kitchen_staff'] as NavContext['role'][]
+for (const role of nonManagerRoles) {
+  const labels = dashboardLabels(ctx(role, 'gaming_cafe', NAV_MODULE_KEYS))
+  assert.ok(labels.includes('Overview'), `${role} still sees Overview`)
+  for (const l of MANAGER_ONLY) assert.ok(!labels.includes(l), `${role} must not see ${l} in the Dashboard group`)
+  const direct = hrefs(ctx(role, 'gaming_cafe', NAV_MODULE_KEYS))
+  for (const h of ['/dashboard/reports', '/dashboard/expenses', '/dashboard/income']) assert.ok(!direct.includes(h), `${role} must not get ${h}`)
+}
+for (const role of ['owner', 'manager'] as NavContext['role'][]) {
+  const labels = dashboardLabels(ctx(role, 'gaming_cafe', NAV_MODULE_KEYS))
+  for (const l of MANAGER_ONLY) assert.ok(labels.includes(l), `${role} sees ${l} when the plan grants it`)
+  assert.ok(dashboardLabels(ctx(role)).includes('Reports') && !dashboardLabels(ctx(role)).includes('Expenses'), `${role}: Reports on every plan, Expenses/Other Income need the module`)
+}
+
 // Plan gating: a workspace with no modules sees none of the plan-gated entries.
 const none = hrefs(ctx('owner', 'restaurant'))
 for (const h of ['/dashboard/reservations', '/dashboard/orders/takeaway', '/dashboard/inventory', '/dashboard/settings/events', '/dashboard/settings/payroll/salary-structures', '/dashboard/reports/tips', '/dashboard/reports/events', '/dashboard/settings/sections', '/dashboard/settings/takeaway-delivery', '/dashboard/settings/tips', '/dashboard/expenses', '/dashboard/income']) {
