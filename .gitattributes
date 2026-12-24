@@ -1,0 +1,2 @@
+# Source is LF. text=auto leaves files already stored with CRLF alone until they are touched.
+* text=auto eol=lf

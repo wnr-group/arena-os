@@ -187,7 +187,7 @@ export async function createInvoiceForBooking(
       console.error('[print] auto-print of bill failed:', e instanceof Error ? e.message : e)
     }
 
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return { invoiceId: issued.invoiceId, invoiceNumber: issued.invoiceNumber }
   } catch (e) {
     return fail(e)
@@ -222,7 +222,7 @@ export async function updateBookingHeadCount(
     const result = await withUser(ctx.user.id, (tx) =>
       updateBookingHeadCountCore(tx, { tenantId: ctx.tenant.id, timezone: ctx.tenant.timezone }, v),
     )
-    revalidatePath(`/pos/${v.bookingId}`)
+    revalidatePath(`/dashboard/pos/${v.bookingId}`)
     return { headCount: result.headCount }
   } catch (e) {
     return fail(e)
@@ -342,8 +342,8 @@ export async function issueSplitBill(input: z.input<typeof splitBillInput>): Pro
       ),
     )
 
-    revalidatePath('/bookings')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/floor')
     return { billGroupId: result.billGroupId, checkCount: result.checks.length }
   } catch (e) {
     return fail(e)

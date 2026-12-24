@@ -131,7 +131,7 @@ console.log('\n── staff variant ──')
   const h7 = staff(7)
   check('7-day staff strip keeps the wizard styling (gap-1.5, rounded-xl chips)', h7.includes('grid grid-cols-7 gap-1.5 sm:gap-2') && h7.includes('rounded-xl') && h7.includes('text-base'), h7)
   check('7-day staff strip has 7 pressed-state buttons and no long-picker controls', count(h7, '<button') === 7 && !h7.includes('Jump to'))
-  check('public variant is unchanged by the staff variant (still rounded-2xl)', render(7).includes('rounded-2xl') && !render(7).includes('rounded-xl border'))
+  check('public variant is unchanged by the staff variant (still rounded-lg)', render(7).includes('rounded-lg') && !render(7).includes('rounded-xl border'))
   for (const n of [30, 90, 180]) {
     const h = staff(n, [0])
     const last = lastBookableDate(TODAY, n)
@@ -151,12 +151,12 @@ console.log('\n── one shared component, no duplicate constants ──')
   check('no storefront page defines or uses DATE_WINDOW_DAYS', !pub1.includes('DATE_WINDOW_DAYS') && !pub2.includes('DATE_WINDOW_DAYS'))
   check('all three import the one DatePicker from components/ui', [wizard, pub1, pub2].every((f) => f.includes("from '@/components/ui/DatePicker'")))
   check('the wizard takes its window from the server (maxAdvanceDays prop)', wizard.includes('maxAdvanceDays') && wizard.includes('windowDates(today, maxAdvanceDays)'))
-  const page = readFileSync('app/(app)/bookings/new/page.tsx', 'utf8')
+  const page = readFileSync('app/(app)/dashboard/bookings/new/page.tsx', 'utf8')
   check('the page reads the setting via the staff context and fails closed', page.includes('maxAdvanceDaysOrDefault(ctx)'))
   const walkin = readFileSync('components/bookings/new/WalkinWizard.tsx', 'utf8')
   check('the walk-in wizard gains no horizon', !/maxAdvanceDays|horizon|DatePicker/.test(walkin))
   check('the hint reads "up to <label> ahead" and links managers to Settings -> Hours',
-    wizard.includes('advanceWindowLabel(maxAdvanceDays)') && wizard.includes('href="/settings/hours"') && wizard.includes('canChangeSettings'))
+    wizard.includes('advanceWindowLabel(maxAdvanceDays)') && wizard.includes('href="/dashboard/settings/hours"') && wizard.includes('canChangeSettings'))
   check('advanceWindowLabel: presets and unlisted values', advanceWindowLabel(90) === '3 months' && advanceWindowLabel(7) === '7 days' && advanceWindowLabel(45) === '45 days')
 }
 

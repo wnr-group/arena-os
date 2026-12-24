@@ -70,8 +70,8 @@ export async function refundPayment(
       recordRefund(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
 
-    revalidatePath(`/invoices/${result.invoiceId}`)
-    if (result.bookingId) revalidatePath(`/pos/${result.bookingId}`)
+    revalidatePath(`/dashboard/invoices/${result.invoiceId}`)
+    if (result.bookingId) revalidatePath(`/dashboard/pos/${result.bookingId}`)
 
     // recordRefund() has already worked these out from the LOCKED row; passing
     // them back means the confirmation quotes the server's figures rather than
@@ -106,9 +106,9 @@ export async function voidInvoice(
       voidInvoiceRecord(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
 
-    revalidatePath(`/invoices/${result.invoiceId}`)
-    if (result.bookingId) revalidatePath(`/pos/${result.bookingId}`)
-    revalidatePath('/bookings')
+    revalidatePath(`/dashboard/invoices/${result.invoiceId}`)
+    if (result.bookingId) revalidatePath(`/dashboard/pos/${result.bookingId}`)
+    revalidatePath('/dashboard/bookings')
 
     return { success: true, invoiceNumber: result.invoiceNumber }
   } catch (e) {

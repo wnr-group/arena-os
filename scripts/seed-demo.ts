@@ -19,7 +19,7 @@
  */
 import { Client } from 'pg'
 import { hash } from '@node-rs/argon2'
-import { loadEnv } from './env'
+import { assertLocalDatabase, loadEnv } from './env'
 import { DEFAULT_EXPENSE_CATEGORIES } from '../lib/expenses/defaults'
 import { DEFAULT_PLANS } from '../lib/platform/plans/defaults'
 
@@ -30,6 +30,7 @@ async function main() {
 
   const url = process.env.DATABASE_URL_OWNER
   if (!url) throw new Error('DATABASE_URL_OWNER is not set in .env.local')
+  assertLocalDatabase(url, 'seed-demo')
 
   const EMAIL = 'owner@demo.test'
   const PASSWORD = 'demo1234'

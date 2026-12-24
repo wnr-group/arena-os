@@ -3,6 +3,7 @@ import { requirePlatformAdmin } from '@/lib/platform/guard'
 import { getPlatformGatewayView } from '@/lib/platform/billing/credentials'
 import { rootDomain } from '@/lib/tenant/subdomain'
 import { readPlatformBillingProfile } from '@/lib/actions/platform-gateway'
+import { PageHeader } from '@/components/platform/ui/primitives'
 import { PlatformGatewayForm } from '@/components/platform/PlatformGatewayForm'
 import { PlatformBillingProfileForm } from '@/components/platform/PlatformBillingProfileForm'
 
@@ -32,14 +33,18 @@ export default async function PlatformBillingPage() {
   const protocol = process.env.NODE_ENV === 'production' ? 'https' : 'http'
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <h1 className="text-2xl font-semibold">Subscription billing</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Arena OS&rsquo;s own Razorpay account — the one that charges businesses for their
-        subscription. This is <strong>not</strong> a venue&rsquo;s gateway: each business
-        configures its own keys under Settings → Payments to collect booking deposits from its
-        customers, and those keys are never used here.
-      </p>
+    <div className="mx-auto max-w-3xl">
+      <PageHeader
+        title="Subscription billing"
+        description={
+          <>
+            Arena OS&rsquo;s own Razorpay account — the one that charges businesses for their
+            subscription. This is <strong>not</strong> a venue&rsquo;s gateway: each business
+            configures its own keys under Settings → Payments to collect booking deposits from its
+            customers, and those keys are never used here.
+          </>
+        }
+      />
 
       <PlatformGatewayForm
         razorpayKeyId={settings.razorpayKeyId ?? ''}

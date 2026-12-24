@@ -29,9 +29,9 @@ const taxRateInput = z.object({
 })
 
 function revalidateTaxRatePaths() {
-  revalidatePath('/settings/tax-rates')
-  revalidatePath('/menu/items')
-  revalidatePath('/settings/resources/types')
+  revalidatePath('/dashboard/settings/tax-rates')
+  revalidatePath('/dashboard/menu/items')
+  revalidatePath('/dashboard/settings/resources/types')
 }
 
 export async function upsertTaxRate(input: z.input<typeof taxRateInput>): Promise<Result> {

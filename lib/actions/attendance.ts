@@ -8,6 +8,7 @@ import { attendance, memberships } from '@/db/schema'
 import { requireContext, requireManager, AuthError } from '@/lib/auth/guard'
 import { getPrimaryBranch } from '@/lib/attendance/data'
 import { todayInZone, zonedTimeToUtc } from '@/lib/booking/time'
+import { ensureTenantRoster } from '@/lib/roster/ensure'
 import { zodErrorMessage } from '@/lib/utils/errors'
 
 type Result = { error?: string }
@@ -54,7 +55,10 @@ export async function clockIn(): Promise<Result> {
       }
     })
 
-    revalidatePath('/attendance')
+    // Keeps recurring rosters generated ahead (no cron); never fails the clock-in.
+    await ensureTenantRoster(ctx.tenant.id)
+
+    revalidatePath('/dashboard/attendance')
     return {}
   } catch (e) {
     return fail(e)
@@ -79,7 +83,7 @@ export async function clockOut(): Promise<Result> {
       await tx.update(attendance).set({ clockOut: new Date() }).where(eq(attendance.id, existing.id))
     })
 
-    revalidatePath('/attendance')
+    revalidatePath('/dashboard/attendance')
     return {}
   } catch (e) {
     return fail(e)
@@ -146,7 +150,7 @@ export async function managerSaveAttendance(input: z.input<typeof correctionInpu
       }
     })
 
-    revalidatePath('/attendance')
+    revalidatePath('/dashboard/attendance')
     return {}
   } catch (e) {
     return fail(e)
@@ -159,7 +163,7 @@ export async function managerDeleteAttendance(id: string): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       tx.delete(attendance).where(and(eq(attendance.id, id), eq(attendance.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/attendance')
+    revalidatePath('/dashboard/attendance')
     return {}
   } catch (e) {
     return fail(e)

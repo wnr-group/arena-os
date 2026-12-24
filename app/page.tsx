@@ -9,12 +9,17 @@ import { publicSiteFont } from '@/lib/fonts'
 import { TenantHome } from '@/components/public-booking/TenantHome'
 import { HappyHourFloatingWidget } from '@/components/public-booking/HappyHourFloatingWidget'
 import { MarketingNavbar } from '@/components/marketing/MarketingNavbar'
+import { DemoProvider } from '@/components/marketing/BookDemo'
+import { getContactDetails } from '@/lib/marketing/contact'
 import { MarketingFooter } from '@/components/marketing/MarketingFooter'
 import { Hero } from '@/components/marketing/sections/Hero'
+import { PosCarousel } from '@/components/marketing/sections/PosCarousel'
 import { IndustriesStrip } from '@/components/marketing/sections/IndustriesStrip'
+import { ModuleCards } from '@/components/marketing/sections/ModuleCards'
 import { FeatureShowcase } from '@/components/marketing/sections/FeatureShowcase'
 import { BentoGrid } from '@/components/marketing/sections/BentoGrid'
 import { WhyBand } from '@/components/marketing/sections/WhyBand'
+import { CustomerStories } from '@/components/marketing/sections/CustomerStories'
 import { HowItWorks } from '@/components/marketing/sections/HowItWorks'
 import { PricingSection } from '@/components/marketing/sections/PricingSection'
 import { Faq } from '@/components/marketing/sections/Faq'
@@ -77,15 +82,19 @@ async function PlatformHome() {
   const viewer = await getMarketingViewer()
 
   return (
+    <DemoProvider toEmail={getContactDetails().email}>
     <div className={`marketing-root flex min-h-screen flex-col overflow-x-clip bg-background ${publicSiteFont.className}`}>
       <MarketingNavbar viewer={viewer} />
 
       <main className="flex-1">
         <Hero />
+        <PosCarousel />
         <IndustriesStrip />
         <FeatureShowcase />
+        <ModuleCards />
         <BentoGrid />
         <WhyBand />
+        <CustomerStories />
         <HowItWorks />
         <PricingSection plans={plans} />
         <Faq />
@@ -94,5 +103,6 @@ async function PlatformHome() {
 
       <MarketingFooter viewer={viewer} />
     </div>
+    </DemoProvider>
   )
 }

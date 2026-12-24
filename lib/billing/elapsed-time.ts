@@ -45,9 +45,10 @@
  * calling this again with the new value — head_count is never baked into a
  * cached rate.
  */
+import { timeInZone } from '@/lib/format'
 import { round2, type BillLine } from './pricing'
 import { discountAmount, type HappyHourRule } from '@/lib/happy-hours/apply'
-import { todayInZone, weekdayInZone, zonedTimeToUtc, formatTimeInZone, addDays } from '@/lib/booking/time'
+import { todayInZone, weekdayInZone, zonedTimeToUtc, addDays } from '@/lib/booking/time'
 
 const MINUTE_MS = 60_000
 const ROUND_TO_MINUTES = 15
@@ -225,7 +226,7 @@ export function priceElapsedTime(
   const { total } = priceTimeRangeSegments(start, billableEnd, rate, happyHours, tenantTimezone)
 
   return {
-    description: `${formatTimeInZone(start, tenantTimezone)}–${formatTimeInZone(billableEnd, tenantTimezone)}`,
+    description: `${timeInZone(start, tenantTimezone)}–${timeInZone(billableEnd, tenantTimezone)}`,
     kind: 'booking',
     qty: 1,
     unitPrice: round2(total * headCount),

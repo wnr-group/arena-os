@@ -318,10 +318,13 @@ export async function recordRefund(
  *
  * Slots are NOT touched: sync_booking_slot_active keeps a slot active for
  * confirmed/checked_in/completed alike, so this transition never flips
- * `active`. The overlap check below is defence in depth — if another active
- * slot somehow shares the time (e.g. a backdated entry that skipped the
- * exclusion constraint), fail with a clear message instead of reopening into a
- * double-booking. Restaurants never auto-complete and are left exactly as is.
+ * `active`. That is also why no overlap check is needed here: the reopened
+ * booking's slots were already active, and booking_slots_no_overlap (0121:
+ * `where (active and not backdated)`, not deferrable) has forbidden any other
+ * such slot from sharing their time since the day they were written. A backdated
+ * slot is exempt from the constraint by design and neither blocks nor is blocked,
+ * so there is nothing to detect for it either. Restaurants never auto-complete
+ * and are left exactly as is.
  */
 async function reopenCompletedBookingAfterVoid(
   tx: Db,
@@ -357,27 +360,6 @@ async function reopenCompletedBookingAfterVoid(
     )
     .limit(1)
   if (stillLive) return
-
-  const clash = await tx.execute<{ id: string }>(sql`
-    select o.id
-      from booking_slots s
-      join booking_slots o
-        on o.resource_id = s.resource_id
-       and o.active
-       and o.id <> s.id
-       and o.booking_id is distinct from s.booking_id
-       and tstzrange(o.starts_at, o.ends_at) && tstzrange(s.starts_at, s.ends_at)
-     where s.tenant_id = ${actor.tenantId}
-       and s.booking_id = ${bookingId}
-       and s.active and not s.backdated
-       and not o.backdated
-     limit 1
-  `)
-  if (clash.rows.length > 0) {
-    throw new RefundError(
-      'This booking cannot be reopened for re-billing: its time now overlaps another booking on the same resource.',
-    )
-  }
 
   const next = booking.checkedInAt ? 'checked_in' : 'confirmed'
   await tx

@@ -683,6 +683,76 @@ export const rosters = pgTable(
   (t) => [unique('rosters_branch_week_key').on(t.branchId, t.weekStart)],
 )
 
+// Reusable named shifts (migration 0189). A shift snapshots these values when it is created, so
+// editing or deactivating a template never rewrites existing assignments.
+export const shiftTemplates = pgTable(
+  'shift_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    branchId: uuid('branch_id').references(() => branches.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    type: shiftType('type').notNull().default('morning'),
+    starts: time('starts').notNull(),
+    ends: time('ends').notNull(),
+    breakMinutes: integer('break_minutes').notNull().default(0),
+    breakPaid: boolean('break_paid').notNull().default(false),
+    description: text('description'),
+    color: text('color'),
+    isActive: boolean('is_active').notNull().default(true),
+    createdBy: uuid('created_by').references(() => memberships.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => memberships.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_shift_templates_tenant').on(t.tenantId, t.isActive)],
+)
+
+export const recurringSchedules = pgTable(
+  'recurring_schedules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    branchId: uuid('branch_id')
+      .notNull()
+      .references(() => branches.id, { onDelete: 'restrict' }),
+    membershipId: uuid('membership_id')
+      .notNull()
+      .references(() => memberships.id, { onDelete: 'cascade' }),
+    effectiveFrom: date('effective_from').notNull(),
+    effectiveTo: date('effective_to'),
+    status: text('status').$type<'active' | 'paused' | 'ended'>().notNull().default('active'),
+    note: text('note'),
+    createdBy: uuid('created_by').references(() => memberships.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => memberships.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_recurring_schedules_member').on(t.tenantId, t.membershipId, t.status)],
+)
+
+export const recurringScheduleDays = pgTable(
+  'recurring_schedule_days',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    scheduleId: uuid('schedule_id')
+      .notNull()
+      .references(() => recurringSchedules.id, { onDelete: 'cascade' }),
+    /** ISO weekday: 1 = Monday … 7 = Sunday. */
+    weekday: smallint('weekday').notNull(),
+    kind: text('kind').$type<'shift' | 'off'>().notNull(),
+    templateId: uuid('template_id').references(() => shiftTemplates.id, { onDelete: 'restrict' }),
+  },
+  (t) => [unique('recurring_schedule_days_schedule_id_weekday_key').on(t.scheduleId, t.weekday)],
+)
+
 export const shifts = pgTable(
   'shifts',
   {
@@ -698,13 +768,60 @@ export const shifts = pgTable(
       .references(() => memberships.id, { onDelete: 'cascade' }),
     rosterId: uuid('roster_id').references(() => rosters.id, { onDelete: 'set null' }),
     shiftDate: date('shift_date').notNull(),
-    type: shiftType('type').notNull(),
-    starts: time('starts').notNull(),
-    ends: time('ends').notNull(),
+    /** Colour family; null for a Weekly Off. */
+    type: shiftType('type'),
+    /** Null for a Weekly Off. `ends <= starts` means the shift ends the next day. */
+    starts: time('starts'),
+    ends: time('ends'),
+    /** 'work' or 'weekly_off' — a Weekly Off is a deliberate row, distinct from an empty day. */
+    kind: text('kind').$type<'work' | 'weekly_off'>().notNull().default('work'),
+    status: text('status').$type<'scheduled' | 'cancelled'>().notNull().default('scheduled'),
+    source: text('source').$type<'manual' | 'recurring' | 'copy' | 'bulk'>().notNull().default('manual'),
+    templateId: uuid('template_id').references(() => shiftTemplates.id, { onDelete: 'set null' }),
+    shiftName: text('shift_name'),
+    breakMinutes: integer('break_minutes').notNull().default(0),
+    breakPaid: boolean('break_paid').notNull().default(false),
+    note: text('note'),
+    overrideReason: text('override_reason'),
+    recurringScheduleId: uuid('recurring_schedule_id').references(() => recurringSchedules.id, {
+      onDelete: 'set null',
+    }),
+    createdBy: uuid('created_by').references(() => memberships.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => memberships.id, { onDelete: 'set null' }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: uuid('cancelled_by').references(() => memberships.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('idx_shifts_member_date').on(t.membershipId, t.shiftDate)],
+  (t) => [
+    index('idx_shifts_member_date').on(t.membershipId, t.shiftDate),
+    index('idx_shifts_branch_date').on(t.tenantId, t.branchId, t.shiftDate),
+  ],
+)
+
+// Append-only trail of every change to a shift (select + insert only for arena_app).
+export const shiftHistory = pgTable(
+  'shift_history',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    shiftId: uuid('shift_id'),
+    membershipId: uuid('membership_id'),
+    branchId: uuid('branch_id'),
+    shiftDate: date('shift_date'),
+    action: text('action').notNull(),
+    before: jsonb('before').$type<Record<string, unknown> | null>(),
+    after: jsonb('after').$type<Record<string, unknown> | null>(),
+    reason: text('reason'),
+    actorMembershipId: uuid('actor_membership_id').references(() => memberships.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_shift_history_shift').on(t.tenantId, t.shiftId, t.createdAt),
+    index('idx_shift_history_member').on(t.tenantId, t.membershipId, t.shiftDate),
+  ],
 )
 
 // ── tasks (migration 0008) ───────────────────────────────────────────────────

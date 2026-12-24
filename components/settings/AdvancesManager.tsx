@@ -1,12 +1,14 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ComponentType } from 'react'
+import { useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Trash2, X, HandCoins, Users, Wallet, Loader2 } from 'lucide-react'
 import { recordAdvance, deleteAdvance } from '@/lib/actions/payroll'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
+
 import { useBodyScrollLock } from '@/lib/hooks/useBodyScrollLock'
 import { formatMoney } from '@/lib/format'
 
@@ -37,17 +39,22 @@ type AdvanceRow = {
 type StaffOption = { id: string; fullName: string | null; email: string | null }
 type Run = (fn: () => Promise<{ error?: string }>, onSuccess?: () => void) => void
 
-const btn = 'rounded-md px-3 py-2 text-sm font-medium transition disabled:opacity-50'
 const modalInput =
   'w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-base outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20'
 
 /** Settings page for recording and listing staff salary advances. */
 export function AdvancesManager({
   advances,
+  stats,
+  pager,
   staff,
   currency,
 }: {
   advances: AdvanceRow[]
+  /** Totals across every page — the cards describe all advances, not the visible slice. */
+  stats: { count: number; staffWithAdvances: number; totalOutstanding: number }
+  /** Server-rendered pager, shown under the table. */
+  pager?: React.ReactNode
   staff: StaffOption[]
   currency: string
 }) {
@@ -74,12 +81,6 @@ export function AdvancesManager({
       }
     })
   }
-
-  const stats = useMemo(() => {
-    const staffWithAdvances = new Set(advances.map((a) => a.membershipId)).size
-    const totalOutstanding = advances.reduce((sum, a) => sum + a.outstanding, 0)
-    return { staffWithAdvances, totalOutstanding, count: advances.length }
-  }, [advances])
 
   async function handleDelete(row: AdvanceRow) {
     await confirm({
@@ -121,7 +122,7 @@ export function AdvancesManager({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">All advances</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">All advances</h2>
         <button
           className={`${btn} inline-flex items-center gap-1.5 bg-primary text-primary-foreground`}
           onClick={() => setOpen(true)}
@@ -134,7 +135,7 @@ export function AdvancesManager({
       <div className="overflow-hidden rounded-xl border border-border">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-base">
-            <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-sm text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Employee</th>
                 <th className="px-4 py-3 text-right font-medium">Amount</th>
@@ -149,7 +150,7 @@ export function AdvancesManager({
               {advances.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-sm text-muted-foreground">
-                    No advances recorded yet.
+                    No advances recorded yet. Record one to set its repayment schedule — payroll deducts each instalment automatically.
                   </td>
                 </tr>
               )}
@@ -191,6 +192,7 @@ export function AdvancesManager({
             </tbody>
           </table>
         </div>
+        {pager}
       </div>
 
       {open && (
@@ -206,29 +208,6 @@ export function AdvancesManager({
           }}
         />
       )}
-    </div>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}>
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">{label}</p>
     </div>
   )
 }

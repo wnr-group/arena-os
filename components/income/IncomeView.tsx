@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
 import { Plus, Pencil, Trash2, X, PiggyBank, ListOrdered } from 'lucide-react'
 import { createIncome, updateIncome, deleteIncome } from '@/lib/actions/income'
@@ -21,7 +23,6 @@ type Modal = { mode: 'add' } | { mode: 'edit'; row: IncomeListItem }
 type Run = (fn: () => Promise<{ error?: string }>, onSuccess?: () => void) => void
 
 const input = 'w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
-const btn = 'rounded-md px-3 py-2 text-sm font-medium transition disabled:opacity-50'
 
 export function IncomeView({
   rows,
@@ -76,7 +77,7 @@ export function IncomeView({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Entries</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">Entries</h2>
         <button
           className={`${btn} inline-flex items-center gap-1.5 bg-primary text-primary-foreground`}
           onClick={() => setModal({ mode: 'add' })}
@@ -88,7 +89,7 @@ export function IncomeView({
       <div className="overflow-hidden rounded-xl border border-border">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-left text-base">
-            <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-sm text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Date</th>
                 <th className="px-4 py-3 text-right font-medium">Amount</th>
@@ -146,26 +147,6 @@ export function IncomeView({
           onClose={() => setModal(null)}
         />
       )}
-    </div>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: React.ComponentType<{ size?: number }>
-  label: string
-  value: string
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <Icon size={18} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">{label}</p>
     </div>
   )
 }

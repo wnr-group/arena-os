@@ -1,5 +1,6 @@
 'use client'
 
+import { TimeInput } from '@/components/ui/TimeInput'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -40,12 +41,15 @@ export function BackdatedBookingForm({
   currency,
   today,
   resources,
+  embedded = false,
 }: {
   branchId: string
   timeZone: string
   currency: string
   today: string
   resources: BackdatedResource[]
+  /** Rendered inside the New booking page: no back link, title or page padding. */
+  embedded?: boolean
 }) {
   const router = useRouter()
   const confirm = useConfirm()
@@ -234,7 +238,7 @@ export function BackdatedBookingForm({
         return
       }
       toast.success(`Recorded ${r.bookingNumber} · invoice ${r.invoiceNumber}`)
-      router.push(`/pos/${r.bookingId}`)
+      router.push(`/dashboard/pos/${r.bookingId}`)
     })
   }
 
@@ -243,21 +247,25 @@ export function BackdatedBookingForm({
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
-      <Link href="/bookings" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft size={14} /> Bookings
-      </Link>
-      <h1 className="mt-3 text-2xl font-semibold">Record a past booking</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        For a session that already happened but was never logged (up to {MAX_DAYS_BACK} days back). It is saved as
-        completed, billed and paid in one step, and marked as entered late. It may overlap other bookings, and you can
-        change the charge.
+    <div className={embedded ? 'mx-auto max-w-3xl rounded-xl border border-border bg-card p-6 shadow-sm sm:p-8' : 'mx-auto max-w-2xl px-4 py-4 sm:px-6 sm:py-6'}>
+      {!embedded && (
+        <>
+          <Link href="/dashboard/bookings" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+            <ArrowLeft size={14} /> Bookings
+          </Link>
+          <h1 className="mt-3 text-2xl font-semibold">Record a past booking</h1>
+        </>
+      )}
+      <p className={`${embedded ? '' : 'mt-1 '}text-sm text-muted-foreground`}>
+        Use this to add a session that already happened but was never entered. You can go back up to {MAX_DAYS_BACK} days.
       </p>
-      <p className="mt-2 text-sm text-muted-foreground">
-        The sale counts in your revenue reports on the day of the session, so reports for that earlier day (or month)
-        will change. The invoice itself is dated today, so for GST it falls in today&apos;s period. The cash is recorded
-        as taken today, and a refund of this sale counts on the day it is refunded.
-      </p>
+      <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+        <li>The booking is saved as finished, with the bill made and payment recorded in one go.</li>
+        <li>It is marked &ldquo;entered late&rdquo;, and it can overlap other bookings.</li>
+        <li>You can change the price if you charged something different.</li>
+        <li>In sales reports, the amount counts on the day of the session, so that day&apos;s numbers will change.</li>
+        <li>The invoice and the payment are dated today, not the session day.</li>
+      </ul>
 
       <div className="mt-6 space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -332,13 +340,13 @@ export function BackdatedBookingForm({
             <label htmlFor="bd-start" className={wizardLabel}>
               Start time
             </label>
-            <input id="bd-start" type="time" className={`${wizardInput} mt-1`} value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+            <TimeInput id="bd-start" className={`${wizardInput} mt-1`} value={startTime} onChange={setStartTime} />
           </div>
           <div>
             <label htmlFor="bd-end" className={wizardLabel}>
               End time
             </label>
-            <input id="bd-end" type="time" className={`${wizardInput} mt-1`} value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+            <TimeInput id="bd-end" className={`${wizardInput} mt-1`} value={endTime} onChange={setEndTime} />
           </div>
         </div>
 

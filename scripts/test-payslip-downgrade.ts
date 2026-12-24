@@ -170,7 +170,7 @@ async function main() {
   const othersPayslip = await issuePayslip(other.membershipId, '2026-07')
 
   section('while the plan INCLUDES payroll — everything works')
-  check('the employee sees their payslip', (await listMyPayslips(staffCtx)).length === 1)
+  check('the employee sees their payslip', (await listMyPayslips(staffCtx)).rows.length === 1)
   check('…and can open it', (await getPayslipById(staffCtx, myPayslip)) !== null)
   check(
     'the manager console lists the period',
@@ -182,7 +182,7 @@ async function main() {
 
   section('after the downgrade — the employee keeps their own records')
 
-  const mine = await listMyPayslips(staffCtx)
+  const mine = (await listMyPayslips(staffCtx)).rows
   check('listMyPayslips still returns the payslip', mine.length === 1)
   check(
     '…the same one, with its figures intact',
@@ -239,7 +239,7 @@ async function main() {
   section('removing the gate did not widen WHO can read what')
   // The important half of the change: RLS, not the plan check, was always the
   // security boundary. payslips_self_select scopes an employee to their own row.
-  const othersList = await listMyPayslips(otherCtx)
+  const othersList = (await listMyPayslips(otherCtx)).rows
   check('the other employee sees only their own payslip', othersList.length === 1)
   check('…and it is theirs, not the first employee’s', othersList[0]?.id === othersPayslip)
   check(
@@ -261,7 +261,7 @@ async function main() {
       where tenant_id=$1 and status in ('trialing','active','past_due')`,
     [tenantId],
   )
-  check('the employee still sees their payslip', (await listMyPayslips(staffCtx)).length === 1)
+  check('the employee still sees their payslip', (await listMyPayslips(staffCtx)).rows.length === 1)
   check('…and can still open it', (await getPayslipById(staffCtx, myPayslip)) !== null)
   check(
     'the manager console is still refused',

@@ -109,7 +109,7 @@ export async function upsertPromoCode(input: z.input<typeof promoInput>): Promis
       }
     })
 
-    revalidatePath('/settings/promo-codes')
+    revalidatePath('/dashboard/settings/promo-codes')
     return {}
   } catch (e) {
     return fail(e)
@@ -135,7 +135,7 @@ export async function setPromoCodeActive(id: string, isActive: boolean): Promise
         .where(and(eq(promoCodes.id, promoId), eq(promoCodes.tenantId, ctx.tenant.id))),
     )
 
-    revalidatePath('/settings/promo-codes')
+    revalidatePath('/dashboard/settings/promo-codes')
     return {}
   } catch (e) {
     return fail(e)

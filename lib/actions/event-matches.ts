@@ -59,8 +59,8 @@ function fail(e: unknown): Result {
 }
 
 function revalidateBracket(eventId: string): void {
-  revalidatePath(`/settings/events/${eventId}`)
-  revalidatePath(`/settings/events/${eventId}/bracket`)
+  revalidatePath(`/dashboard/settings/events/${eventId}`)
+  revalidatePath(`/dashboard/settings/events/${eventId}/bracket`)
   // The public live page is cached for a few seconds; a staff change should be
   // visible to spectators on their next poll, not after the cache lapses.
   updateTag(liveTag(eventId))

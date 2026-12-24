@@ -72,8 +72,8 @@ export async function upsertModifierGroup(input: z.input<typeof groupInput>): Pr
         await tx.insert(modifierGroups).values(values)
       }
     })
-    revalidatePath('/menu/modifiers')
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/modifiers')
+    revalidatePath('/dashboard/menu/items')
     return {}
   } catch (e) {
     return fail(e)
@@ -86,8 +86,8 @@ export async function deleteModifierGroup(id: string): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       tx.delete(modifierGroups).where(and(eq(modifierGroups.id, id), eq(modifierGroups.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/menu/modifiers')
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/modifiers')
+    revalidatePath('/dashboard/menu/items')
     return {}
   } catch (e) {
     return fail(e)
@@ -136,8 +136,8 @@ export async function upsertModifierOption(input: z.input<typeof optionInput>): 
         await tx.insert(modifierOptions).values(values)
       }
     })
-    revalidatePath('/menu/modifiers')
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/modifiers')
+    revalidatePath('/dashboard/menu/items')
     return {}
   } catch (e) {
     return fail(e)
@@ -150,8 +150,8 @@ export async function deleteModifierOption(id: string): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       tx.delete(modifierOptions).where(and(eq(modifierOptions.id, id), eq(modifierOptions.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/menu/modifiers')
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/modifiers')
+    revalidatePath('/dashboard/menu/items')
     return {}
   } catch (e) {
     return fail(e)

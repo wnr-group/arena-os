@@ -149,7 +149,7 @@ export function StationsManager({ stations, categories, items }: { stations: Sta
         </div>
       </section>
 
-      <Link href="/kitchen" className="inline-block text-sm font-medium text-primary hover:underline">
+      <Link href="/dashboard/kitchen" className="inline-block text-sm font-medium text-primary hover:underline">
         ← Back to kitchen
       </Link>
     </div>

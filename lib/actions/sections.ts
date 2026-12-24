@@ -45,8 +45,7 @@ async function run<T>(fn: (ctx: Ctx, actor: { tenantId: string; membershipId: st
   try {
     const ctx = await requireFloorManager()
     const data = await fn(ctx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId })
-    revalidatePath('/settings/sections')
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/floor')
     return { data }
   } catch (e) {
     return fail(e)
@@ -108,7 +107,7 @@ export async function setSessionServer(bookingId: string, serverId: string | nul
     await withUser(ctx.user.id, (tx) =>
       setSessionServerCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, id.parse(bookingId), idOrNull.parse(serverId)),
     )
-    revalidatePath('/floor')
+    revalidatePath('/dashboard/floor')
     return {}
   } catch (e) {
     return fail(e)

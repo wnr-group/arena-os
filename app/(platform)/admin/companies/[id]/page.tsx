@@ -6,14 +6,15 @@ import { rootDomain } from '@/lib/tenant/subdomain'
 import { CompanyManager } from '@/components/platform/CompanyManager'
 import { SubscriptionPanel } from '@/components/platform/SubscriptionPanel'
 import { MessagingPanel } from '@/components/platform/MessagingPanel'
-import { getTenantMessaging, resolveUsageRange } from '@/lib/messaging/admin-data'
+import { LEDGER_PAGE_SIZE, getTenantMessaging, resolveUsageRange } from '@/lib/messaging/admin-data'
+import { parsePageSize } from '@/lib/pagination'
 
 export default async function CompanyPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ from?: string; to?: string }>
+  searchParams: Promise<{ from?: string; to?: string; page?: string; size?: string }>
 }) {
   const user = await getCurrentUser()
   if (!user?.isPlatformAdmin) return null
@@ -29,7 +30,10 @@ export default async function CompanyPage({
   const [subscription, catalogue, messaging] = await Promise.all([
     getTenantSubscription(id),
     listPlans(),
-    getTenantMessaging(id, range),
+    getTenantMessaging(id, range, {
+      page: Number.isInteger(Number(sp.page)) && Number(sp.page) > 0 ? Number(sp.page) : 1,
+      pageSize: parsePageSize(sp.size, LEDGER_PAGE_SIZE),
+    }),
   ])
 
   return (
@@ -77,6 +81,10 @@ export default async function CompanyPage({
           balance={messaging.settings.creditBalance}
           threshold={messaging.settings.lowBalanceThreshold}
           ledger={messaging.ledger}
+          ledgerTotal={messaging.ledgerTotal}
+          ledgerPage={messaging.ledgerPage}
+          ledgerPageSize={parsePageSize(sp.size, LEDGER_PAGE_SIZE)}
+          ledgerDefaultPageSize={LEDGER_PAGE_SIZE}
           usage={messaging.usage}
           range={range}
         />

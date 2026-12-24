@@ -1,6 +1,8 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ComponentType } from 'react'
+import { useMemo, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Pencil, Trash2, X, Boxes, CheckCircle2, XCircle, Loader2, ImageOff, UploadCloud, FileImage, CalendarDays, FileText, Wallet, Users, SlidersHorizontal, Palette, PackagePlus } from 'lucide-react'
@@ -8,7 +10,7 @@ import { upsertResourceType, deleteResourceType, uploadResourceTypeImage } from 
 import { formatMoney } from '@/lib/format'
 import { useBodyScrollLock } from '@/lib/hooks/useBodyScrollLock'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
+
 import { HolidayRatesModal, type HolidayRateRow } from './HolidayRatesModal'
 import { ResourceAddonsModal, type ResourceAddonRow } from './ResourceAddonsModal'
 
@@ -68,8 +70,6 @@ const input =
   'w-full rounded-lg border border-border bg-background px-3 py-2.5 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30'
 const inputInvalid = 'border-destructive focus:border-destructive focus:ring-destructive/30'
 const errorText = 'mt-1 text-sm text-destructive'
-const btn =
-  'rounded-lg px-3.5 py-2.5 text-base font-medium transition disabled:cursor-not-allowed disabled:opacity-50'
 
 /** A type with no tax_rate_id of its own is still taxed when the tenant has
  *  exactly one eligible rate (see lib/tax-rates/resolve.ts) — surfaces that
@@ -189,7 +189,7 @@ export function ResourceTypesManager({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">All resource types</h2>
+        <h2 className="text-base font-semibold text-muted-foreground">All resource types</h2>
         <button
           className={`${btn} inline-flex items-center gap-1.5 bg-primary text-primary-foreground shadow-sm hover:shadow-md`}
           onClick={() => setModal({ mode: 'add' })}
@@ -201,7 +201,7 @@ export function ResourceTypesManager({
       <div className="overflow-hidden rounded-xl border border-border">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-left text-base">
-            <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-sm text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Type</th>
                 {!isRestaurant && <th className="px-4 py-3 font-medium">Rate</th>}
@@ -214,7 +214,7 @@ export function ResourceTypesManager({
               {types.length === 0 && (
                 <tr>
                   <td colSpan={columnCount} className="px-4 py-10 text-center text-sm text-muted-foreground">
-                    No resource types yet. Add one to get started.
+                    No resource types yet. Add the kinds of things customers can book — like a PS5 station or a snooker table — with a price per hour.
                   </td>
                 </tr>
               )}
@@ -344,29 +344,6 @@ export function ResourceTypesManager({
           onClose={() => setAddonTarget(null)}
         />
       )}
-    </div>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}>
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
     </div>
   )
 }
@@ -589,7 +566,6 @@ function TypeModal({
       },
     )
   }
-
 
   const fieldLabel = 'mb-1.5 block text-xs font-medium text-muted-foreground'
   const hasExtra = showSurcharge && extraPlayerRate !== ''

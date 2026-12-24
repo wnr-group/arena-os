@@ -1,6 +1,8 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ComponentType } from 'react'
+import { useMemo, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -26,7 +28,7 @@ import { upsertResource, deleteResource } from '@/lib/actions/resources'
 import { formatMoney } from '@/lib/format'
 import { useBodyScrollLock } from '@/lib/hooks/useBodyScrollLock'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
+
 import { industryHasStudioSetups } from '@/lib/booking/studio-setups'
 import { ResourceSetupsModal, type ResourceSetupRow } from './ResourceSetupsModal'
 
@@ -57,8 +59,6 @@ const input =
 const inputInvalid = 'border-destructive focus:border-destructive focus:ring-destructive/30'
 const label = 'text-sm font-medium text-muted-foreground'
 const errorText = 'mt-1 text-sm text-destructive'
-const btn =
-  'rounded-lg px-3.5 py-2.5 text-base font-medium transition disabled:cursor-not-allowed disabled:opacity-50'
 
 const STATUS_LABELS: Record<ResourceStatus, string> = {
   available: 'Available',
@@ -78,6 +78,9 @@ export function ResourcesManager({
   industry,
   types,
   resources,
+  stats,
+  query,
+  pager,
   setupsByResource,
 }: {
   branchId: string
@@ -86,7 +89,13 @@ export function ResourcesManager({
    *  restaurant tenants only, every other industry's dialog is unaffected. */
   industry: string
   types: TypeOption[]
+  /** One page of resources, already searched and filtered on the server. */
   resources: ResourceRow[]
+  /** Counts across every resource in the branch — not just this page. */
+  stats: { total: number; available: number; maintenance: number; inactive: number }
+  query: { q: string; typeId: string; status: 'all' | ResourceStatus; total: number }
+  /** Server-rendered pager, shown under the list. */
+  pager?: React.ReactNode
   /** M24 #3 — every resource's named setups, keyed by resourceId. A resource
    *  with none simply gets an empty editor ("no setups yet"), not an error. */
   setupsByResource: Record<string, ResourceSetupRow[]>
@@ -111,9 +120,22 @@ export function ResourcesManager({
   // tenant it doesn't apply to.
   const showSetups = industryHasStudioSetups(industry)
   const [view, setView] = useState<View>(isRestaurant ? 'table' : 'grid')
-  const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState<string>('all')
-  const [statusFilter, setStatusFilter] = useState<'all' | ResourceStatus>('all')
+  const [search, setSearch] = useState(query.q)
+  const typeFilter = query.typeId
+  const statusFilter = query.status
+
+  /** URL for a filter combination — the server does the searching and filtering. */
+  function hrefFor(next: { q?: string; typeId?: string; status?: 'all' | ResourceStatus }) {
+    const params = new URLSearchParams()
+    const q = (next.q ?? query.q).trim()
+    const typeId = next.typeId ?? query.typeId
+    const status = next.status ?? query.status
+    if (q) params.set('q', q)
+    if (typeId !== 'all') params.set('type', typeId)
+    if (status !== 'all') params.set('status', status)
+    const qs = params.toString()
+    return qs ? `/dashboard/settings/resources/units?${qs}` : '/dashboard/settings/resources/units'
+  }
 
   /** Run a server action, surfacing its error via toast or refreshing + calling onSuccess. */
   const run: Run = (fn, onSuccess, onSettled) => {
@@ -129,35 +151,16 @@ export function ResourcesManager({
     })
   }
 
-  const stats = useMemo(() => {
-    const total = resources.length
-    const available = resources.filter((r) => r.status === 'available').length
-    const maintenance = resources.filter((r) => r.status === 'maintenance').length
-    const inactive = resources.filter((r) => r.status === 'inactive').length
-    return { total, available, maintenance, inactive }
-  }, [resources])
-
   // Inactive types are retired — don't offer them as a filter, even if
   // existing resources still reference one (those stay visible under "All
   // types", they just don't get their own tab).
   const filterableTypes = useMemo(() => types.filter((t) => t.isActive), [types])
 
-  const filteredResources = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return resources.filter((row) => {
-      if (typeFilter !== 'all' && row.resourceTypeId !== typeFilter) return false
-      if (statusFilter !== 'all' && row.status !== statusFilter) return false
-      if (q && !row.name.toLowerCase().includes(q) && !(row.description ?? '').toLowerCase().includes(q)) return false
-      return true
-    })
-  }, [resources, search, typeFilter, statusFilter])
-
-  const filtersActive = search.trim() !== '' || typeFilter !== 'all' || statusFilter !== 'all'
+  const filtersActive = query.q !== '' || typeFilter !== 'all' || statusFilter !== 'all'
 
   function resetFilters() {
     setSearch('')
-    setTypeFilter('all')
-    setStatusFilter('all')
+    router.push('/dashboard/settings/resources/units')
   }
 
   async function handleDelete(row: ResourceRow) {
@@ -183,7 +186,7 @@ export function ResourcesManager({
     return (
       <p className="mt-8 rounded-md border border-dashed p-4 text-base text-muted-foreground">
         Add a{' '}
-        <Link href="/settings/resources/types" className="font-medium text-primary hover:underline">
+        <Link href="/dashboard/settings/resources/types" className="font-medium text-primary hover:underline">
           resource type
         </Link>{' '}
         first before adding resources.
@@ -201,8 +204,8 @@ export function ResourcesManager({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
-          All resources {resources.length > 0 && <span className="text-muted-foreground/60">({filteredResources.length})</span>}
+        <h2 className="text-base font-semibold text-muted-foreground">
+          All resources {stats.total > 0 && <span className="text-muted-foreground/60">({query.total})</span>}
         </h2>
         <div className="flex items-center gap-2">
           {!isRestaurant && (
@@ -242,25 +245,34 @@ export function ResourcesManager({
         </div>
       </div>
 
-      {resources.length > 0 && (
+      {stats.total > 0 && (
         <div className="overflow-hidden rounded-xl border border-border bg-card/50 shadow-sm">
           <div className="flex flex-wrap items-center gap-3 p-4">
-            <div className="relative min-w-[220px] flex-1">
+            <form
+              role="search"
+              className="relative min-w-[220px] flex-1"
+              onSubmit={(e) => {
+                e.preventDefault()
+                router.push(hrefFor({ q: search }))
+              }}
+            >
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={17} />
               <input
+                type="search"
+                aria-label="Search resources"
                 className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30"
-                placeholder="Search resources by name or description…"
+                placeholder="Search resources by name or description — press Enter"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-            </div>
+            </form>
 
             <div className="relative">
               <Filter className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
               <select
                 className="appearance-none rounded-lg border border-border bg-background py-2.5 pl-9 pr-9 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'all' | ResourceStatus)}
+                onChange={(e) => router.push(hrefFor({ status: e.target.value as 'all' | ResourceStatus }))}
               >
                 <option value="all">All statuses</option>
                 <option value="available">Available</option>
@@ -278,11 +290,11 @@ export function ResourcesManager({
           </div>
 
           <div className="flex gap-1 overflow-x-auto border-t border-border px-2">
-            <TypeTab active={typeFilter === 'all'} onClick={() => setTypeFilter('all')}>
+            <TypeTab active={typeFilter === 'all'} onClick={() => router.push(hrefFor({ typeId: 'all' }))}>
               All Types
             </TypeTab>
             {filterableTypes.map((t) => (
-              <TypeTab key={t.id} active={typeFilter === t.id} onClick={() => setTypeFilter(t.id)}>
+              <TypeTab key={t.id} active={typeFilter === t.id} onClick={() => router.push(hrefFor({ typeId: t.id }))}>
                 {t.name}
               </TypeTab>
             ))}
@@ -290,11 +302,11 @@ export function ResourcesManager({
         </div>
       )}
 
-      {resources.length === 0 ? (
+      {stats.total === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-base text-muted-foreground">
-          No resources yet. Add one to get started.
+          No resources yet. Add each bookable unit under a resource type (create the type first on the Resource types tab).
         </p>
-      ) : filteredResources.length === 0 ? (
+      ) : resources.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-base text-muted-foreground">
           No resources match your filters.{' '}
           <button type="button" onClick={resetFilters} className="font-medium text-primary hover:underline">
@@ -303,7 +315,7 @@ export function ResourcesManager({
         </p>
       ) : view === 'grid' ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filteredResources.map((row) => {
+          {resources.map((row) => {
             const type = types.find((t) => t.id === row.resourceTypeId)
             return (
               <ResourceCard
@@ -326,7 +338,7 @@ export function ResourcesManager({
         <div className="overflow-hidden rounded-xl border border-border">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-base">
-              <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+              <thead className="bg-muted/40 text-sm text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3 font-medium">Resource</th>
                   <th className="px-4 py-3 font-medium">Type</th>
@@ -338,7 +350,7 @@ export function ResourcesManager({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filteredResources.map((row) => (
+                {resources.map((row) => (
                   <tr key={row.id} className="transition hover:bg-muted/20">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
@@ -374,7 +386,7 @@ export function ResourcesManager({
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
                         <Link
-                          href={`/settings/resources/units/${row.id}/qr`}
+                          href={`/dashboard/settings/resources/units/${row.id}/qr`}
                           className={btn}
                           aria-label="View / print QR"
                         >
@@ -417,6 +429,8 @@ export function ResourcesManager({
         </div>
       )}
 
+      {pager}
+
       {modal && (
         <ResourceModal
           row={modal.mode === 'edit' ? modal.row : undefined}
@@ -439,29 +453,6 @@ export function ResourcesManager({
           onClose={() => setSetupsTarget(null)}
         />
       )}
-    </div>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}>
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
     </div>
   )
 }
@@ -572,7 +563,7 @@ function ResourceCard({
         }`}
       >
         <Link
-          href={`/settings/resources/units/${row.id}/qr`}
+          href={`/dashboard/settings/resources/units/${row.id}/qr`}
           className="rounded-md border border-border/60 bg-background/90 p-1.5 text-foreground shadow-sm backdrop-blur-sm hover:text-primary"
           aria-label="View / print QR"
         >
@@ -875,7 +866,7 @@ function ResourceModal({
 
                 <p className="text-xs text-muted-foreground">
                   {selectedType?.imageUrl ? (
-                    <>Photo comes from the resource type — set it on <Link href="/settings/resources/types" className="font-medium text-primary hover:underline">{selectedType.name}</Link>.</>
+                    <>Photo comes from the resource type — set it on <Link href="/dashboard/settings/resources/types" className="font-medium text-primary hover:underline">{selectedType.name}</Link>.</>
                   ) : (
                     <>No photo yet — add one on the resource type to show it here.</>
                   )}

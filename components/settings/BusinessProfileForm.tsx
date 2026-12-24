@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Building2, Check, Loader2, Percent, ReceiptText, Star } from 'lucide-react'
+import { Building2, Check, Image as ImageIcon, Loader2, Percent, ReceiptText, Star } from 'lucide-react'
 import { saveBusinessProfile } from '@/lib/actions/business-profile'
 import {
   cityError as validateCity,
@@ -68,6 +68,7 @@ export function BusinessProfileForm({
 }) {
   const router = useRouter()
   const [fields, setFields] = useState<Fields>(initial)
+  const [baseline, setBaseline] = useState<Fields>(initial)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [pending, start] = useTransition()
@@ -118,8 +119,11 @@ export function BusinessProfileForm({
       ? null
       : WHATSAPP_GROUP_URL_MESSAGE
 
+  const dirty = JSON.stringify(fields) !== JSON.stringify(baseline)
+  const invalid = Boolean(prefixError || cityError || serviceChargeError || whatsappError || googleError)
+
   function submit() {
-    if (pending || prefixError || cityError || serviceChargeError || whatsappError || googleError) return
+    if (pending || invalid) return
     setError(null)
     start(async () => {
       const r = await saveBusinessProfile({
@@ -132,12 +136,13 @@ export function BusinessProfileForm({
         return
       }
       setSaved(true)
+      setBaseline(fields)
       router.refresh()
     })
   }
 
   return (
-    <div className="mt-8 space-y-6 pb-4">
+    <div className="space-y-5 pb-4">
       {!configured && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-muted-foreground">
           <Building2 size={18} className="mt-0.5 shrink-0 text-amber-500" aria-hidden />
@@ -148,13 +153,9 @@ export function BusinessProfileForm({
         </div>
       )}
 
-      <Section
-        icon={<Building2 size={18} />}
-        title="Business identity"
-        description="Printed at the top of every GST invoice."
-      >
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field id="legalName" label="Legal name" hint="The registered name printed at the top of the invoice.">
+      <Section icon={<Building2 size={18} />} title="Business identity" description="Printed at the top of every GST invoice.">
+        <div className="grid gap-x-5 gap-y-4 md:grid-cols-2">
+          <Field id="legalName" label="Legal name" hint="The registered name on your invoices.">
             <input
               id="legalName"
               value={fields.legalName}
@@ -178,82 +179,84 @@ export function BusinessProfileForm({
               className={`${input} font-mono tracking-wide`}
             />
           </Field>
+
+          <div className="md:col-span-2">
+            <Field id="address" label="Address" hint="Printed under the legal name.">
+              <textarea
+                id="address"
+                value={fields.address}
+                onChange={(e) => set({ address: e.target.value })}
+                disabled={pending}
+                rows={2}
+                placeholder={'12 Anna Salai\nChennai 600002'}
+                className={`${input} resize-y`}
+              />
+            </Field>
+          </div>
+
+          <Field id="city" label="City" optional hint="Shown in booking SMS, e.g. “Playzone, Chennai”.">
+            <input
+              id="city"
+              value={fields.city}
+              onChange={(e) => set({ city: e.target.value })}
+              disabled={pending}
+              maxLength={MAX_CITY_LENGTH}
+              placeholder="Chennai"
+              autoComplete="address-level2"
+              className={input}
+            />
+            {cityError && <p className="mt-1.5 text-xs text-destructive">{cityError}</p>}
+          </Field>
+
+          <Field id="logoUrl" label="Logo URL" optional hint="Paste a link to your logo. File upload is coming.">
+            <div className="flex items-center gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/40 text-muted-foreground">
+                {/^https?:\/\//i.test(fields.logoUrl.trim()) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={fields.logoUrl.trim()} alt="" className="size-full object-contain" />
+                ) : (
+                  <ImageIcon size={16} aria-hidden />
+                )}
+              </span>
+              <input
+                id="logoUrl"
+                type="url"
+                value={fields.logoUrl}
+                onChange={(e) => set({ logoUrl: e.target.value })}
+                disabled={pending}
+                placeholder="https://…/logo.png"
+                className={input}
+              />
+            </div>
+          </Field>
         </div>
-
-        <Field id="address" label="Address" hint="Printed under the legal name.">
-          <textarea
-            id="address"
-            value={fields.address}
-            onChange={(e) => set({ address: e.target.value })}
-            disabled={pending}
-            rows={3}
-            placeholder="12 Anna Salai&#10;Chennai 600002"
-            className={`${input} resize-y`}
-          />
-        </Field>
-
-        <Field
-          id="city"
-          label="City (optional)"
-          hint="Shown with your business name in booking SMS, e.g. “Playzone, Chennai”. Leave blank to send just the name."
-        >
-          <input
-            id="city"
-            value={fields.city}
-            onChange={(e) => set({ city: e.target.value })}
-            disabled={pending}
-            maxLength={MAX_CITY_LENGTH}
-            placeholder="Chennai"
-            autoComplete="address-level2"
-            className={input}
-          />
-          {cityError && <p className="mt-1.5 text-xs text-destructive">{cityError}</p>}
-        </Field>
-
-        <Field id="logoUrl" label="Logo URL" hint="Paste a link to your logo. Direct file upload arrives with the storage module.">
-          <input
-            id="logoUrl"
-            type="url"
-            value={fields.logoUrl}
-            onChange={(e) => set({ logoUrl: e.target.value })}
-            disabled={pending}
-            placeholder="https://…/logo.png"
-            className={input}
-          />
-        </Field>
       </Section>
 
-      <Section
-        icon={<ReceiptText size={18} />}
-        title="Invoicing"
-        description="How your invoices are numbered and where they are taxed."
-      >
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field
-            id="invoicePrefix"
-            label="Invoice prefix"
-            hint={`Numbers are issued as ${prefix || DEFAULT_INVOICE_PREFIX}/2627/000001. Max ${MAX_INVOICE_PREFIX_LENGTH} characters — a GST invoice number cannot exceed 16.`}
-          >
-            <input
-              id="invoicePrefix"
-              value={fields.invoicePrefix}
-              onChange={(e) => set({ invoicePrefix: e.target.value.toUpperCase() })}
-              disabled={pending}
-              maxLength={MAX_INVOICE_PREFIX_LENGTH}
-              placeholder={DEFAULT_INVOICE_PREFIX}
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck={false}
-              className={`${input} w-32 font-mono tracking-wider`}
-            />
+      <Section icon={<ReceiptText size={18} />} title="Invoicing" description="How your invoices are numbered and where they are taxed.">
+        <div className="grid gap-x-5 gap-y-4 md:grid-cols-2">
+          <Field id="invoicePrefix" label="Invoice prefix" hint={`Up to ${MAX_INVOICE_PREFIX_LENGTH} characters.`}>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                id="invoicePrefix"
+                value={fields.invoicePrefix}
+                onChange={(e) => set({ invoicePrefix: e.target.value.toUpperCase() })}
+                disabled={pending}
+                maxLength={MAX_INVOICE_PREFIX_LENGTH}
+                placeholder={DEFAULT_INVOICE_PREFIX}
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                className={`${input} w-28 font-mono tracking-wider`}
+              />
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 text-xs text-muted-foreground">
+                Example
+                <span className="font-mono font-medium text-foreground">{prefix || DEFAULT_INVOICE_PREFIX}/2627/000001</span>
+              </span>
+            </div>
             {prefixError && <p className="mt-1.5 text-xs text-destructive">{prefixError}</p>}
           </Field>
 
-          <Field
-            id="placeOfSupply"
-            label="Place of supply"
-            hint="Your GST state. Snapshotted onto each invoice when it is raised."
-          >
+          <Field id="placeOfSupply" label="Place of supply" hint="Your GST state, saved on each invoice when it is raised.">
             <input
               id="placeOfSupply"
               value={fields.placeOfSupply}
@@ -267,12 +270,8 @@ export function BusinessProfileForm({
       </Section>
 
       {isRestaurant && (
-        <Section
-          icon={<Percent size={18} />}
-          title="Service charge"
-          description="Applied to every bill's subtotal, before GST. 0% leaves it off."
-        >
-          <div className="grid gap-5 sm:grid-cols-2">
+        <Section icon={<Percent size={18} />} title="Service charge" description="Added to every bill's subtotal, before GST. 0% leaves it off.">
+          <div className="grid gap-x-5 gap-y-4 md:grid-cols-2">
             <Field id="serviceChargePercent" label="Percentage">
               <div className="relative">
                 <input
@@ -288,18 +287,12 @@ export function BusinessProfileForm({
                   placeholder="0.00"
                   className={`${input} pr-9`}
                 />
-                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
-                  %
-                </span>
+                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">%</span>
               </div>
               {serviceChargeError && <p className="mt-1.5 text-xs text-destructive">{serviceChargeError}</p>}
             </Field>
 
-            <Field
-              id="serviceChargeTaxRateId"
-              label="GST rate"
-              hint="Picked from your own tax rates, not typed in — so it can never drift from a slab you actually file under."
-            >
+            <Field id="serviceChargeTaxRateId" label="GST rate" hint="Picked from your own tax rates.">
               <select
                 id="serviceChargeTaxRateId"
                 value={fields.serviceChargeTaxRateId}
@@ -322,87 +315,85 @@ export function BusinessProfileForm({
       <Section
         icon={<Star size={18} />}
         title="Customer engagement"
-        description="Grow your reviews and your community straight from the booking journey."
+        description="Grow your reviews and your community from the booking journey."
       >
-        <Feature
-          icon={<Star size={16} />}
-          tone="amber"
-          title="Google review prompt"
-          enabled={fields.googleReviewEnabled}
-          onToggle={(v) => set({ googleReviewEnabled: v })}
-          disabled={pending}
-          toggleLabel="Ask customers to review us on Google"
-        >
-          <Field
-            id="googleReviewUrl"
-            label="Google review link"
-            hint="Paste your Google review or Maps link. When this is on, customers who have had a session or an order are asked to rate you the next time they open their account."
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Feature
+            icon={<Star size={16} />}
+            tone="amber"
+            title="Google review prompt"
+            description="Customers who have had a session or order are asked to rate you the next time they open their account."
+            enabled={fields.googleReviewEnabled}
+            onToggle={(v) => set({ googleReviewEnabled: v })}
+            disabled={pending}
+            toggleLabel="Ask customers to review us on Google"
           >
-            <input
-              id="googleReviewUrl"
-              type="url"
-              value={fields.googleReviewUrl}
-              onChange={(e) => set({ googleReviewUrl: e.target.value })}
-              disabled={pending}
-              placeholder="https://g.page/r/AbC123DeF456/review"
-              autoCorrect="off"
-              spellCheck={false}
-              className={input}
-            />
-            {googleError && <p className="mt-1.5 text-xs text-destructive">{googleError}</p>}
-          </Field>
-        </Feature>
+            <Field id="googleReviewUrl" label="Google review link" hint="Your Google review or Maps link.">
+              <input
+                id="googleReviewUrl"
+                type="url"
+                value={fields.googleReviewUrl}
+                onChange={(e) => set({ googleReviewUrl: e.target.value })}
+                disabled={pending}
+                placeholder="https://g.page/r/AbC123DeF456/review"
+                autoCorrect="off"
+                spellCheck={false}
+                className={input}
+              />
+              {googleError && <p className="mt-1.5 text-xs text-destructive">{googleError}</p>}
+            </Field>
+          </Feature>
 
-        <Feature
-          icon={<WhatsAppIcon size={16} />}
-          tone="emerald"
-          title="WhatsApp group invite"
-          enabled={fields.whatsappGroupEnabled}
-          onToggle={(v) => set({ whatsappGroupEnabled: v })}
-          disabled={pending}
-          toggleLabel="Show the group invite after a booking"
-        >
-          <Field
-            id="whatsappGroupUrl"
-            label="WhatsApp group invite"
-            hint={`Paste your group's invite link. When this is on, customers see a "Join WhatsApp Group" button on their booking confirmation and are taken there automatically after ${WHATSAPP_REDIRECT_SECONDS} seconds. Leave it off to change nothing about the booking page.`}
+          <Feature
+            icon={<WhatsAppIcon size={16} />}
+            tone="emerald"
+            title="WhatsApp group invite"
+            description={`Adds a “Join WhatsApp Group” button to the booking confirmation and opens it after ${WHATSAPP_REDIRECT_SECONDS} seconds.`}
+            enabled={fields.whatsappGroupEnabled}
+            onToggle={(v) => set({ whatsappGroupEnabled: v })}
+            disabled={pending}
+            toggleLabel="Show the group invite after a booking"
           >
-            <input
-              id="whatsappGroupUrl"
-              type="url"
-              value={fields.whatsappGroupUrl}
-              onChange={(e) => set({ whatsappGroupUrl: e.target.value })}
-              disabled={pending}
-              placeholder="https://chat.whatsapp.com/AbC123DeF456"
-              autoCorrect="off"
-              spellCheck={false}
-              className={input}
-            />
-            {whatsappError && <p className="mt-1.5 text-xs text-destructive">{whatsappError}</p>}
-          </Field>
-        </Feature>
+            <Field id="whatsappGroupUrl" label="WhatsApp group invite" hint="Your group's invite link.">
+              <input
+                id="whatsappGroupUrl"
+                type="url"
+                value={fields.whatsappGroupUrl}
+                onChange={(e) => set({ whatsappGroupUrl: e.target.value })}
+                disabled={pending}
+                placeholder="https://chat.whatsapp.com/AbC123DeF456"
+                autoCorrect="off"
+                spellCheck={false}
+                className={input}
+              />
+              {whatsappError && <p className="mt-1.5 text-xs text-destructive">{whatsappError}</p>}
+            </Field>
+          </Feature>
+        </div>
       </Section>
 
       {error && (
-        <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </p>
       )}
 
-      <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/90 px-4 py-3 shadow-lg backdrop-blur">
-        <span className="text-sm text-muted-foreground">
+      <div className="sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/90 px-4 py-3 shadow-lg shadow-primary/5 backdrop-blur">
+        <span className="text-sm text-muted-foreground" aria-live="polite">
           {saved && !pending ? (
             <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
               <Check size={15} aria-hidden /> Saved
             </span>
+          ) : dirty ? (
+            'You have unsaved changes.'
           ) : (
             'Changes apply to new invoices and bookings.'
           )}
         </span>
         <button
           onClick={submit}
-          disabled={pending || Boolean(prefixError) || Boolean(cityError) || Boolean(serviceChargeError) || Boolean(whatsappError) || Boolean(googleError)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-sm transition hover:opacity-90 disabled:opacity-50"
+          disabled={pending || invalid || !dirty}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {pending && <Loader2 size={14} className="animate-spin" />}
           {pending ? 'Saving…' : 'Save profile'}
@@ -434,9 +425,9 @@ export function Section({
   children: React.ReactNode
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-      <header className="flex items-center gap-3 border-b border-border bg-muted/30 px-5 py-4">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+    <section className="page-enter overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+      <header className="flex items-center gap-3.5 border-b border-border bg-gradient-to-r from-accent/50 to-transparent px-5 py-4 sm:px-6">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
           {icon}
         </span>
         <div className="min-w-0">
@@ -444,16 +435,17 @@ export function Section({
           {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
         </div>
       </header>
-      <div className="space-y-5 p-5">{children}</div>
+      <div className="space-y-5 p-5 sm:p-6">{children}</div>
     </section>
   )
 }
 
-/** An optional feature: a header with an on/off switch above its fields. */
+/** An optional feature: a switch and a one-line explanation above its field. */
 function Feature({
   icon,
   tone,
   title,
+  description,
   enabled,
   onToggle,
   disabled,
@@ -463,6 +455,7 @@ function Feature({
   icon: React.ReactNode
   tone: 'amber' | 'emerald'
   title: string
+  description: string
   enabled: boolean
   onToggle: (v: boolean) => void
   disabled: boolean
@@ -471,13 +464,13 @@ function Feature({
 }) {
   const badge = tone === 'amber' ? 'bg-amber-500/10 text-amber-500' : 'bg-emerald-500/10 text-emerald-500'
   return (
-    <div className="rounded-xl border border-border p-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${badge}`}>{icon}</span>
+    <div className={`flex flex-col rounded-xl border p-4 transition-colors ${enabled ? 'border-primary/30 bg-accent/20' : 'border-border bg-muted/20'}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ${badge}`}>{icon}</span>
           <div className="min-w-0">
             <p className="text-sm font-semibold leading-tight">{title}</p>
-            <p className="text-xs text-muted-foreground">{toggleLabel}</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>
           </div>
         </div>
         <button
@@ -487,7 +480,7 @@ function Feature({
           aria-label={toggleLabel}
           disabled={disabled}
           onClick={() => onToggle(!enabled)}
-          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 ${
             enabled ? 'bg-primary' : 'bg-muted-foreground/30'
           }`}
         >
@@ -507,17 +500,20 @@ function Field({
   id,
   label,
   hint,
+  optional,
   children,
 }: {
   id: string
   label: string
   hint?: string
+  optional?: boolean
   children: React.ReactNode
 }) {
   return (
     <div>
       <label htmlFor={id} className="text-sm font-medium">
         {label}
+        {optional && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(optional)</span>}
       </label>
       <div className="mt-1.5">{children}</div>
       {hint && <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{hint}</p>}

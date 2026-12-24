@@ -33,8 +33,8 @@ function cleanName(name: string): string {
 }
 
 function done(): Result {
-  revalidatePath('/kitchen')
-  revalidatePath('/kitchen/stations')
+  revalidatePath('/dashboard/kitchen')
+  revalidatePath('/dashboard/kitchen/stations')
   return {}
 }
 

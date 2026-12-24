@@ -62,7 +62,7 @@ export async function setMessagingEnabled(enabled: boolean): Promise<Result> {
     })
     if (err) return { error: err }
 
-    revalidatePath('/settings/messaging')
+    revalidatePath('/dashboard/settings/messaging')
     return { success: true }
   } catch (e) {
     return fail(e, 'setEnabled')
@@ -83,7 +83,7 @@ export async function setLowBalanceThreshold(value: number): Promise<Result> {
         .where(eq(messagingSettings.tenantId, ctx.tenant.id))
     })
 
-    revalidatePath('/settings/messaging')
+    revalidatePath('/dashboard/settings/messaging')
     return { success: true }
   } catch (e) {
     return fail(e, 'setThreshold')

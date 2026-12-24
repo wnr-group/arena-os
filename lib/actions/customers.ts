@@ -62,8 +62,8 @@ async function requireCustomerAccess(): Promise<ActiveContext> {
 
 /** Refresh the directory and the profile a customer's change is visible on. */
 function revalidateCustomer(customerId: string) {
-  revalidatePath('/customers')
-  revalidatePath(`/customers/${customerId}`)
+  revalidatePath('/dashboard/customers')
+  revalidatePath(`/dashboard/customers/${customerId}`)
 }
 
 const createInput = z.object({
@@ -92,7 +92,7 @@ export async function createCustomer(input: z.input<typeof createInput>): Promis
       return { customer, created: !existing }
     })
 
-    revalidatePath('/customers')
+    revalidatePath('/dashboard/customers')
     return {
       customerId: result.customer.id,
       created: result.created,

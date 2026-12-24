@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils/cn'
 import { ArenaLogo } from '@/components/ui/ArenaLogo'
 import { ArenaWordmark } from './ui/ArenaWordmark'
 import type { MarketingViewer } from './viewer'
+import { BookDemoButton } from './BookDemo'
 
 // Absolute `/#id` hrefs so the same bar works from /signup as well as the homepage.
 const NAV_LINKS = [
@@ -65,6 +66,9 @@ export function MarketingNavbar({ viewer = null }: { viewer?: MarketingViewer } 
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
+          <BookDemoButton className="hidden items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/25 transition hover:bg-primary-hover sm:inline-flex">
+            Book a Demo
+          </BookDemoButton>
           {!viewer && (
             <Link
               href="/login"

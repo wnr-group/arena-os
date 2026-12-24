@@ -5,36 +5,45 @@ import { Check, Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 /**
- * Shared shell for the cards on the Working hours settings page: an icon tile,
- * title + description, the controls, and a footer save bar. Keeps every card on
- * the page looking like one system.
+ * Shared shell for the sections on the Working hours settings page. Same layout
+ * as the Store Forge settings: the title and a short blurb on the left, the
+ * controls in a bordered panel on the right with the save bar as its footer
+ * (stacked on small screens). `note` holds the fine print so the blurb stays
+ * short and the page scannable.
  */
 export function SettingsCard({
   icon: Icon,
   title,
   description,
+  note,
   children,
   footer,
 }: {
   icon: LucideIcon
   title: string
   description: ReactNode
+  note?: ReactNode
   children: ReactNode
   footer?: ReactNode
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-      <header className="flex items-start gap-4 px-5 pt-5 sm:px-6 sm:pt-6">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Icon size={20} aria-hidden />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold leading-6">{title}</h2>
-          <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{description}</p>
-        </div>
-      </header>
-      <div className="px-5 py-5 sm:px-6">{children}</div>
-      {footer && <footer className="border-t border-border bg-muted/40 px-5 py-3.5 sm:px-6">{footer}</footer>}
+    <section className="page-enter grid gap-4 py-8 first:pt-2 xl:grid-cols-[14rem_minmax(0,1fr)] xl:gap-8">
+      <div className="space-y-1.5">
+        <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+          <Icon size={18} className="text-primary" aria-hidden />
+          {title}
+        </h2>
+        <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
+      </div>
+      <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <div className="p-5">{children}</div>
+        {note && (
+          <div className="border-t border-border bg-muted/30 px-5 py-3 text-xs leading-relaxed text-muted-foreground">
+            {note}
+          </div>
+        )}
+        {footer && <footer className="border-t border-border bg-muted/40 px-5 py-3">{footer}</footer>}
+      </div>
     </section>
   )
 }

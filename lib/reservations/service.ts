@@ -15,7 +15,8 @@ import type * as schema from '@/db/schema'
 import { auditLog, bookingSlots, bookings, resourceTypes, resources, workingHours } from '@/db/schema'
 import { BookingError, createBookingCore, type CreatedBooking } from '@/lib/booking/service'
 import { dayWindow, type DayHours } from '@/lib/booking/availability'
-import { formatTimeInZone, todayInZone, weekdayInZone } from '@/lib/booking/time'
+import { todayInZone, weekdayInZone } from '@/lib/booking/time'
+import { timeInZone } from '@/lib/format'
 import { getReservationSettingsCore } from './settings'
 import { findBlockingReservation, guardTableSeating, lockTable, upcomingReservationNotice } from './guard'
 import { resolveTableServer } from '@/lib/sections/resolve'
@@ -203,7 +204,7 @@ export async function createReservationCore(
     throw new BookingError(
       audience === 'public'
         ? 'That table is not available at that time. Please pick another time or table.'
-        : `${table.name} has a party seated until about ${formatTimeInZone(until, ctx.timezone)}. Pick another table or a later time.`,
+        : `${table.name} has a party seated until about ${timeInZone(until, ctx.timezone)}. Pick another table or a later time.`,
     )
   }
 
@@ -534,7 +535,6 @@ export async function getReservationStartOptionsCore(
 
   const seatedNow = await loadOpenSessions(tx, tenant.id, ids)
 
-  const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: tenant.timezone, hour: '2-digit', minute: '2-digit', hour12: false })
   const options: StartOption[] = []
   for (let t = open.getTime(); t < close.getTime(); t += RESERVATION_SLOT_MINUTES * MIN) {
     const start = new Date(t)
@@ -547,7 +547,7 @@ export async function getReservationStartOptionsCore(
         seatedNow.some((o) => o.resourceId === id && openSessionBlocksWindow(o, start, end, now, settings.defaultDurationMinutes))
       if (!clash) free++
     }
-    if (free > 0) options.push({ startsAt: start.toISOString(), label: fmt.format(start), freeTables: free })
+    if (free > 0) options.push({ startsAt: start.toISOString(), label: timeInZone(start, tenant.timezone), freeTables: free })
   }
   return { durationMinutes, options }
 }
