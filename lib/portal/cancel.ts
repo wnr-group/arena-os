@@ -55,6 +55,7 @@ export type CancelRefusal =
   | 'wrong_status'
   | 'within_cutoff'
   | 'open_orders'
+  | 'billed'
 
 /**
  * The venue's rule, or the defaults. Readable by the customer on purpose — a
@@ -211,6 +212,19 @@ export async function checkCancelEligibility(
       reason: 'open_orders',
       message:
         'This booking has an open order against it, so it needs to be cancelled by the venue. Please contact them.',
+    }
+  }
+
+  // A billed booking must be refunded and voided by staff before it can be cancelled
+  // (setBookingStatus enforces the same rule on the staff side).
+  const { rows: billed } = await tx.execute<{ billed: boolean }>(
+    sql`select public.customer_booking_has_live_invoice(${bookingId}::uuid) as billed`,
+  )
+  if (billed[0]?.billed) {
+    return {
+      ok: false,
+      reason: 'billed',
+      message: 'This booking has a bill against it, so it needs to be cancelled by the venue. Please contact them.',
     }
   }
 

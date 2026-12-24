@@ -160,6 +160,9 @@ async function main() {
 
     g.__ARENA_TEST_HEADERS = { 'x-tenant-slug': G.slug }
     g.__ARENA_TEST_SESSION = G.userToken
+    const blocked = await setBookingStatus(bookingId, 'cancelled', 'Duplicate booking')
+    check('cancel is refused while the invoice is live', !!blocked.error && /void/i.test(blocked.error), blocked)
+    await owner.query(`update invoices set status='void' where booking_id=$1`, [bookingId])
     const r = await setBookingStatus(bookingId, 'cancelled', 'Duplicate booking')
     check('cancellation itself succeeds', !r.error, r.error)
 
@@ -227,6 +230,7 @@ async function main() {
     )
     g.__ARENA_TEST_HEADERS = { 'x-tenant-slug': G.slug }
     g.__ARENA_TEST_SESSION = G.userToken
+    await owner.query(`update invoices set status='void' where booking_id=$1`, [bookingId])
     const r = await setBookingStatus(bookingId, 'cancelled', 'One tender still unconsumed')
     check('cancellation itself succeeds', !r.error, r.error)
     check(
@@ -268,6 +272,7 @@ async function main() {
 
     g.__ARENA_TEST_HEADERS = { 'x-tenant-slug': G.slug }
     g.__ARENA_TEST_SESSION = G.userToken
+    await owner.query(`update invoices set status='void' where booking_id=$1`, [bookingId])
     const r = await setBookingStatus(bookingId, 'cancelled', 'Re-billed then cancelled')
     check('cancellation itself succeeds', !r.error, r.error)
     check('flag stays down — no tender is left unconsumed', (await readBooking(bookingId)).deposit_review_required === false)
@@ -285,6 +290,7 @@ async function main() {
     await withUser(ownerRow.rows[0].id, (tx) => issueInvoiceForBooking(tx, { id: G.tenantId, timezone: TZ }, { bookingId }))
     g.__ARENA_TEST_HEADERS = { 'x-tenant-slug': G.slug }
     g.__ARENA_TEST_SESSION = G.userToken
+    await owner.query(`update invoices set status='void' where booking_id=$1`, [bookingId])
     const r = await setBookingStatus(bookingId, 'cancelled', 'Unreached tender')
     check('cancellation itself succeeds', !r.error, r.error)
     check('flag raised — the UPI tender was never reckoned with, staff must review it', (await readBooking(bookingId)).deposit_review_required === true)
