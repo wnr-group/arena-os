@@ -11,7 +11,7 @@ import { and, eq } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { z } from 'zod'
 import type * as schema from '@/db/schema'
-import { businessProfiles, taxRates, tenants } from '@/db/schema'
+import { branches, businessProfiles, taxRates, tenants } from '@/db/schema'
 import type { ServiceChargeConfig } from '@/lib/billing/pricing'
 import {
   normalizeWhatsappGroupUrl,
@@ -52,6 +52,28 @@ function blankToNull(v: string | null | undefined): string | null {
 const optionalText = (max: number, label: string) =>
   z.string().trim().max(max, `${label} is too long.`).optional().nullable()
 
+/** The longest city we store. Mirrored by the branches_city_length CHECK (0190). */
+export const MAX_CITY_LENGTH = 60
+
+/** Letters (any script), spaces, dots, hyphens and apostrophes — nothing else. */
+const CITY_PATTERN = /^[\p{L}\p{M} .'’-]+$/u
+export const CITY_MESSAGE = 'City can only have letters, spaces, dots, hyphens and apostrophes.'
+
+/** Collapse runs of whitespace and trim; an empty result is null. */
+export function cleanCity(v: string | null | undefined): string | null {
+  const t = v?.replace(/\s+/g, ' ').trim()
+  return t ? t : null
+}
+
+/** Why `city` cannot be saved, or null when it can (blank is fine — it is optional). */
+export function cityError(city: string | null | undefined): string | null {
+  const c = cleanCity(city)
+  if (!c) return null
+  if (Array.from(c).length > MAX_CITY_LENGTH) return `City must be ${MAX_CITY_LENGTH} characters or fewer.`
+  if (!CITY_PATTERN.test(c)) return CITY_MESSAGE
+  return null
+}
+
 /**
  * The save contract. GSTIN is deliberately loose — the project has no GSTIN
  * validator, and inventing one would reject legitimate edge cases (SEZ,
@@ -61,6 +83,18 @@ export const businessProfileSchema = z.object({
   legalName: optionalText(200, 'Legal name'),
   gstin: optionalText(20, 'GSTIN'),
   address: optionalText(500, 'Address'),
+  // Lives on the primary BRANCH, not in business_profiles (see upsertBusinessProfile).
+  // `undefined` = "do not touch the stored city"; blank = clear it. Output is the
+  // cleaned value (or null), so what is validated is exactly what is stored.
+  city: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : cleanCity(v)))
+    .superRefine((v, ctx) => {
+      const msg = cityError(v)
+      if (msg) ctx.addIssue({ code: 'custom', message: msg })
+    }),
   logoUrl: z
     .string()
     .trim()
@@ -121,6 +155,20 @@ export async function loadBusinessProfile(
     .where(eq(businessProfiles.tenantId, tenantId))
     .limit(1)
   return row ?? null
+}
+
+/**
+ * The city of the tenant's primary branch, or null. Every tenant has exactly one
+ * primary branch today (provisionTenant) and there is no branch editor yet, so
+ * this is where the owner's single "City" setting lives.
+ */
+export async function loadPrimaryBranchCity(tx: Db, tenantId: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ city: branches.city })
+    .from(branches)
+    .where(and(eq(branches.tenantId, tenantId), eq(branches.isPrimary, true)))
+    .limit(1)
+  return row?.city ?? null
 }
 
 /** Weekend days when a tenant has no business_profiles row yet (M22 #2) —
@@ -216,6 +264,16 @@ export async function upsertBusinessProfile(
     .values({ tenantId, ...values })
     .onConflictDoUpdate({ target: businessProfiles.tenantId, set: values })
     .returning()
+
+  // The city is a branch attribute, saved in the same transaction as the rest of
+  // the profile. Omitted (undefined) leaves it alone, so a caller that does not
+  // know about the city can never wipe it; blank (null) clears it.
+  if (input.city !== undefined) {
+    await tx
+      .update(branches)
+      .set({ city: input.city })
+      .where(and(eq(branches.tenantId, tenantId), eq(branches.isPrimary, true)))
+  }
 
   return row
 }

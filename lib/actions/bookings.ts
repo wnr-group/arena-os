@@ -1,5 +1,6 @@
 'use server'
 
+import { dispatchBookingMessage } from '@/lib/messaging/dispatch'
 import { revalidatePath } from 'next/cache'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -167,6 +168,7 @@ export async function createBooking(input: z.input<typeof createInput>): Promise
       return created
     })
 
+    dispatchBookingMessage(result.id, 'confirmed')
     revalidatePath('/bookings')
     return { bookingId: result.id, bookingNumber: result.bookingNumber }
   } catch (e) {
@@ -302,6 +304,8 @@ export async function startWalkin(input: z.input<typeof startWalkinInput>): Prom
       ),
     )
 
+    // Sent only when the walk-in left a phone number (the sender no-ops otherwise).
+    dispatchBookingMessage(result.id, 'confirmed')
     revalidatePath('/bookings')
     return { bookingId: result.id, bookingNumber: result.bookingNumber }
   } catch (e) {
@@ -658,6 +662,7 @@ export async function seatTable(input: z.input<typeof seatTableInput>): Promise<
       ),
     )
 
+    dispatchBookingMessage(result.id, 'confirmed')
     revalidatePath('/floor')
     return { bookingId: result.id, bookingNumber: result.bookingNumber }
   } catch (e) {
@@ -825,6 +830,9 @@ export async function setBookingStatus<S extends BookingStatus>(
     const ctx = await requireContext()
     const now = new Date()
     const set: Partial<typeof bookings.$inferInsert> = { status }
+    // Set below, inside the transaction, only when THIS call cancelled a booking
+    // the customer had been told was confirmed.
+    let notifyCancelled = false
     if (status === 'checked_in') set.checkedInAt = now
     else if (status === 'completed') set.completedAt = now
     else if (status === 'cancelled') {
@@ -907,6 +915,8 @@ export async function setBookingStatus<S extends BookingStatus>(
           .for('update')
           .limit(1)
         if (locked?.status === 'cancelled') return
+        // An unpaid online hold was never confirmed to the customer: nothing to retract.
+        notifyCancelled = locked?.status !== 'pending_payment'
 
         // A live (non-void) invoice means the booking has been billed, usually
         // paid. Cancelling it would leave a live invoice for a booking that never
@@ -987,6 +997,7 @@ export async function setBookingStatus<S extends BookingStatus>(
         await cancelOpenOrdersForBooking(tx, { tenantId: ctx.tenant.id }, id)
       }
     })
+    if (notifyCancelled) dispatchBookingMessage(id, 'cancelled')
     revalidatePath('/bookings')
     revalidatePath('/kitchen')
     revalidatePath('/floor')

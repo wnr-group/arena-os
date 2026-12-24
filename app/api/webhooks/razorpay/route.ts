@@ -10,6 +10,7 @@ import {
 } from '@/lib/payments/razorpay-webhook'
 import { applyVerifiedPaymentWebhook, logIgnoredEvent } from '@/lib/payments/webhook'
 import { sendBookingPaymentNotification } from '@/lib/notifications/booking-payment'
+import { dispatchBookingMessage } from '@/lib/messaging/dispatch'
 import { tenantSlugFromHost } from '@/lib/tenant/subdomain'
 
 /**
@@ -172,6 +173,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       outcome.bookingOutcome !== 'unchanged'
     ) {
       await sendBookingPaymentNotification(tenant.tenantId, outcome.bookingId, outcome.bookingOutcome)
+    }
+
+    // The booking is confirmed only now that it is paid, so this is the moment
+    // its confirmation message goes (M42). A reinstated late payment counts; a
+    // 'paid_after_release' booking stays cancelled and sends nothing. A webhook
+    // redelivery is a 'duplicate' outcome — and the message log would absorb it.
+    if (
+      outcome.kind === 'processed' &&
+      outcome.purpose === 'booking_deposit' &&
+      (outcome.bookingOutcome === 'confirmed' || outcome.bookingOutcome === 'reinstated')
+    ) {
+      dispatchBookingMessage(outcome.bookingId, 'confirmed')
     }
 
     return ok(outcome.kind)

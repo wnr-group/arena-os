@@ -1,5 +1,6 @@
 'use server'
 
+import { dispatchBookingMessage } from '@/lib/messaging/dispatch'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { withUser } from '@/db'
@@ -133,6 +134,8 @@ export async function seatFromWaitlist(
     const v = seatInput.parse(input)
     assertCanOverride(ctx.role, v.overrideReservation)
     const r = await withUser(ctx.user.id, (tx) => seatWaitlistEntryCore(tx, actorOf(ctx), v))
+    // The waitlist entry's phone, when it had one, is on the booking it created.
+    dispatchBookingMessage(r.bookingId, 'confirmed')
     revalidatePath('/waitlist')
     revalidatePath('/floor')
     return { bookingId: r.bookingId }

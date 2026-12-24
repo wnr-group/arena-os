@@ -1,5 +1,6 @@
 'use server'
 
+import { dispatchBookingMessage } from '@/lib/messaging/dispatch'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { withCustomer } from '@/db'
@@ -68,6 +69,9 @@ export async function cancelMyBooking(
   )
 
   if (!outcome.ok) return { error: outcome.message }
+
+  // Only a booking that was confirmed can be cancelled here (cancelOwnBooking).
+  dispatchBookingMessage(parsed.data.bookingId, 'cancelled')
 
   // The booking moves from Upcoming to Past, and the overview's counts change.
   revalidatePath('/account/bookings')
