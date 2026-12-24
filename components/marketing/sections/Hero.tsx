@@ -53,12 +53,6 @@ export function Hero() {
                 <ArrowRight size={16} className="shrink-0 transition-transform group-hover:translate-x-1" />
               </BookDemoButton>
               <ExploreSandboxButton className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-primary/30 bg-accent px-7 py-3.5 text-base font-semibold text-accent-foreground transition hover:-translate-y-0.5 hover:border-primary/60 sm:w-auto" />
-              <a
-                href="#features"
-                className="inline-flex w-full items-center justify-center rounded-xl border border-border-strong bg-background/80 px-7 py-3.5 text-base font-semibold backdrop-blur transition hover:-translate-y-0.5 hover:border-primary/40 hover:bg-background sm:w-auto"
-              >
-                See how it works
-              </a>
             </div>
           </Reveal>
 
