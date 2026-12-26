@@ -5,6 +5,7 @@ import { getMarketingViewer } from '@/components/marketing/viewer'
 import { getPublicTenantBySlug } from '@/lib/tenant/public'
 import { getLiveHappyHourBanner } from '@/lib/happy-hours/public'
 import { listPublicPlans, type PublicPlan } from '@/lib/platform/plans/public'
+import { listPublicAddons, type PublicAddon } from '@/lib/platform/plans/addons'
 import { publicSiteFont } from '@/lib/fonts'
 import { TenantHome } from '@/components/public-booking/TenantHome'
 import { HappyHourFloatingWidget } from '@/components/public-booking/HappyHourFloatingWidget'
@@ -72,10 +73,12 @@ async function PlatformHome() {
   // Pricing is a display nicety on a marketing page — if the catalogue can't be
   // read, the page must still render (the section falls back to a sign-up prompt).
   let plans: PublicPlan[] = []
+  let addons: PublicAddon[] = []
   try {
-    plans = await listPublicPlans()
+    ;[plans, addons] = await Promise.all([listPublicPlans(), listPublicAddons()])
   } catch {
     plans = []
+    addons = []
   }
 
   // Who is looking, for the Sign in / Admin panel buttons (real session lookup; degrades to signed out).
@@ -96,7 +99,7 @@ async function PlatformHome() {
         <WhyBand />
         <CustomerStories />
         <HowItWorks />
-        <PricingSection plans={plans} />
+        <PricingSection plans={plans} addons={addons} />
         <Faq />
         <FinalCta viewer={viewer} />
       </main>

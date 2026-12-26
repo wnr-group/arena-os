@@ -14,6 +14,7 @@ import {
   Pencil,
   Plus,
   Power,
+  Puzzle,
   Trash2,
   X,
 } from 'lucide-react'
@@ -178,6 +179,12 @@ export function PlansManager({ plans, universal }: { plans: Plan[]; universal: s
           >
             <Globe2 size={15} aria-hidden /> Universal features
             <span className="rounded-full bg-muted px-1.5 text-[11px] tabular-nums text-muted-foreground">{universal.length}</span>
+          </Link>
+          <Link
+            href="/admin/plans/addons"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-muted"
+          >
+            <Puzzle size={15} aria-hidden /> Add-on packs
           </Link>
           <Link
             href="/admin/plans/new"

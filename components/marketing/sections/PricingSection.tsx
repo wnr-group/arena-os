@@ -6,6 +6,8 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import type { PublicPlan, PublicEntitlementValue } from '@/lib/platform/plans/public'
 import { PlanCardButton, PlanPricingCard } from '@/components/plans/PlanPricingCard'
+import type { PublicAddon } from '@/lib/platform/plans/addons'
+import { AddOnsSection } from './AddOnsSection'
 import { Reveal } from '../ui/Reveal'
 import { SectionHeading } from '../ui/SectionHeading'
 
@@ -45,7 +47,7 @@ function featureRows(ent: Record<string, PublicEntitlementValue>) {
   return rows
 }
 
-export function PricingSection({ plans }: { plans: PublicPlan[] }) {
+export function PricingSection({ plans, addons = [] }: { plans: PublicPlan[]; addons?: PublicAddon[] }) {
   const [annual, setAnnual] = useState(false)
 
   // Sideways scrolling: arrows appear only in the directions that still have cards to reveal.
@@ -216,6 +218,8 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
           </div>
           </div>
         )}
+
+        {plans.length > 0 && <AddOnsSection addons={addons} plans={plans} />}
       </div>
     </section>
   )

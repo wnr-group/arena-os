@@ -2952,6 +2952,37 @@ export const universalEntitlements = pgTable('universal_entitlements', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
+/**
+ * Optional add-on packs shown under the pricing cards (migration 0196).
+ * Display only — nothing reads these to authorise or price anything.
+ */
+export const planAddons = pgTable('plan_addons', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  /** "What's included" line. */
+  description: text('description'),
+  monthlyPrice: numeric('monthly_price', { precision: 10, scale: 2 }).notNull().default('0'),
+  currency: text('currency').notNull().default('INR'),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** Plans that bundle an add-on pack at no extra cost (migration 0196). */
+export const planAddonInclusions = pgTable(
+  'plan_addon_inclusions',
+  {
+    addonId: uuid('addon_id')
+      .notNull()
+      .references(() => planAddons.id, { onDelete: 'cascade' }),
+    planId: uuid('plan_id')
+      .notNull()
+      .references(() => plans.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.addonId, t.planId] })],
+)
+
 export const tenantSubscriptions = pgTable(
   'tenant_subscriptions',
   {
