@@ -239,6 +239,12 @@ export function PosCarousel() {
                 <div className="pos-card-body flex min-h-[385px] flex-col justify-between">
                   {tab === 'owner' ? (
                     <div className="pt-4">
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-xl font-black leading-none tracking-tight text-[#2c1b21] sm:text-[26px]">{s.listTitle}</h3>
+                        <span className="rounded-full border border-[#d8ecdf] bg-[#e9f6ee] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#2f8055]">
+                          {s.status}
+                        </span>
+                      </div>
                       <div className="mb-5 grid grid-cols-3 gap-3">
                         {s.kpis.map(([label, value]) => (
                           <div key={label} className="pos-kpi-card rounded-xl p-3.5">
@@ -248,10 +254,6 @@ export function PosCarousel() {
                         ))}
                       </div>
                       <div className="space-y-2.5">
-                        <div className="flex items-center justify-between px-1 text-[11px] font-bold text-[#2c1b21]">
-                          <span className="uppercase tracking-wider">{s.listTitle}</span>
-                          <span className="text-[10.5px] font-semibold text-emerald-700">{s.status}</span>
-                        </div>
                         {s.rows.map((r) => (
                           <Row key={r.tag} row={r} onAction={notify} />
                         ))}
