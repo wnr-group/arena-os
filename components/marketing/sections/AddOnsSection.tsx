@@ -1,4 +1,3 @@
-import { Check, Puzzle } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { formatMoney } from '@/lib/format'
 import type { PublicAddon } from '@/lib/platform/plans/addons'
@@ -44,17 +43,17 @@ export function includedIn(addon: PublicAddon, plans: AddonPlan[], baseline: num
 }
 
 function IncludedBadge({ included, context }: { included: Included; context?: string }) {
-  if (!included) return <span className="text-muted-foreground/60">—</span>
+  if (!included) return <span className="text-muted-foreground/60">&mdash;</span>
   return (
     <span
       className={cn(
         'inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
         included.tone === 'all'
-          ? 'border-mint/25 bg-mint-bg text-mint'
-          : 'border-[#e6d3a3] bg-[#f8efd8] text-[#7a5a14]',
+          ? 'border-mint-border bg-mint-bg text-mint'
+          : 'border-border-strong bg-muted text-primary',
       )}
     >
-      {included.tone === 'all' && <Check size={11} aria-hidden strokeWidth={3} />}
+      {included.tone === 'all' && <span aria-hidden>&#10003;</span>}
       {included.tone === 'all' && context ? `Included in ${context}` : included.label}
     </span>
   )
@@ -69,33 +68,32 @@ export function AddOnsSection({ addons, plans }: { addons: PublicAddon[]; plans:
 
   return (
     <Reveal delay={120}>
-      <div className="mx-auto mt-10 max-w-5xl">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-1 px-1">
-          <h3 className="flex items-center gap-2 text-lg font-bold tracking-tight">
-            <Puzzle size={18} aria-hidden className="text-primary" />
-            {HEADING}
-          </h3>
-          <p className="text-xs text-muted-foreground">{SUBTEXT}</p>
+      <div className="mt-14">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-lg font-extrabold tracking-tight text-foreground sm:text-xl">{HEADING}</h3>
+          <span className="text-xs font-medium text-muted-foreground">{SUBTEXT}</span>
         </div>
 
         {/* Desktop: the table. */}
-        <div className="hidden overflow-hidden rounded-2xl border border-border-strong bg-card shadow-sm md:block">
-          <table className="w-full text-sm">
+        <div className="hidden overflow-hidden overflow-x-auto rounded-2xl border border-border-strong bg-card shadow-sm md:block">
+          <table className="w-full min-w-[700px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-border-strong bg-muted/70 text-left text-[0.68rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
-                <th scope="col" className="px-5 py-3">Pack</th>
-                <th scope="col" className="px-5 py-3">What&apos;s included</th>
-                <th scope="col" className="whitespace-nowrap px-5 py-3 text-center">{baseLabel ? `Included in ${baseLabel}` : 'Included with'}</th>
-                <th scope="col" className="px-5 py-3 text-right">Price</th>
+              <tr className="border-b border-border-strong bg-accent text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                <th scope="col" className="w-[24%] px-5 py-3">Pack</th>
+                <th scope="col" className="px-5 py-3">What&rsquo;s included</th>
+                <th scope="col" className="w-[18%] whitespace-nowrap px-5 py-3 text-center">
+                  {baseLabel ? `Included in ${baseLabel}` : 'Included with'}
+                </th>
+                <th scope="col" className="w-[14%] px-5 py-3 text-right">Price</th>
               </tr>
             </thead>
-            <tbody>
-              {addons.map((a) => (
-                <tr key={a.id} className="border-b border-border-strong/70 transition-colors last:border-0 hover:bg-muted/40">
-                  <th scope="row" className="px-5 py-4 text-left font-semibold">{a.name}</th>
-                  <td className="px-5 py-4 text-muted-foreground">{a.description}</td>
-                  <td className="px-5 py-4 text-center"><IncludedBadge included={includedIn(a, plans, base)} /></td>
-                  <td className="whitespace-nowrap px-5 py-4 text-right font-bold tabular-nums">{price(a)}</td>
+            <tbody className="divide-y divide-border-strong text-xs sm:text-[13px]">
+              {addons.map((a, i) => (
+                <tr key={a.id} className={cn('transition hover:bg-muted', i % 2 === 0 ? 'bg-card' : 'bg-muted/50')}>
+                  <th scope="row" className="px-5 py-3 font-bold text-foreground">{a.name}</th>
+                  <td className="px-5 py-3 text-muted-foreground">{a.description}</td>
+                  <td className="px-5 py-3 text-center"><IncludedBadge included={includedIn(a, plans, base)} /></td>
+                  <td className="whitespace-nowrap px-5 py-3 text-right font-extrabold text-primary">{price(a)}</td>
                 </tr>
               ))}
             </tbody>
@@ -107,16 +105,16 @@ export function AddOnsSection({ addons, plans }: { addons: PublicAddon[]; plans:
           {addons.map((a) => (
             <li key={a.id} className="rounded-2xl border border-border-strong bg-card p-4 shadow-sm">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-semibold">{a.name}</p>
-                <p className="shrink-0 font-bold tabular-nums">{price(a)}</p>
+                <p className="font-bold text-foreground">{a.name}</p>
+                <p className="shrink-0 font-extrabold text-primary">{price(a)}</p>
               </div>
-              {a.description && <p className="mt-1.5 text-sm leading-snug text-muted-foreground">{a.description}</p>}
+              {a.description && <p className="mt-1.5 text-xs leading-snug text-muted-foreground">{a.description}</p>}
               <div className="mt-3"><IncludedBadge included={includedIn(a, plans, base)} context={baseLabel} /></div>
             </li>
           ))}
         </ul>
 
-        <p className="mt-3 px-1 text-xs leading-relaxed text-muted-foreground">{FOOTNOTE}</p>
+        <p className="mt-3.5 text-xs text-muted-foreground">{FOOTNOTE}</p>
       </div>
     </Reveal>
   )

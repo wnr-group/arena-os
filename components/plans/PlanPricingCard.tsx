@@ -23,7 +23,10 @@ export function PlanPricingCard({
   heading,
   bullets,
   emptyText = 'Add card points to describe what this plan includes.',
-  badge = 'Most popular',
+  badge = 'Most Popular',
+  maxBullets,
+  clampDescription = false,
+  more,
   footer,
   className,
   cardRef,
@@ -42,6 +45,12 @@ export function PlanPricingCard({
   bullets: string[]
   emptyText?: string
   badge?: string
+  /** Show only the first N points; the rest belong in `more` (a "view full details" control). */
+  maxBullets?: number
+  /** Cut the description to two lines; the full text belongs in `more`. */
+  clampDescription?: boolean
+  /** Rendered under the points, e.g. the button that opens the full-details dialog. */
+  more?: React.ReactNode
   footer?: React.ReactNode
   className?: string
   cardRef?: string
@@ -49,69 +58,79 @@ export function PlanPricingCard({
   const monthly = Number(monthlyPrice) || 0
   const yearly = Number(annualPrice) || 0
   const shown = billing === 'annual' && yearly > 0 ? yearly / 12 : monthly
+  const visible = maxBullets ? bullets.slice(0, maxBullets) : bullets
 
   return (
     <div
       data-plan-card={cardRef}
       className={cn(
-        'relative flex h-full flex-col rounded-2xl border p-6 transition-shadow',
+        'relative flex h-full flex-col rounded-2xl p-6 transition-all duration-200',
         popular
-          ? 'border-[#6a2240] bg-gradient-to-b from-[#561a33] to-[#35101f] text-white shadow-xl shadow-primary/20'
-          : 'border-border-strong bg-card text-foreground shadow-sm',
+          ? 'border border-[#6a2240] bg-gradient-to-b from-[#561a33] to-[#35101f] text-white shadow-xl shadow-primary/20'
+          : 'border border-border-strong bg-card text-foreground shadow-sm hover:border-primary/40',
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="text-xl font-bold tracking-tight">{name.trim() || 'Untitled plan'}</h3>
+      <div className="mb-2 flex min-h-[24px] items-center justify-between gap-2">
+        <h3 className="text-lg font-extrabold tracking-tight">{name.trim() || 'Untitled plan'}</h3>
         {popular && (
-          <span className="shrink-0 rounded-md bg-[#e3b565] px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide text-[#34122a]">
+          <span className="inline-flex shrink-0 items-center rounded-full bg-[#e3b565] px-2.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider text-[#34122a]">
             {badge}
           </span>
         )}
       </div>
-      <p className={cn('mt-2 min-h-[2.5rem] text-sm leading-snug', popular ? 'text-white/75' : 'text-muted-foreground')}>
+      <p
+        className={cn(
+          'min-h-[34px] text-xs leading-relaxed',
+          clampDescription && 'line-clamp-2',
+          popular ? 'text-white/75' : 'text-muted-foreground',
+        )}
+      >
         {description?.trim() || ' '}
       </p>
 
-      <div className="mt-4 flex items-baseline gap-1">
-        <span className="text-4xl font-extrabold tracking-tight tabular-nums">{whole(shown, currency)}</span>
-        <span className={cn('text-sm', popular ? 'text-white/70' : 'text-muted-foreground')}>/mo</span>
-      </div>
-      <p className={cn('mt-1 h-4 text-xs', popular ? 'text-[#e3b565]' : 'text-muted-foreground')}>
-        {billing === 'annual'
-          ? yearly > 0
-            ? `Billed ${whole(yearly, currency)} yearly`
-            : ''
-          : yearly > 0
-            ? `${whole(yearly / 12, currency)}/mo billed annually`
-            : ''}
-      </p>
-
-      <div className={cn('my-5 border-t', popular ? 'border-white/15' : 'border-border-strong')} />
-
-      {(heading?.trim() || inheritsFrom) && (
-        <p className={cn('mb-3 text-[13px] font-extrabold uppercase tracking-[0.06em]', popular ? 'text-[#e3b565]' : 'text-primary')}>
-          {heading?.trim() || `Everything in ${inheritsFrom}, plus`}
+      <div className={cn('mt-4 border-b pb-5', popular ? 'border-white/15' : 'border-border-strong')}>
+        <div className="flex items-baseline gap-1">
+          <span className="text-3xl font-extrabold tracking-tight tabular-nums">{whole(shown, currency)}</span>
+          <span className={cn('text-xs font-semibold', popular ? 'text-white/75' : 'text-muted-foreground')}>/mo</span>
+        </div>
+        <p className={cn('mt-1 h-4 text-[11px] font-medium', popular ? 'text-[#e3b565]' : 'text-muted-foreground')}>
+          {billing === 'annual'
+            ? yearly > 0
+              ? `Billed ${whole(yearly, currency)} yearly`
+              : ''
+            : yearly > 0
+              ? `${whole(yearly / 12, currency)}/mo billed annually`
+              : ''}
         </p>
-      )}
-      {bullets.length === 0 ? (
-        <p className={cn('text-sm', popular ? 'text-white/60' : 'text-muted-foreground')}>{emptyText}</p>
-      ) : (
-        <ul className="space-y-3 text-sm">
-          {bullets.map((b, i) => (
-            <li key={`${i}-${b}`} className="flex items-start gap-2.5">
-              {popular ? (
-                <CheckCircle2 size={16} aria-hidden className="mt-0.5 shrink-0 text-[#e3b565]" />
-              ) : (
-                <Check size={16} aria-hidden className="mt-0.5 shrink-0 text-muted-foreground" />
-              )}
-              <span className={cn('leading-snug', popular && 'font-medium')}>{b}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      </div>
 
-      {footer && <div className="mt-auto pt-6">{footer}</div>}
+      <div className="mt-5 flex-1">
+        {(heading?.trim() || inheritsFrom) && (
+          <p className={cn('mb-2.5 text-[11px] font-extrabold uppercase tracking-wider', popular ? 'text-[#e3b565]' : 'text-primary')}>
+            {heading?.trim() || `Everything in ${inheritsFrom}, plus`}
+          </p>
+        )}
+        {bullets.length === 0 ? (
+          <p className={cn('text-xs', popular ? 'text-white/60' : 'text-muted-foreground')}>{emptyText}</p>
+        ) : (
+          <ul className={cn('space-y-2.5 text-[12px] leading-snug', popular ? 'text-white/95' : 'text-foreground')}>
+            {visible.map((b, i) => (
+              <li key={`${i}-${b}`} className="flex items-start gap-2">
+                {popular ? (
+                  <CheckCircle2 size={14} aria-hidden className="mt-0.5 shrink-0 text-[#e3b565]" />
+                ) : (
+                  <Check size={14} aria-hidden className="mt-0.5 shrink-0 text-primary" />
+                )}
+                <span>{b}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {more && <div className="mt-3">{more}</div>}
+      </div>
+
+      {footer && <div className="mt-5">{footer}</div>}
     </div>
   )
 }
@@ -131,10 +150,10 @@ export function PlanCardButton({
   popular?: boolean
 }) {
   const cls = cn(
-    'flex w-full items-center justify-center rounded-lg border px-4 py-3 text-sm font-semibold transition-colors',
+    'flex w-full cursor-pointer items-center justify-center rounded-xl border py-2.5 text-xs transition',
     popular
-      ? 'border-[#d4b05a] bg-gradient-to-b from-[#d9b867] to-[#c9a24c] text-[#34122a] hover:from-[#e3c576] hover:to-[#d4b05a]'
-      : 'border-[#e3d3d0] bg-[#faf6f2] text-primary hover:bg-[#f4ece6]',
+      ? 'border-[#d4b05a] bg-gradient-to-b from-[#d9b867] to-[#c9a24c] font-extrabold text-[#34122a] hover:from-[#e3c576] hover:to-[#d4b05a]'
+      : 'border-primary/25 bg-muted font-bold text-primary hover:border-primary hover:bg-primary hover:text-white',
   )
   if (!href) return <span className={cls}>{label}</span>
   return href.startsWith('/') ? (

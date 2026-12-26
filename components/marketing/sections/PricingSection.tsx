@@ -2,14 +2,14 @@
 
 import { featureLabel } from '@/lib/platform/features/registry'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { BadgeIndianRupee, ChevronLeft, ChevronRight, Layers, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import type { PublicPlan, PublicEntitlementValue } from '@/lib/platform/plans/public'
-import { PlanCardButton, PlanPricingCard } from '@/components/plans/PlanPricingCard'
 import type { PublicAddon } from '@/lib/platform/plans/addons'
+import { PlanCardButton, PlanPricingCard } from '@/components/plans/PlanPricingCard'
+import { PlanDetailsDialog } from '@/components/plans/PlanDetailsDialog'
 import { AddOnsSection } from './AddOnsSection'
 import { Reveal } from '../ui/Reveal'
-import { SectionHeading } from '../ui/SectionHeading'
 
 const LIMITS: [string, string][] = [
   ['max_branches', 'branches'],
@@ -47,10 +47,21 @@ function featureRows(ent: Record<string, PublicEntitlementValue>) {
   return rows
 }
 
+/** Cards show this many points; a longer list continues in the details dialog. */
+const MAX_CARD_POINTS = 5
+/** About two lines of card description; a longer one is cut and read in full in the dialog. */
+const DESCRIPTION_CHARS = 85
+
+const VALUE_PILLS = [
+  { icon: Layers, label: 'Zero Per-Station Tax', tone: 'text-primary' },
+  { icon: BadgeIndianRupee, label: '0% Commission Bookings', tone: 'text-mint' },
+  { icon: Sparkles, label: 'All Features Included', tone: 'text-primary' },
+]
+
 export function PricingSection({ plans, addons = [] }: { plans: PublicPlan[]; addons?: PublicAddon[] }) {
   const [annual, setAnnual] = useState(false)
 
-  // Sideways scrolling: arrows appear only in the directions that still have cards to reveal.
+  // Four cards fill the row; any further plans scroll sideways, with prev/next buttons under the cards.
   const scroller = useRef<HTMLDivElement>(null)
   const [canLeft, setCanLeft] = useState(false)
   const [canRight, setCanRight] = useState(false)
@@ -73,7 +84,7 @@ export function PricingSection({ plans, addons = [] }: { plans: PublicPlan[]; ad
     const el = scroller.current
     if (!el) return
     const card = el.querySelector<HTMLElement>('[data-plan-card]')
-    el.scrollBy({ left: dir * ((card?.offsetWidth ?? 320) + 24), behavior: 'smooth' })
+    el.scrollBy({ left: dir * ((card?.offsetWidth ?? 280) + 20), behavior: 'smooth' })
   }
 
   const popularId =
@@ -88,36 +99,36 @@ export function PricingSection({ plans, addons = [] }: { plans: PublicPlan[]; ad
   )
 
   return (
-    <section id="pricing" className="scroll-mt-16 bg-muted py-20 sm:py-28">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <SectionHeading
-          eyebrow="Pricing"
-          title={
-            <>
-              Simple plans that <span className="mk-gradient-text">grow with you.</span>
-            </>
-          }
-          subtitle="Pick a plan, claim your subdomain and start taking bookings."
-        />
+    <section id="pricing" className="relative scroll-mt-16 overflow-hidden border-t border-border-strong bg-muted py-16 sm:py-20">
+      <div className="mx-auto max-w-[1160px] px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto mb-8 max-w-5xl text-center">
+          <Reveal>
+            <span className="inline-flex items-center rounded-full border border-primary/30 bg-accent px-4 py-1.5 text-[11px] font-extrabold uppercase tracking-widest text-primary shadow-xs">
+              Transparent Pricing
+            </span>
+          </Reveal>
+          <Reveal delay={80}>
+            <h2 className="mt-5 text-2xl font-extrabold leading-[1.18] tracking-tight text-foreground sm:text-3xl lg:text-[34px] xl:text-[36px]">
+              Simple plans that <span className="mk-gradient-text">pay for themselves</span> in 7 days
+            </h2>
+          </Reveal>
+          <Reveal delay={160}>
+            <p className="mt-4 text-xs font-medium leading-relaxed text-muted-foreground sm:text-sm">
+              All prices per branch / month (excl. 18% GST) &middot; Zero setup fees &middot; No credit card required &middot; 14-day
+              full-access free trial
+            </p>
+          </Reveal>
 
-        {plans.length > 0 && (
-          <Reveal delay={200}>
-            <div className="mt-10 flex items-center justify-center">
+          {plans.length > 0 && (
+            <Reveal delay={220}>
               <div
                 role="group"
                 aria-label="Billing period"
-                className="relative inline-grid grid-cols-2 rounded-full border border-border-strong bg-card p-1 text-sm font-semibold shadow-sm"
+                className="mt-7 inline-flex items-center rounded-full border border-primary/25 bg-card p-1 shadow-sm"
               >
-                <span
-                  aria-hidden
-                  className={cn(
-                    'absolute inset-y-1 w-[calc(50%-0.25rem)] rounded-full bg-primary shadow transition-transform duration-300 ease-out',
-                    annual ? 'translate-x-full' : 'translate-x-0',
-                  )}
-                />
                 {[
                   { label: 'Monthly', value: false },
-                  { label: 'Yearly', value: true },
+                  { label: 'Annual', value: true },
                 ].map((o) => (
                   <button
                     key={o.label}
@@ -125,15 +136,15 @@ export function PricingSection({ plans, addons = [] }: { plans: PublicPlan[]; ad
                     aria-pressed={annual === o.value}
                     onClick={() => setAnnual(o.value)}
                     className={cn(
-                      'relative z-10 rounded-full px-6 py-2 transition-colors',
-                      annual === o.value ? 'text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                      'inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2 text-xs font-bold transition-all duration-200 sm:text-[13px]',
+                      annual === o.value ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                     )}
                   >
                     {o.label}
                     {o.value && maxSaving > 0 && (
                       <span
                         className={cn(
-                          'ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold',
+                          'rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase leading-none tracking-wider',
                           annual ? 'bg-white/20 text-white' : 'bg-mint-bg text-mint',
                         )}
                       >
@@ -143,9 +154,20 @@ export function PricingSection({ plans, addons = [] }: { plans: PublicPlan[]; ad
                   </button>
                 ))}
               </div>
-            </div>
-          </Reveal>
-        )}
+            </Reveal>
+          )}
+        </div>
+
+        <Reveal delay={260}>
+          <div className="mb-10 flex flex-wrap items-center justify-center gap-3">
+            {VALUE_PILLS.map(({ icon: Icon, label, tone }) => (
+              <span key={label} className="inline-flex items-center gap-2 rounded-full border border-border-strong bg-card px-4 py-2 text-xs font-medium text-muted-foreground">
+                <Icon size={14} aria-hidden className={cn('shrink-0', tone)} />
+                {label}
+              </span>
+            ))}
+          </div>
+        </Reveal>
 
         {plans.length === 0 ? (
           <Reveal>
@@ -155,31 +177,13 @@ export function PricingSection({ plans, addons = [] }: { plans: PublicPlan[]; ad
             </div>
           </Reveal>
         ) : (
-          // One horizontal row: every plan side by side, swiped or scrolled sideways when they don't all fit.
-          // The vertical padding leaves room for the "Most popular" badge, hover lift and the popular card's scale.
-          <div className="relative mt-8">
-            {(['left', 'right'] as const).map((side) => {
-              const show = side === 'left' ? canLeft : canRight
-              const Icon = side === 'left' ? ChevronLeft : ChevronRight
-              return (
-                <button
-                  key={side}
-                  type="button"
-                  aria-label={side === 'left' ? 'Previous plans' : 'Next plans'}
-                  onClick={() => scrollByCard(side === 'left' ? -1 : 1)}
-                  tabIndex={show ? 0 : -1}
-                  className={cn(
-                    'absolute top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-border-strong bg-card text-foreground shadow-lg transition hover:bg-primary hover:text-primary-foreground',
-                    side === 'left' ? 'left-0 sm:left-2' : 'right-0 sm:right-2',
-                    show ? 'opacity-100' : 'pointer-events-none opacity-0',
-                  )}
-                >
-                  <Icon size={20} />
-                </button>
-              )
-            })}
-          <div ref={scroller} onScroll={syncArrows} className="-mx-4 overflow-x-auto px-4 pb-8 pt-8 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden">
-            <div className="mx-auto flex w-max snap-x snap-mandatory items-stretch gap-6">
+          <div className="relative">
+            <div
+              ref={scroller}
+              onScroll={syncArrows}
+              className="-mx-2 snap-x snap-mandatory overflow-x-auto px-2 pb-6 pt-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              <div className={cn('flex items-stretch gap-5', plans.length < 4 && 'justify-center')}>
             {plans.map((plan, i) => {
               const popular = plan.isPopular || (!plans.some((p) => p.isPopular) && plan.id === popularId)
               // Written card points win; otherwise fall back to the derived list of what the plan switches on.
@@ -189,9 +193,16 @@ export function PricingSection({ plans, addons = [] }: { plans: PublicPlan[]; ad
                   : featureRows(plan.entitlements)
                       .filter((r) => r.on)
                       .map((r) => r.label)
+              const href = plan.ctaUrl ?? `/signup?plan=${plan.id}`
+              const inheritsFrom = plan.highlights.length > 0 ? plan.inheritsFrom : null
+              const overflows = bullets.length > MAX_CARD_POINTS || (plan.description?.trim().length ?? 0) > DESCRIPTION_CHARS
 
               return (
-                <Reveal key={plan.id} delay={i * 110} className="flex w-[19rem] shrink-0 snap-center sm:w-[21rem]">
+                <Reveal
+                  key={plan.id}
+                  delay={i * 110}
+                  className="mk-plan-slot flex shrink-0 snap-start"
+                >
                   <PlanPricingCard
                     cardRef=""
                     name={plan.name}
@@ -201,21 +212,60 @@ export function PricingSection({ plans, addons = [] }: { plans: PublicPlan[]; ad
                     currency={plan.currency}
                     billing={annual ? 'annual' : 'monthly'}
                     popular={popular}
-                    inheritsFrom={plan.highlights.length > 0 ? plan.inheritsFrom : null}
+                    inheritsFrom={inheritsFrom}
                     heading={plan.highlightsHeading}
                     bullets={bullets}
-                    footer={
-                      plan.ctaLabel ? (
-                        <PlanCardButton label={plan.ctaLabel} href={plan.ctaUrl ?? `/signup?plan=${plan.id}`} popular={popular} />
+                    maxBullets={MAX_CARD_POINTS}
+                    clampDescription
+                    more={
+                      overflows ? (
+                        <PlanDetailsDialog
+                          plan={{
+                            name: plan.name,
+                            description: plan.description,
+                            monthlyPrice: plan.monthlyPrice,
+                            annualPrice: plan.annualPrice,
+                            currency: plan.currency,
+                            billing: annual ? 'annual' : 'monthly',
+                            popular,
+                            inheritsFrom,
+                            heading: plan.highlightsHeading,
+                            highlights: bullets,
+                            entitlements: plan.entitlements,
+                            ctaLabel: plan.ctaLabel,
+                            ctaHref: href,
+                          }}
+                        />
                       ) : undefined
                     }
-                    className="w-full transition duration-300 hover:-translate-y-1"
+                    footer={plan.ctaLabel ? <PlanCardButton label={plan.ctaLabel} href={href} popular={popular} /> : undefined}
+                    className="w-full hover:-translate-y-1"
                   />
                 </Reveal>
               )
             })}
+              </div>
             </div>
-          </div>
+            {(canLeft || canRight) && (
+              <div className="mt-1 flex items-center justify-center gap-3">
+                {(['left', 'right'] as const).map((side) => {
+                  const enabled = side === 'left' ? canLeft : canRight
+                  const Icon = side === 'left' ? ChevronLeft : ChevronRight
+                  return (
+                    <button
+                      key={side}
+                      type="button"
+                      aria-label={side === 'left' ? 'Previous plans' : 'Next plans'}
+                      onClick={() => scrollByCard(side === 'left' ? -1 : 1)}
+                      disabled={!enabled}
+                      className="flex size-10 items-center justify-center rounded-full border border-border-strong bg-card text-foreground shadow-sm transition hover:bg-primary hover:text-primary-foreground disabled:pointer-events-none disabled:opacity-35"
+                    >
+                      <Icon size={18} />
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </div>
         )}
 

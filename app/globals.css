@@ -972,3 +972,34 @@ html:has(.marketing-root) {
     background: var(--accent);
   }
 }
+
+/* Plan-details dialog (components/plans/PlanDetailsDialog.tsx). */
+@keyframes mkDialogFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes mkDialogPop {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mk-dialog-backdrop { animation: mkDialogFade 0.2s ease-out; }
+  .mk-dialog-panel { animation: mkDialogPop 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+}
+
+/* Pricing cards (components/marketing/sections/PricingSection.tsx): four fill the
+ * row exactly (4 cards + 3 × 1.25rem gaps); narrower screens keep a readable fixed
+ * width and scroll sideways. Plain CSS so the calc() can't be mangled by a utility. */
+.mk-plan-slot {
+  width: 17.5rem;
+}
+@media (min-width: 640px) {
+  .mk-plan-slot {
+    width: 19rem;
+  }
+}
+@media (min-width: 960px) {
+  .mk-plan-slot {
+    width: calc((100% - 3.75rem) / 4);
+  }
+}
