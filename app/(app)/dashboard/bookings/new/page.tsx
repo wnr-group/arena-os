@@ -1,3 +1,4 @@
+import { gatePage } from '@/lib/platform/feature-gate'
 import { and, eq } from 'drizzle-orm'
 import { getActiveContext } from '@/lib/tenant/context'
 import { sweepTenantHolds } from '@/lib/booking/payment-hold'
@@ -23,6 +24,7 @@ export default async function NewBookingPage({
 }: {
   searchParams: Promise<{ date?: string; resourceTypeId?: string; resourceId?: string; tab?: string }>
 }) {
+  await gatePage('module.bookings')
   const ctx = await getActiveContext()
   if (!ctx) return null
   // Release lapsed unpaid online holds so the calendar/availability never shows a dead slot as taken.

@@ -33,11 +33,15 @@ import { SignupWizard } from '@/components/signup/SignupWizard'
  * public reader — so the page's first paint already has the real prices and the
  * browser never has to be trusted with them.
  */
-export default async function SignupPage() {
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
   const slug = await currentTenantSlug()
   if (slug) notFound()
 
   const plans = await listPublicPlans()
+  // ?plan=<id> from a pricing card pre-selects that plan. Only a convenience:
+  // an unknown or retired id is ignored, and the action re-validates the plan.
+  const { plan: requestedPlan } = await searchParams
+  const initialPlanId = plans.find((p) => p.id === requestedPlan)?.id
   const domain = rootDomain()
   const viewer = await getMarketingViewer()
 
@@ -57,7 +61,7 @@ export default async function SignupPage() {
             </p>
           </div>
 
-          <SignupWizard plans={plans} domain={domain} />
+          <SignupWizard plans={plans} domain={domain} initialPlanId={initialPlanId} />
         </div>
       </main>
 

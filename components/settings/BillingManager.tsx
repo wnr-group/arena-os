@@ -21,6 +21,7 @@ import {
 import { useConfirm } from '@/components/ui/ConfirmDialog'
 import { PlatformInvoiceList } from './PlatformInvoiceList'
 import { money } from '@/lib/format'
+import { featureLabel, limitSentence } from '@/lib/platform/features/registry'
 
 /**
  * The owner billing portal (M16 #5).
@@ -50,7 +51,15 @@ type Limit = {
   denied: boolean
   deniedReason: 'no_plan' | 'missing' | 'malformed' | null
 }
-type ModuleFlag = { key: string; label: string; enabled: boolean }
+type ModuleFlag = {
+  key: string
+  label: string
+  enabled: boolean
+  description: string | null
+  group: string | null
+  origin: 'universal' | 'inherited' | 'plan' | null
+  availableOn: string | null
+}
 type Plan = {
   id: string
   name: string
@@ -60,6 +69,7 @@ type Plan = {
   monthlyAvailable: boolean
   annualAvailable: boolean
   entitlements: Record<string, number | boolean | string | null>
+  highlights: string[]
   isCurrent: boolean
 }
 type Subscription = {
@@ -404,27 +414,7 @@ export function BillingManager({
             <LimitBar key={l.key} limit={l} />
           ))}
 
-          {modules.length > 0 && (
-            <div className="border-t pt-4">
-              <p className="text-xs font-medium text-muted-foreground">Modules</p>
-              <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
-                {modules.map((m) => (
-                  <li key={m.key} className="flex items-center justify-between text-sm">
-                    <span>{m.label}</span>
-                    <span
-                      className={
-                        m.enabled
-                          ? 'text-xs font-medium text-emerald-600 dark:text-emerald-400'
-                          : 'text-xs text-muted-foreground'
-                      }
-                    >
-                      {m.enabled ? 'Enabled' : 'Disabled'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {modules.length > 0 && <ModuleList modules={modules} />}
 
           {modules.length === 0 && limits.every((l) => l.denied) && (
             <p className="text-sm text-muted-foreground">
@@ -554,6 +544,56 @@ function LimitBar({ limit }: { limit: Limit }) {
   )
 }
 
+/**
+ * The modules, grouped the way the admin catalogue groups them. A module the
+ * plan lacks says which plan would unlock it, so "what do I get by upgrading"
+ * is answered where the owner is already looking. Display only: the guard,
+ * not this list, decides access.
+ */
+function ModuleList({ modules }: { modules: ModuleFlag[] }) {
+  const groups = new Map<string, ModuleFlag[]>()
+  for (const m of modules) {
+    const g = m.group ?? 'Other'
+    groups.set(g, [...(groups.get(g) ?? []), m])
+  }
+  return (
+    <div className="space-y-4 border-t pt-4">
+      {[...groups].map(([group, items]) => (
+        <div key={group}>
+          <p className="text-xs font-medium text-muted-foreground">{group}</p>
+          <ul className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+            {items.map((m) => (
+              <li key={m.key} className="flex items-start justify-between gap-3 text-sm">
+                <span>
+                  <span className={m.enabled ? '' : 'text-muted-foreground'}>{m.label}</span>
+                  {m.description && (
+                    <span className="block text-xs text-muted-foreground">{m.description}</span>
+                  )}
+                </span>
+                <span
+                  className={
+                    m.enabled
+                      ? 'shrink-0 text-xs font-medium text-emerald-600 dark:text-emerald-400'
+                      : 'shrink-0 text-xs text-muted-foreground'
+                  }
+                >
+                  {m.enabled
+                    ? m.origin === 'universal'
+                      ? 'Included with every plan'
+                      : 'Included'
+                    : m.availableOn
+                      ? `Available on ${m.availableOn}`
+                      : 'Not included'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** A plan in the grid, with the headline entitlements that justify its price. */
 function PlanCard({
   plan,
@@ -608,18 +648,13 @@ function PlanCard({
       </p>
 
       <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
-        {limitKeys.map((k) => {
-          const v = plan.entitlements[k]
-          const noun = k.replace(/^max_/, '').replace(/_/g, ' ')
-          return (
-            <li key={k}>
-              {v === null ? `Unlimited ${noun}` : `${String(v)} ${noun}`}
-            </li>
-          )
-        })}
-        {moduleKeys.map((k) => (
-          <li key={k}>{k.replace(/^module\./, '').replace(/_/g, ' ')} included</li>
+        {limitKeys.map((k) => (
+          <li key={k}>{limitSentence(k, plan.entitlements[k]) ?? featureLabel(k)}</li>
         ))}
+        {plan.highlights.length > 0
+          ? plan.highlights.map((h) => <li key={h}>{h}</li>)
+          : moduleKeys.slice(0, 6).map((k) => <li key={k}>{featureLabel(k)}</li>)}
+        {plan.highlights.length === 0 && moduleKeys.length > 6 && <li>+ {moduleKeys.length - 6} more included</li>}
       </ul>
 
       <button

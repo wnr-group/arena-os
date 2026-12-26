@@ -1,21 +1,13 @@
 'use client'
 
+import { featureLabel } from '@/lib/platform/features/registry'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Minus } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
-import { formatMoney } from '@/lib/format'
 import type { PublicPlan, PublicEntitlementValue } from '@/lib/platform/plans/public'
+import { PlanCardButton, PlanPricingCard } from '@/components/plans/PlanPricingCard'
 import { Reveal } from '../ui/Reveal'
 import { SectionHeading } from '../ui/SectionHeading'
-
-/** Included on every plan — these are not plan-gated (only the module.* keys below are). */
-const ALWAYS_INCLUDED = [
-  'Bookings, walk-ins & GST invoicing',
-  'Online storefront & website builder',
-  'Kitchen, orders & table service',
-  'Customers, memberships & loyalty',
-  'Reports & analytics',
-]
 
 const LIMITS: [string, string][] = [
   ['max_branches', 'branches'],
@@ -34,17 +26,7 @@ const MODULES: Record<string, string> = {
  * are open to every plan, so a stale `module.reports: false` must not render as
  * a missing feature on the pricing cards.
  */
-const RETIRED_KEYS = new Set(['module.reports'])
-
-/** Whole-rupee price for display ("₹2,999") — the plan cards don't need paise. */
-function wholeMoney(amount: number, currency: string) {
-  return formatMoney(Math.round(amount), currency).replace(/\.00$/, '')
-}
-
-function prettyKey(key: string) {
-  const s = key.replace(/^module\./, '').replace(/[_.]/g, ' ')
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
+const RETIRED_KEYS = new Set<string>()
 
 /** A plan's entitlements as display rows. Unknown keys are shown, not dropped. */
 function featureRows(ent: Record<string, PublicEntitlementValue>) {
@@ -58,7 +40,7 @@ function featureRows(ent: Record<string, PublicEntitlementValue>) {
     if (RETIRED_KEYS.has(key)) continue
     if (!key.startsWith('module.') && !(key in MODULES)) continue
     if (typeof value !== 'boolean') continue
-    rows.push({ label: MODULES[key] ?? prettyKey(key), on: value })
+    rows.push({ label: MODULES[key] ?? featureLabel(key), on: value })
   }
   return rows
 }
@@ -197,63 +179,36 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
           <div ref={scroller} onScroll={syncArrows} className="-mx-4 overflow-x-auto px-4 pb-8 pt-8 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden">
             <div className="mx-auto flex w-max snap-x snap-mandatory items-stretch gap-6">
             {plans.map((plan, i) => {
-              const popular = plan.id === popularId
-              const monthly = Number(plan.monthlyPrice)
-              const yearly = Number(plan.annualPrice)
-              const shown = annual ? yearly / 12 : monthly
-              const rows = featureRows(plan.entitlements)
+              const popular = plan.isPopular || (!plans.some((p) => p.isPopular) && plan.id === popularId)
+              // Written card points win; otherwise fall back to the derived list of what the plan switches on.
+              const bullets =
+                plan.highlights.length > 0
+                  ? plan.highlights
+                  : featureRows(plan.entitlements)
+                      .filter((r) => r.on)
+                      .map((r) => r.label)
 
               return (
                 <Reveal key={plan.id} delay={i * 110} className="flex w-[19rem] shrink-0 snap-center sm:w-[21rem]">
-                  <div
-                    data-plan-card
-                    className={cn(
-                      'relative flex w-full flex-1 flex-col rounded-3xl border p-7 transition duration-300 hover:-translate-y-1',
-                      popular
-                        ? 'border-2 border-[#e3b565] bg-gradient-to-b from-[#fceef1] via-white to-[#fff4de] shadow-xl shadow-primary/15'
-                        : 'border-border-strong bg-card shadow-sm hover:shadow-xl hover:shadow-primary/10',
-                    )}
-                  >
-                    {popular && (
-                      <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#d49a3a] to-[#e3b565] px-4 py-1 text-xs font-extrabold uppercase tracking-wide text-[#34122a] shadow">
-                        Most popular
-                      </span>
-                    )}
-                    <h3 className="text-lg font-bold">{plan.name}</h3>
-                    <div className="mt-4 flex items-baseline gap-1">
-                      <span className="text-3xl font-extrabold tracking-tight">{wholeMoney(shown, plan.currency)}</span>
-                      <span className="text-sm text-muted-foreground">/mo</span>
-                    </div>
-                    <p className="mt-1 h-5 text-xs text-muted-foreground">
-                      {annual ? `Billed ${wholeMoney(yearly, plan.currency)} yearly` : 'Billed monthly'}
-                    </p>
-
-                    <ul className="mt-6 space-y-3 text-sm">
-                      {rows.map((r) => (
-                        <li
-                          key={r.label}
-                          className={cn(
-                            'flex items-start gap-2.5',
-                            !r.on && 'text-subtle-foreground',
-                          )}
-                        >
-                          {r.on ? (
-                            <Check size={16} strokeWidth={3} className="mt-0.5 text-primary" />
-                          ) : (
-                            <Minus size={16} className="mt-0.5" />
-                          )}
-                          <span className={r.on ? 'font-medium' : 'line-through'}>{r.label}</span>
-                        </li>
-                      ))}
-                      <li className={cn('my-2 border-t', popular ? 'border-[#e3b565]/40' : 'border-border')} aria-hidden />
-                      {ALWAYS_INCLUDED.map((label) => (
-                        <li key={label} className="flex items-start gap-2.5 text-muted-foreground">
-                          <Check size={16} strokeWidth={3} className="mt-0.5 text-mint" />
-                          {label}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  <PlanPricingCard
+                    cardRef=""
+                    name={plan.name}
+                    description={plan.description}
+                    monthlyPrice={plan.monthlyPrice}
+                    annualPrice={plan.annualPrice}
+                    currency={plan.currency}
+                    billing={annual ? 'annual' : 'monthly'}
+                    popular={popular}
+                    inheritsFrom={plan.highlights.length > 0 ? plan.inheritsFrom : null}
+                    heading={plan.highlightsHeading}
+                    bullets={bullets}
+                    footer={
+                      plan.ctaLabel ? (
+                        <PlanCardButton label={plan.ctaLabel} href={plan.ctaUrl ?? `/signup?plan=${plan.id}`} popular={popular} />
+                      ) : undefined
+                    }
+                    className="w-full transition duration-300 hover:-translate-y-1"
+                  />
                 </Reveal>
               )
             })}

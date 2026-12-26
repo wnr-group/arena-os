@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { attendance, memberships } from '@/db/schema'
 import { requireContext, requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { getPrimaryBranch } from '@/lib/attendance/data'
 import { todayInZone, zonedTimeToUtc } from '@/lib/booking/time'
 import { ensureTenantRoster } from '@/lib/roster/ensure'
@@ -14,6 +15,7 @@ import { zodErrorMessage } from '@/lib/utils/errors'
 type Result = { error?: string }
 
 function fail(e: unknown): Result {
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof AuthError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
   return { error: e instanceof Error ? e.message : 'Something went wrong.' }
@@ -30,6 +32,7 @@ async function resolveBranchId(ctx: Awaited<ReturnType<typeof requireContext>>, 
 export async function clockIn(): Promise<Result> {
   try {
     const ctx = await requireContext()
+      await requireEntitlement(ctx, 'module.attendance')
     const workDate = todayInZone(ctx.tenant.timezone)
     const branchId = await resolveBranchId(ctx, ctx.branchId)
 
@@ -68,6 +71,7 @@ export async function clockIn(): Promise<Result> {
 export async function clockOut(): Promise<Result> {
   try {
     const ctx = await requireContext()
+      await requireEntitlement(ctx, 'module.attendance')
     const workDate = todayInZone(ctx.tenant.timezone)
 
     await withUser(ctx.user.id, async (tx) => {
@@ -103,6 +107,7 @@ const correctionInput = z.object({
 export async function managerSaveAttendance(input: z.input<typeof correctionInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.attendance')
     const v = correctionInput.parse(input)
 
     if (v.clockIn && v.clockOut && v.clockOut <= v.clockIn) {
@@ -160,6 +165,7 @@ export async function managerSaveAttendance(input: z.input<typeof correctionInpu
 export async function managerDeleteAttendance(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.attendance')
     await withUser(ctx.user.id, (tx) =>
       tx.delete(attendance).where(and(eq(attendance.id, id), eq(attendance.tenantId, ctx.tenant.id))),
     )

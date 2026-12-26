@@ -64,6 +64,19 @@ export const KNOWN_ENTITLEMENT_KEYS = [
   'module.counter_orders',
 ] as const
 
+
+/**
+ * Sidebar pages that became selectable per plan (migration 0191). The entry
+ * plan carries them; higher tiers inherit them, so only Starter lists them.
+ */
+const ENTRY_SIDEBAR_MODULES = [
+  'module.customers', 'module.reports', 'module.bookings', 'module.sessions', 'module.resources',
+  'module.checkin_scan', 'module.staff', 'module.attendance', 'module.roster', 'module.tasks',
+  'module.performance', 'module.menu', 'module.kitchen', 'module.incoming_orders', 'module.take_order',
+  'module.void_requests', 'module.pricing_offers', 'module.working_hours', 'module.payments_setup',
+  'module.website', 'module.messaging', 'module.memberships',
+] as const
+
 export const DEFAULT_PLANS: readonly PlanSeed[] = [
   {
     name: 'Starter',
@@ -85,6 +98,7 @@ export const DEFAULT_PLANS: readonly PlanSeed[] = [
       'module.tips': false,
       'module.takeaway_delivery': false,
       'module.counter_orders': true,
+      ...Object.fromEntries(ENTRY_SIDEBAR_MODULES.map((k) => [k, true])),
     },
   },
   {

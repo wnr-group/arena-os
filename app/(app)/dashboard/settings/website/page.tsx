@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { listWebsiteSections, getWebsiteSettings, getWebsitePublishedSnapshot } from '@/lib/website/data'
 import { computePublishStatus } from '@/lib/website/status'
@@ -9,6 +10,7 @@ import { WebsiteEditor } from '@/components/settings/website/WebsiteEditor'
 export default async function WebsiteSettingsPage() {
   const ctx = await getActiveContext()
   if (!ctx) return null
+  await requireFeaturePage(ctx, 'module.website')
   if (!isManager(ctx.role)) redirect('/dashboard')
 
   const [sections, settings, published] = await Promise.all([

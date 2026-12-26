@@ -1,7 +1,7 @@
 import 'server-only'
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { ownerDb } from '@/db'
-import { planEntitlements, plans, tenantSubscriptions } from '@/db/schema'
+import { planEntitlements, plans, tenantSubscriptions, universalEntitlements } from '@/db/schema'
 import { requirePlatformAdmin } from '../guard'
 
 /**
@@ -21,6 +21,17 @@ export type AdminPlan = {
   annualPrice: string
   currency: string
   active: boolean
+  code: string | null
+  description: string | null
+  /** Position on the cumulative ladder; null = off the ladder. */
+  tier: number | null
+  trialDays: number
+  isPopular: boolean
+  highlights: string[]
+  highlightsHeading: string | null
+  ctaLabel: string | null
+  ctaUrl: string | null
+  sortOrder: number
   /**
    * The Razorpay Subscription plan backing each billing period (M16 #3, 0080).
    * NOT credentials — a `plan_…` reference is public and appears in the
@@ -33,6 +44,8 @@ export type AdminPlan = {
   gatewayAnnualPlanId: string | null
   /** How many tenants are on this plan, live or not — the "safe to retire?" signal. */
   subscriberCount: number
+  /** Businesses whose subscription is live right now (trialing, active or past due). */
+  liveSubscriberCount: number
   entitlements: { id: string; key: string; value: unknown }[]
 }
 
@@ -47,6 +60,16 @@ export async function listPlans(): Promise<AdminPlan[]> {
       annualPrice: plans.annualPrice,
       currency: plans.currency,
       active: plans.active,
+      code: plans.code,
+      description: plans.description,
+      tier: plans.tier,
+      trialDays: plans.trialDays,
+      isPopular: plans.isPopular,
+      highlights: plans.highlights,
+      highlightsHeading: plans.highlightsHeading,
+      ctaLabel: plans.ctaLabel,
+      ctaUrl: plans.ctaUrl,
+      sortOrder: plans.sortOrder,
       gateway: plans.gateway,
       gatewayMonthlyPlanId: plans.gatewayMonthlyPlanId,
       gatewayAnnualPlanId: plans.gatewayAnnualPlanId,
@@ -72,21 +95,41 @@ export async function listPlans(): Promise<AdminPlan[]> {
     .orderBy(asc(planEntitlements.key))
 
   const subs = await ownerDb
-    .select({ planId: tenantSubscriptions.planId })
+    .select({ planId: tenantSubscriptions.planId, status: tenantSubscriptions.status })
     .from(tenantSubscriptions)
 
   const counts = new Map<string, number>()
-  for (const s of subs) counts.set(s.planId, (counts.get(s.planId) ?? 0) + 1)
+  const liveCounts = new Map<string, number>()
+  for (const s of subs) {
+    counts.set(s.planId, (counts.get(s.planId) ?? 0) + 1)
+    if (s.status === 'trialing' || s.status === 'active' || s.status === 'past_due') {
+      liveCounts.set(s.planId, (liveCounts.get(s.planId) ?? 0) + 1)
+    }
+  }
 
   return rows
     .map((p) => ({
       ...p,
       subscriberCount: counts.get(p.id) ?? 0,
+      liveSubscriberCount: liveCounts.get(p.id) ?? 0,
       entitlements: ents
         .filter((e) => e.planId === p.id)
         .map(({ id, key, value }) => ({ id, key, value })),
     }))
-    .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
+    // The ladder first, lowest tier up; then plans off the ladder; retired last.
+    .sort(
+      (a, b) =>
+        Number(b.active) - Number(a.active) ||
+        (a.tier ?? Infinity) - (b.tier ?? Infinity) ||
+        a.name.localeCompare(b.name),
+    )
+}
+
+/** The universal module keys, for the plan editor and the universal-features page. */
+export async function listUniversalFeatureKeys(): Promise<string[]> {
+  await requirePlatformAdmin()
+  const rows = await ownerDb.select({ key: universalEntitlements.key }).from(universalEntitlements)
+  return rows.map((r) => r.key)
 }
 
 /** One plan with its entitlements, or null. */

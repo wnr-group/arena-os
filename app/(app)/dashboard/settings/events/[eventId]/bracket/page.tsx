@@ -9,7 +9,7 @@ import { getEventCheckInCounts } from '@/lib/events/check-in'
 import { EVENT_STATUS_LABELS, TOURNAMENT_FORMAT_LABELS } from '@/lib/events/types'
 import { formatEventWindow } from '@/lib/events/format'
 import { EventBracketBoard } from '@/components/events/EventBracketBoard'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 
 /**
  * The staff bracket board for one event (M15 #6).
@@ -34,7 +34,7 @@ export default async function EventBracketPage({
   if (!ctx) return null
   if (!isManager(ctx.role)) redirect('/dashboard')
   // Presentation only — the actions/readers enforce the plan module themselves.
-  if (!(await hasEntitlement(ctx, 'module.events'))) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'module.events')
 
   const { eventId } = await params
   const event = await getEvent(ctx, eventId)

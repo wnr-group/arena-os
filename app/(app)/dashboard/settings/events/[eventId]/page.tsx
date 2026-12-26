@@ -12,7 +12,7 @@ import { formatMoney } from '@/lib/format'
 import { getEventCheckInCounts } from '@/lib/events/check-in'
 import { EventEntrantsTable } from '@/components/events/EventEntrantsTable'
 import { EventCheckInPanel } from '@/components/events/EventCheckInPanel'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 
 /**
  * The entrants for one event (M15 #3) — the venue's door list.
@@ -37,7 +37,7 @@ export default async function EventEntrantsPage({
   if (!ctx) return null
   if (!isManager(ctx.role)) redirect('/dashboard')
   // Presentation only — the actions/readers enforce the plan module themselves.
-  if (!(await hasEntitlement(ctx, 'module.events'))) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'module.events')
 
   const { eventId } = await params
   const event = await getEvent(ctx, eventId)

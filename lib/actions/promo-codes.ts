@@ -6,12 +6,14 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { promoCodes } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { normalizePromoCode } from '@/lib/billing/promo'
 import { zodErrorMessage, pgError } from '@/lib/utils/errors'
 
 type Result = { error?: string }
 
 function fail(e: unknown): Result {
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof AuthError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
 
@@ -85,6 +87,7 @@ const promoInput = z
 export async function upsertPromoCode(input: z.input<typeof promoInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.pricing_offers')
     const v = promoInput.parse(input)
 
     const code = normalizePromoCode(v.code)
@@ -126,6 +129,7 @@ export async function upsertPromoCode(input: z.input<typeof promoInput>): Promis
 export async function setPromoCodeActive(id: string, isActive: boolean): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.pricing_offers')
     const promoId = z.string().uuid('That promo reference is not valid.').parse(id)
 
     await withUser(ctx.user.id, (tx) =>

@@ -9,7 +9,13 @@ import {
   type NavContext,
 } from '../lib/nav/tenant-nav'
 
-const ctx = (role: NavContext['role'], industry = 'gaming_cafe', enabledModules: string[] = []): NavContext => ({ role, industry, enabledModules })
+// The 13 modules that were plan-gated before the sidebar became selectable: still off unless a test grants them.
+const ORIGINALLY_GATED = ['module.payroll', 'module.expenses', 'module.events', 'module.kitchen_display', 'module.printing', 'module.table_reservations', 'module.waitlist', 'module.floor_sections', 'module.inventory', 'module.tips', 'module.takeaway_delivery', 'module.counter_orders']
+// Everything else in the sidebar is on by default, so those tests keep asserting role/industry rules.
+const DEFAULT_ON = NAV_MODULE_KEYS.filter((k) => !ORIGINALLY_GATED.includes(k))
+const ctx = (role: NavContext['role'], industry = 'gaming_cafe', enabledModules: string[] = []): NavContext => ({ role, industry, enabledModules: [...new Set([...DEFAULT_ON, ...enabledModules])] })
+// A workspace whose plan grants exactly these modules.
+const ctxOnly = (role: NavContext['role'], modules: string[], industry = 'gaming_cafe'): NavContext => ({ role, industry, enabledModules: modules })
 const hrefs = (c: NavContext) => visibleNavGroups(c).flatMap((g) => g.items.map((i) => i.href))
 
 // One level only: every entry is a plain link — no children field exists.
@@ -77,17 +83,25 @@ assert.ok(!kitchenGroup(ctx('owner'))?.dropdown && !kitchenGroup(ctx('owner'))?.
 
 // Configuration: one dropdown for every industry; Business Profile is owner-only, Events needs its plan module.
 const configGroup = (c: NavContext) => visibleNavGroups(c).find((g) => g.id === 'configuration')
-assert.deepEqual(configGroup(ctx('owner', 'gaming_cafe', ['module.events']))?.items.map((i) => i.label), ['Pricing & Offers', 'Working Hours', 'Business Profile', 'Memberships', 'Events', 'Payments', 'Messaging', 'Billing'])
+assert.deepEqual(configGroup(ctx('owner', 'gaming_cafe', ['module.events', 'module.memberships', 'module.messaging']))?.items.map((i) => i.label), ['Pricing & Offers', 'Working Hours', 'Business Profile', 'Memberships', 'Events', 'Payments', 'Messaging', 'Billing'])
 assert.ok(configGroup(ctx('owner'))?.dropdown && configGroup(ctx('owner', 'restaurant'))?.dropdown)
-assert.deepEqual(configGroup(ctx('manager'))?.items.map((i) => i.label), ['Pricing & Offers', 'Working Hours', 'Memberships', 'Payments', 'Messaging'])
+assert.deepEqual(configGroup(ctx('manager', 'gaming_cafe', ['module.memberships', 'module.messaging']))?.items.map((i) => i.label), ['Pricing & Offers', 'Working Hours', 'Memberships', 'Payments', 'Messaging'])
+// A plan without them hides the entries (the pages and actions refuse regardless).
+assert.deepEqual(configGroup(ctxOnly('manager', []))?.items.map((i) => i.label), undefined, 'a plan with no modules shows no Configuration entries a manager could use')
 
 // Sidebar section order: daily work first, then people, money and insight, setup last.
-const order = visibleNavGroups(ctx('owner', 'restaurant', ['module.inventory', 'module.expenses'])).map((g) => g.id)
+const order = visibleNavGroups(ctx('owner', 'restaurant', ['module.inventory', 'module.expenses', 'module.website'])).map((g) => g.id)
 const wanted = ['dashboard', 'booking', 'team', 'kitchen', 'website', 'billing', 'configuration']
 assert.deepEqual(order.filter((id) => wanted.includes(id)), wanted)
 // Website sits under its own 'Website Management' heading (right after Kitchen Management), not inside it.
 assert.equal(order[order.indexOf('website') - 1], 'kitchen')
-assert.deepEqual(visibleNavGroups(ctx('owner')).find((g) => g.id === 'website')?.items.map((i) => i.label), ['Website'])
+assert.deepEqual(visibleNavGroups(ctx('owner', 'gaming_cafe', ['module.website'])).find((g) => g.id === 'website')?.items.map((i) => i.label), ['Website'])
+assert.equal(visibleNavGroups(ctxOnly('owner', [])).find((g) => g.id === 'website'), undefined, 'no Website entry without the module')
+assert.ok(!hrefs(ctxOnly('owner', [])).includes('/dashboard/roster') && hrefs(ctxOnly('owner', ['module.roster'])).includes('/dashboard/roster'), 'Roster follows module.roster')
+// Every gateable sidebar entry disappears when the plan grants nothing; only the four always-on ones stay.
+assert.deepEqual(hrefs(ctxOnly('owner', [])).sort(), ['/dashboard', '/dashboard/payslips', '/dashboard/settings/billing', '/dashboard/settings/business'])
+// …and a single module brings back exactly its own entry.
+assert.deepEqual(hrefs(ctxOnly('owner', ['module.menu'])).filter((h) => h.startsWith('/dashboard/menu')), ['/dashboard/menu'])
 assert.deepEqual(breadcrumbsFor('/dashboard/settings/website').map((c) => c.label), ['Dashboard', 'Website Management', 'Website'])
 
 // Billing Management: a plain headed section (after Customer Management) listing Inventory, which needs its plan module.

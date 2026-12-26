@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { isOwner } from '@/lib/auth/roles'
 import { Pager } from '@/components/reports/Pager'
 import { listAdvances } from '@/lib/payroll/advances'
@@ -18,7 +18,7 @@ export default async function AdvancesSettingsPage({ searchParams }: { searchPar
   // Plan gate (M16 #2). PRESENTATION ONLY — the readers below and every
   // action in this module call requireEntitlement() themselves and throw.
   // This only turns that refusal into a redirect instead of an error page.
-  if (!(await hasEntitlement(ctx, 'module.payroll'))) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'module.payroll')
 
   const { page: pageParam } = await searchParams
   const [{ rows: advances, stats, ...paging }, staff] = await Promise.all([

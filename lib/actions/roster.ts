@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { withUser } from '@/db'
 import { requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { zodErrorMessage, pgError } from '@/lib/utils/errors'
 import { listShiftHistory, type HistoryEntry } from '@/lib/roster/data'
 import type { RosterIssue } from '@/lib/roster/rules'
@@ -34,6 +35,7 @@ type Result<T = object> = ({ error?: string; needsOverride?: boolean; issues?: R
 
 function fail(e: unknown): { error: string } {
   if (e instanceof AuthError || e instanceof RosterError) return { error: e.message }
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
   const { code } = pgError(e)
   if (code === '23505') return { error: 'That already exists.' }
@@ -49,6 +51,7 @@ const breakMinutes = z.number().int().min(0).max(480)
 
 async function run<T>(fn: (ctx: Awaited<ReturnType<typeof requireManager>>, tx: Parameters<Parameters<typeof withUser>[1]>[0]) => Promise<T>): Promise<T> {
   const ctx = await requireManager()
+    await requireEntitlement(ctx, 'module.roster')
   const out = await withUser(ctx.user.id, (tx) => fn(ctx, tx))
   revalidatePath('/dashboard/roster')
   return out
@@ -134,6 +137,7 @@ export async function removeShift(input: z.input<typeof reasonInput>): Promise<R
 export async function getShiftHistory(shiftId: string): Promise<Result<{ entries?: HistoryEntry[] }>> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.roster')
     return { entries: await listShiftHistory(ctx, uuid.parse(shiftId)) }
   } catch (e) {
     return fail(e)

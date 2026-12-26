@@ -1,3 +1,4 @@
+import { gatePage } from '@/lib/platform/feature-gate'
 import { redirect } from 'next/navigation'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { and, eq } from 'drizzle-orm'
@@ -9,6 +10,7 @@ import { listPendingVoidRequests } from '@/lib/orders/data'
 import { VoidRequestsQueue, type VoidRequest } from '@/components/orders/VoidRequestsQueue'
 
 export default async function VoidRequestsPage() {
+  await gatePage('module.void_requests')
   const ctx = await getActiveContext()
   if (!ctx) return null
   // Restaurant-only surface (M17 #6): gated here, not just by hiding the nav

@@ -4,7 +4,7 @@ import { getActiveContext } from '@/lib/tenant/context'
 import { canManageWalkins, isManager } from '@/lib/auth/roles'
 import { withUser } from '@/db'
 import { branches } from '@/db/schema'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { listHappyHours } from '@/lib/happy-hours/data'
 import { listMenuItems, listMenuItemModifierGroups, groupModifierGroupsByMenuItem } from '@/lib/menu/data'
 import { getTypedOrderSettingsCore, listActiveTypedOrdersCore } from '@/lib/orders/typed'
@@ -20,7 +20,7 @@ export default async function TakeawayDeliveryPage() {
   const ctx = await getActiveContext()
   if (!ctx) return null
   if (ctx.tenant.industry !== 'restaurant' || !canManageWalkins(ctx.role)) redirect('/dashboard')
-  if (!(await hasEntitlement(ctx, 'module.takeaway_delivery'))) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'module.takeaway_delivery')
 
   const [branch] = await withUser(ctx.user.id, (tx) =>
     tx

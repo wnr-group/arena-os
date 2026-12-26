@@ -1,7 +1,9 @@
 import 'server-only'
+import { redirect } from 'next/navigation'
 import { ownerDb, type DB } from '@/db'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { getEntitlements, readEntitlements, type EntitlementValue } from './entitlements'
+import { upgradeHref } from './features/registry'
 
 /**
  * Entitlement enforcement (M16 #2) — the one place that decides whether a
@@ -169,6 +171,16 @@ export async function hasPublicEntitlement(tenantId: string, key: string): Promi
  */
 export async function hasEntitlement(ctx: ActiveContext, key: string): Promise<boolean> {
   return moduleGranted(await resolveFromCtx(ctx), key)
+}
+
+/**
+ * Page gate: send the visitor to the "not in your plan" screen unless the plan
+ * grants `key`. A convenience over hasEntitlement() — the readers and actions
+ * behind the page still refuse on their own, so a page that forgot this is
+ * still safe, just less polite.
+ */
+export async function requireFeaturePage(ctx: ActiveContext, key: string): Promise<void> {
+  if (!(await hasEntitlement(ctx, key))) redirect(upgradeHref(key))
 }
 
 // ── limits ───────────────────────────────────────────────────────────────────

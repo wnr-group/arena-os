@@ -1,0 +1,91 @@
+# Subscription plans, tiers and feature access
+
+How Arena OS decides what a business may use, and how a Super Admin configures it.
+Migration: `db/migrations/0191_plan_tiers_universal_entitlements.sql`.
+
+## 1. What StoreForge does (reference, read-only)
+
+StoreForge (`D:\store-forge`) is a dashboard over a separate API; the entitlement rules live in that API, so only the client half is in the repo.
+
+| Concern | StoreForge |
+| --- | --- |
+| Catalogue | Served by the API (`getPlanCatalog`): features grouped by a `group` string, plus limits with soft/hard values. The plan form renders whatever the API returns, so a new capability appears with no UI change. |
+| Plan form | One page: code (permanent), name, description, currency, monthly/yearly price, trial days, sort order, default flag, an "unrestricted" switch, a checkbox per feature, soft/hard limits. |
+| Entitlement shape | Flat: one boolean per feature per plan. **No tiers, no inheritance, no universal list.** |
+| Enforcement | API `FeatureGuard` refuses calls; the dashboard only displays (`featureAccess()` → `enabled / inactive / missing / unknown`, where `unknown` is treated as denied). Locked nav entries open an upgrade dialog. |
+| Overrides | Per-organisation feature/limit exceptions that win over the plan and are audited. |
+
+**Reused:** catalogue-driven form, "unknown = denied", display-only checks backed by server enforcement, permanent plan code, price/trial/sort fields, limits.
+**Adapted:** StoreForge's API-side catalogue becomes a code registry (Arena OS has no separate API); flat booleans become cumulative tiers + a universal list; locked-with-dialog nav becomes hidden nav plus a restricted-access page.
+
+## 2. What Arena OS already had (and kept)
+
+M16 (migrations 0079–0086) already provided `plans`, `plan_entitlements` (key → JSON scalar), `tenant_subscriptions`, dunning/lapse rules, a fail-closed guard (`lib/platform/entitlement-guard.ts`), page gates, limit checks with a per-tenant advisory lock, and the Razorpay mapping. This work **extends** that; it does not replace it. Every existing `module.*` key and `max_*` limit keeps its meaning.
+
+## 3. The model
+
+```
+effective = universal  ∪  every plan with tier ≤ the tenant's tier  ∪  the tenant's own plan
+```
+
+* `plans.tier` (integer, nullable). `NULL` = off the ladder: inherits nothing, inherited by nothing (the Grandfathered plan, retired plans, one-offs).
+* `universal_entitlements(key)` — module keys every **live** subscription receives.
+* Modules only ever add. A higher tier's `false` never removes a lower tier's grant.
+* Limits are not unioned: the nearest definition wins (own plan, else the highest lower tier that says anything). `null` = unlimited is a definition.
+* Retired lower tiers stay on the ladder so a business keeps what it was given.
+* No plan name or code appears in authorization logic; only `tier`.
+
+Where it lives:
+
+| File | Role |
+| --- | --- |
+| `lib/platform/features/registry.ts` | The one catalogue: modules, features, limits, labels, descriptions, dependencies (`requires`). |
+| `lib/platform/features/resolve.ts` | Pure resolver (`resolveEffective`, `breakdownPlan`). Used by the guard **and** the admin preview. |
+| `lib/platform/features/catalogue.ts` | Loads the ladder + universal list (owner connection, per-request cache). |
+| `lib/platform/entitlements.ts` | `readEntitlements` — live-subscription + clock checks, then the resolver. |
+| `lib/platform/entitlement-guard.ts` | `requireEntitlement`, `hasEntitlement`, `requireFeaturePage`, limits (unchanged semantics). |
+| `lib/actions/plan-catalogue.ts` | `savePlan`, `setUniversalFeatures`, `reorderPlanTiers` — one transaction each, catalogue advisory lock, dependency check across **all** plans. |
+
+### Effective access
+
+`subscription entitlement AND user role AND tenant/subscription status`. The guard order is unchanged: role guard → `requireEntitlement` → business logic + RLS. Universal features are applied only after the live-subscription and expiry/dunning checks pass, so they cannot revive a cancelled, expired, lapsed or suspended account.
+
+### Caching
+
+Memoised per request (React `cache`), reading two small indexed queries. A cross-request cache was deliberately **not** added: a stale entry would keep a removed feature working, and per-request freshness makes invalidation trivially reliable (an edit is visible to the next request on every instance).
+
+### Upgrades, downgrades, data
+
+Access is recomputed from rows on every request; nothing is stored per tenant, so changing plan, tier order, plan features or the universal list takes effect immediately and reversibly. No action deletes tenant data. Denial blocks *entering* a module or *creating* limited items; existing rows stay readable and an over-limit business simply cannot add more (existing limit behaviour).
+
+## 4. Feature catalogue
+
+The catalogue **mirrors the dashboard sidebar**: its modules are the sidebar sections (Dashboard, Booking Management, Employee Management, Kitchen Management, Billing Management, Website Management, Configuration) and each sidebar page is a feature a plan can include. A few capabilities that live inside a page (kitchen display, printing, floor sections, waitlist) are listed under their section too.
+
+Always on, never selectable: Overview, Business Profile, Billing (a business must always be able to see its plan and upgrade) and My Payslips.
+
+Adding a page to the sidebar with a `module` key and listing that key in `registry.ts` is all it takes for it to appear in the plan editor; `scripts/test-plan-tiers.ts` fails if the sidebar and registry drift apart.
+
+Enforcement per feature: sidebar entry hidden, page redirects to the restricted-access screen (a segment `layout.tsx` or the page itself via `gatePage`), and the staff-facing server actions refuse (`requireEntitlement`). Actions are guarded for: attendance, tasks, resources, staff, menu & modifiers, pricing/offers (tax, happy hours, promo codes, loyalty), payments setup, roster, memberships, website, messaging, plus the 13 modules gated before. Bookings, sessions, customers, kitchen/orders, reports and working hours are gated at the page level only (their server code is shared with public booking and automatic flows); see Known gaps.
+
+Migration 0191 writes every newly selectable feature onto the entry tier and onto off-ladder plans, so nothing changes for existing businesses until the Super Admin un-ticks features on the entry plan.
+
+## 5. Super Admin
+
+* `/admin/plans` — tier ladder (reorder with arrows), live subscriber count, effective feature count, comparison matrix of what each plan really includes, Razorpay linking.
+* `/admin/plans/new`, `/admin/plans/[id]` — details, tier position, searchable grouped feature picker (inherited and universal rows are locked and labelled), limits, live preview (universal / from each lower plan / new in this plan), confirmation before saving a change that removes features from live businesses.
+* `/admin/plans/universal` — the universal list, with the same impact confirmation.
+
+## 6. Business side
+
+* Billing page lists every module grouped, "Included with every plan / Included / Available on Growth", and plan cards show effective features.
+* Plan-gated pages redirect to `/dashboard/upgrade?feature=…`, a restricted-access page naming the feature and the lowest plan that includes it.
+* Public pricing cards show effective (inherited) features.
+
+## 7. Known gaps
+
+* Bookings, sessions, customers, kitchen tickets/orders, reports and working hours are enforced at sidebar and page level, not in every server action, because the same code serves public booking and automatic flows.
+* Automatic booking SMS sending is not gated by `module.messaging` (its send path and tests assume plan-less tenants); only the settings page and actions are.
+* Benefits of already-sold memberships still apply at billing when `module.memberships` is off; selling and managing is gated.
+* DB-backed integration checks (tenant isolation, RLS on the new table, upgrade/downgrade through real subscriptions) were not run: the configured database is the shared remote one and 0191 has not been applied to it.
+* No audit-log entry for catalogue edits (the audit table is tenant-scoped).

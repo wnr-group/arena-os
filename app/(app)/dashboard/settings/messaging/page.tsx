@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { AlertTriangle, CheckCheck, MessageSquareText, Send } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { HISTORY_PAGE_SIZE, loadMessagingView, parseHistoryFilters } from '@/lib/messaging/settings'
 import { parsePageSize } from '@/lib/pagination'
@@ -16,6 +17,7 @@ export default async function MessagingSettingsPage({
 }) {
   const ctx = await getActiveContext()
   if (!ctx) return null
+  await requireFeaturePage(ctx, 'module.messaging')
   // Presentation only — the actions call requireManager() themselves and the
   // messaging tables only return rows to an owner/manager (RLS).
   if (!isManager(ctx.role)) redirect('/dashboard')

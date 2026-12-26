@@ -3,7 +3,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { withUser } from '@/db'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { todayInZone } from '@/lib/booking/time'
 import { getTipRulesCore, previewTipPeriodCore } from '@/lib/tips/service'
 import { isPeriodOver, isTipPeriod } from '@/lib/tips/rules'
@@ -20,7 +20,7 @@ export default async function TipsSettingsPage({ searchParams }: { searchParams:
   const ctx = await getActiveContext()
   if (!ctx) return null
   if (!isManager(ctx.role) || ctx.tenant.industry !== 'restaurant') redirect('/dashboard')
-  if (!(await hasEntitlement(ctx, 'module.tips'))) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'module.tips')
 
   const today = todayInZone(ctx.tenant.timezone)
   const thisMonth = today.slice(0, 7)

@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict'
+import {
+  breakdownPlan,
+  grantedModules,
+  resolveEffective,
+  type EntitlementValue,
+  type LadderPlan,
+} from '../lib/platform/features/resolve'
+import {
+  FEATURES,
+  LIMITS,
+  featureLabel,
+  requiredKeys,
+  unmetDependencies,
+} from '../lib/platform/features/registry'
+
+// Plans are named for nothing: the resolver must work off `tier` alone.
+const plan = (id: string, tier: number | null, e: Record<string, EntitlementValue>): LadderPlan => ({
+  id,
+  tier,
+  entitlements: e,
+})
+const lite = plan('p-lite', 1, { 'module.expenses': true, max_staff: 3, max_branches: 1 })
+const starter = plan('p-starter', 2, { 'module.roster': true, 'module.payroll': false, max_staff: 10 })
+const growth = plan('p-growth', 3, { 'module.payroll': true, 'module.inventory': true, max_branches: 5 })
+const business = plan('p-business', 4, { 'module.events': true, max_staff: null, max_branches: null })
+const ladder = [business, lite, growth, starter] // deliberately unsorted
+
+const eff = (current: LadderPlan, universal: string[] = [], l = ladder) =>
+  resolveEffective({ current, ladder: l, universal })
+const mods = (current: LadderPlan, universal: string[] = [], l = ladder) =>
+  [...grantedModules(eff(current, universal, l).entitlements)].sort()
+
+// ── cumulative inheritance ───────────────────────────────────────────────────
+assert.deepEqual(mods(lite), ['module.expenses'])
+assert.deepEqual(mods(starter), ['module.expenses', 'module.roster'])
+assert.deepEqual(mods(growth), ['module.expenses', 'module.inventory', 'module.payroll', 'module.roster'])
+assert.deepEqual(mods(business), [
+  'module.events', 'module.expenses', 'module.inventory', 'module.payroll', 'module.roster',
+])
+
+// A higher tier's explicit `false` never revokes what a lower tier granted.
+const stingy = plan('p-x', 5, { 'module.expenses': false })
+assert.ok(grantedModules(eff(stingy).entitlements).has('module.expenses'))
+
+// ── limits: nearest definition wins, null (unlimited) is a definition ───────
+assert.equal(eff(lite).entitlements.max_staff, 3)
+assert.equal(eff(starter).entitlements.max_staff, 10, 'own tier overrides lower')
+assert.equal(eff(growth).entitlements.max_staff, 10, 'inherits nearest lower definition')
+assert.equal(eff(growth).entitlements.max_branches, 5)
+assert.equal(eff(business).entitlements.max_staff, null, 'unlimited replaces a finite cap')
+assert.equal(eff(starter).entitlements.max_branches, 1, 'limit inherited from lite')
+
+// ── universal ────────────────────────────────────────────────────────────────
+const u = ['module.website']
+assert.ok(grantedModules(eff(lite, u).entitlements).has('module.website'))
+assert.ok(grantedModules(eff(business, u).entitlements).has('module.website'))
+assert.equal(eff(lite, u).sources['module.website'].kind, 'universal')
+// Removing it from the universal list removes it (and nothing else).
+assert.ok(!grantedModules(eff(lite, []).entitlements).has('module.website'))
+// A plan's own `false` does not undo a universal grant.
+assert.ok(grantedModules(eff(plan('p-f', 1, { 'module.website': false }), u, []).entitlements).has('module.website'))
+// Universal is module-only: a limit key in the universal list is just a boolean grant, never a number.
+assert.equal(eff(lite, ['max_staff']).entitlements.max_staff, 3)
+
+// ── off-ladder plans (null tier) ─────────────────────────────────────────────
+const grandfathered = plan('p-gf', null, { 'module.payroll': true, max_staff: null })
+const withGf = [...ladder, grandfathered]
+assert.deepEqual(mods(grandfathered, [], withGf), ['module.payroll'], 'inherits nothing')
+assert.ok(!mods(lite, [], withGf).includes('module.payroll'), 'is inherited by nothing')
+assert.equal(eff(business, [], withGf).entitlements.max_staff, null)
+assert.equal(eff(lite, [], withGf).entitlements.max_staff, 3)
+
+// ── retired lower tier still feeds the ladder; unsorted input is fine ───────
+assert.deepEqual(mods(starter, [], [starter, lite]), ['module.expenses', 'module.roster'])
+
+// ── tier gaps / insertion: renaming or inserting a tier changes nothing ─────
+const inserted = plan('p-mid', 2.5 as unknown as number, { 'module.tips': true })
+const withMid = [...ladder, inserted]
+assert.ok(!mods(starter, [], withMid).includes('module.tips'))
+assert.ok(mods(growth, [], withMid).includes('module.tips'))
+
+// ── equal tiers share ────────────────────────────────────────────────────────
+const sibling = plan('p-sib', 2, { 'module.tips': true })
+assert.ok(mods(starter, [], [...ladder, sibling]).includes('module.tips'))
+
+// ── upgrade / downgrade recompute from scratch (no stored state) ────────────
+const before = mods(growth)
+const after = mods(starter)
+assert.ok(before.length > after.length)
+assert.deepEqual(after, mods(starter), 'deterministic')
+
+// ── breakdown for the preview ────────────────────────────────────────────────
+const b = breakdownPlan({ current: growth, ladder, universal: ['module.website'] })
+assert.deepEqual(b.universal, ['module.website'])
+assert.deepEqual(b.inherited.map((i) => i.key).sort(), ['module.expenses', 'module.roster'])
+assert.deepEqual(b.inherited.find((i) => i.key === 'module.roster')?.fromPlanId, 'p-starter')
+assert.deepEqual(b.introduced.sort(), ['module.inventory', 'module.payroll'])
+assert.equal(b.limits.max_branches.own, true)
+assert.equal(b.limits.max_staff.own, false)
+assert.equal(b.limits.max_staff.fromPlanId, 'p-starter')
+
+// ── registry integrity ───────────────────────────────────────────────────────
+const keys = FEATURES.map((f) => f.key)
+assert.equal(new Set(keys).size, keys.length, 'no duplicate feature keys')
+assert.ok(keys.every((k) => /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/.test(k)), 'keys match the DB check')
+assert.ok(LIMITS.every((l) => /^max_/.test(l.key)))
+for (const f of FEATURES) for (const r of f.requires ?? []) assert.ok(keys.includes(r), `${f.key} requires unknown ${r}`)
+assert.deepEqual(requiredKeys('module.waitlist'), ['module.table_reservations'])
+assert.deepEqual(unmetDependencies(new Set(['module.waitlist'])), [
+  { key: 'module.waitlist', missing: ['module.table_reservations'] },
+])
+assert.deepEqual(unmetDependencies(new Set(['module.waitlist', 'module.table_reservations'])), [])
+assert.equal(featureLabel('module.something_new'), 'Something new', 'unknown keys still read as words')
+
+console.log('plan tier tests passed')
+
+// ── the registry mirrors the sidebar ─────────────────────────────────────────
+import { NAV_ITEMS, NAV_MODULE_KEYS, SECTION_TABS } from '../lib/nav/tenant-nav'
+import { FEATURE_MODULES, getFeature } from '../lib/platform/features/registry'
+{
+  const navKeys = new Set<string>(NAV_MODULE_KEYS)
+  for (const k of navKeys) assert.ok(getFeature(k), `sidebar uses ${k} but the registry does not list it`)
+  // Every registry feature is either a sidebar entry or explicitly an in-page capability.
+  for (const f of FEATURES) assert.ok(f.inPage || navKeys.has(f.key), `${f.key} is in the registry but no sidebar entry uses it (mark inPage if intended)`)
+  for (const f of FEATURES) assert.ok(FEATURE_MODULES.some((m) => m.id === f.module), `${f.key} has an unknown module`)
+  const tabKeys = SECTION_TABS.flatMap((s) => s.tabs.flatMap((t) => (t.module ? [t.module].flat() : [])))
+  for (const k of tabKeys) assert.ok(getFeature(k), `tab uses unknown ${k}`)
+  // Only these sidebar entries are always on.
+  const open = NAV_ITEMS.filter((i) => !i.module).map((i) => i.label).sort()
+  assert.deepEqual(open, ['Billing', 'Business Profile', 'My Payslips', 'Overview'])
+  console.log('registry mirrors the sidebar')
+}
+
+// ── card points: warn when a sentence promises something the plan lacks ─────
+import { featuresMentioned, highlightWarnings } from '../lib/platform/features/highlights'
+{
+  const has = new Set(['module.menu', 'module.kitchen'])
+  const inc = (k: string) => has.has(k)
+  assert.deepEqual(highlightWarnings(['Snack menu, KOT & counter orders'], inc).map((w) => w.missing.map((m) => m.key)), [['module.counter_orders']])
+  assert.deepEqual(highlightWarnings(['Menu & KOT'], inc), [], 'included features raise no warning')
+  assert.deepEqual(highlightWarnings(['Staff shifts & payroll'], inc)[0].missing.map((m) => m.key).sort(), ['module.payroll', 'module.roster'])
+  assert.deepEqual(highlightWarnings(['Friendly support'], inc), [], 'plain text never warns')
+  assert.ok(featuresMentioned('Events, Tournaments & Leagues').some((f) => f.key === 'module.events'))
+  console.log('card point warnings')
+}

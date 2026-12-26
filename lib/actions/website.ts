@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { websiteSections, websiteSettings, websitePages } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { uploadImage } from '@/lib/storage/s3'
 import { zodErrorMessage, pgError } from '@/lib/utils/errors'
 import {
@@ -20,6 +21,7 @@ type Result = { error?: string }
 
 function fail(e: unknown): Result {
   if (e instanceof AuthError) return { error: e.message }
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
   const { code } = pgError(e)
   if (code === '23503' || code === '23001') return { error: 'This is still in use elsewhere and cannot be deleted.' }
@@ -49,6 +51,7 @@ const sectionInput = z.object({
 export async function upsertWebsiteSection(input: z.input<typeof sectionInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.website')
     const v = sectionInput.parse(input)
     const content = sectionContentSchemas[v.type].parse(v.content)
 
@@ -86,6 +89,7 @@ export async function upsertWebsiteSection(input: z.input<typeof sectionInput>):
 export async function deleteWebsiteSection(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.website')
     await withUser(ctx.user.id, (tx) =>
       tx.delete(websiteSections).where(and(eq(websiteSections.id, id), eq(websiteSections.tenantId, ctx.tenant.id))),
     )
@@ -107,6 +111,7 @@ const reorderInput = z.array(z.string().uuid()).min(1)
 export async function reorderWebsiteSections(orderedIds: string[]): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.website')
     const ids = reorderInput.parse(orderedIds)
     await withUser(ctx.user.id, async (tx) => {
       // Sequential, not Promise.all: these share ONE transaction client, and a
@@ -130,6 +135,7 @@ export async function reorderWebsiteSections(orderedIds: string[]): Promise<Resu
 export async function updateWebsiteBranding(input: z.input<typeof websiteBrandingInputSchema>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.website')
     const v = websiteBrandingInputSchema.parse(input)
     await withUser(ctx.user.id, (tx) =>
       tx
@@ -150,6 +156,7 @@ export async function updateWebsiteBranding(input: z.input<typeof websiteBrandin
 export async function uploadWebsiteImage(formData: FormData): Promise<{ url?: string; error?: string }> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.website')
     const file = formData.get('file')
     if (!(file instanceof File)) return { error: 'No file provided.' }
     const url = await uploadImage(file, `tenants/${ctx.tenant.id}/website`)
@@ -171,6 +178,7 @@ export async function uploadWebsiteImage(formData: FormData): Promise<{ url?: st
 export async function publishWebsite(): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.website')
     await withUser(ctx.user.id, async (tx) => {
       const rows = await tx
         .select()

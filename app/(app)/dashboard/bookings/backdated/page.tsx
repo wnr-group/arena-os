@@ -1,3 +1,4 @@
+import { gatePage } from '@/lib/platform/feature-gate'
 import { redirect } from 'next/navigation'
 import { and, eq } from 'drizzle-orm'
 import { getActiveContext } from '@/lib/tenant/context'
@@ -15,6 +16,7 @@ import { BackdatedBookingForm } from '@/components/bookings/BackdatedBookingForm
  * (recordBackdatedBooking) re-checks requireManager() itself.
  */
 export default async function BackdatedBookingPage() {
+  await gatePage('module.bookings')
   const ctx = await getActiveContext()
   if (!ctx) return null
   if (!isManager(ctx.role)) redirect('/dashboard/bookings')

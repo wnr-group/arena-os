@@ -17,7 +17,7 @@ import {
   businessProfiles,
 } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
-import { EntitlementError, checkLimitIn } from '@/lib/platform/entitlement-guard'
+import { EntitlementError, checkLimitIn, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { countResources, lockTenantUsage } from '@/lib/platform/usage'
 import { uploadImage, deleteImage, validateUpload, sniffImageMime, IMAGE_POLICY } from '@/lib/storage/s3'
 import { MAX_SETUP_IMAGES } from '@/lib/booking/setup-images'
@@ -127,6 +127,7 @@ const resourceTypeInput = z.object({
 export async function upsertResourceType(input: z.input<typeof resourceTypeInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const v = resourceTypeInput.parse(input)
     const newImageUrl = v.imageUrl || null
     let oldImageUrl: string | null = null
@@ -217,6 +218,7 @@ export async function upsertResourceType(input: z.input<typeof resourceTypeInput
 export async function deleteResourceType(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const [row] = await withUser(ctx.user.id, async (tx) => {
       const existing = await tx
         .select({ imageUrl: resourceTypes.imageUrl })
@@ -238,6 +240,7 @@ export async function deleteResourceType(id: string): Promise<Result> {
 export async function uploadResourceTypeImage(formData: FormData): Promise<{ url?: string; error?: string }> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const file = formData.get('file')
     if (!(file instanceof File)) return { error: 'No file provided.' }
     const url = await uploadImage(file, `tenants/${ctx.tenant.id}/resource-types`)
@@ -286,6 +289,7 @@ const resourceInput = z.object({
 export async function upsertResource(input: z.input<typeof resourceInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const v = resourceInput.parse(input)
     const newImageUrl = v.imageUrl || null
     let oldImageUrl: string | null = null
@@ -347,6 +351,7 @@ export async function upsertResource(input: z.input<typeof resourceInput>): Prom
 export async function deleteResource(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     // A station held by a live event cannot be deleted either — name the event
     // rather than the generic "existing bookings" (booking_slots_resource_id_fkey
     // is the same constraint for a booking's slot and an event's block).
@@ -430,6 +435,7 @@ const resourceSetupInput = z.object({
 export async function upsertResourceSetup(input: z.input<typeof resourceSetupInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     // M24: Setups is scoped to a handful of studio-type industries — gated
     // here, not just by hiding the button in ResourcesManager, same
     // "hiding a button is convenience, never a guard" discipline
@@ -483,6 +489,7 @@ export async function upsertResourceSetup(input: z.input<typeof resourceSetupInp
 export async function deleteResourceSetup(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     // M35 #8: photo rows cascade with the setup; collect their storage URLs
     // first and remove the objects only after the DB delete has succeeded.
     const urls = await withUser(ctx.user.id, async (tx) => {
@@ -559,6 +566,7 @@ export async function uploadSetupImage(
   let uploadTenantId: string | null = null
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     uploadTenantId = ctx.tenant.id
     requireStudio(ctx.tenant.industry)
     const id = z.string().uuid().parse(setupId)
@@ -632,6 +640,7 @@ export async function uploadSetupImage(
 export async function removeSetupImage(imageId: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     requireStudio(ctx.tenant.industry)
     const id = z.string().uuid().parse(imageId)
     const removedUrl = await withUser(ctx.user.id, async (tx) => {
@@ -678,6 +687,7 @@ const reorderInput = z.object({
 export async function reorderSetupImages(setupId: string, orderedImageIds: string[]): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     requireStudio(ctx.tenant.industry)
     const v = reorderInput.parse({ setupId, orderedImageIds })
     await withUser(ctx.user.id, async (tx) => {
@@ -733,6 +743,7 @@ const holidayRateInput = z.object({
 export async function upsertHolidayRate(input: z.input<typeof holidayRateInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const v = holidayRateInput.parse(input)
     await withUser(ctx.user.id, async (tx) => {
       // The resource type must belong to THIS tenant — re-checked here,
@@ -790,6 +801,7 @@ export async function upsertHolidayRate(input: z.input<typeof holidayRateInput>)
 export async function deleteHolidayRate(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     await withUser(ctx.user.id, (tx) =>
       tx.delete(holidayRates).where(and(eq(holidayRates.id, id), eq(holidayRates.tenantId, ctx.tenant.id))),
     )
@@ -817,6 +829,7 @@ const hoursInput = z.object({
 export async function saveWorkingHours(input: z.input<typeof hoursInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const v = hoursInput.parse(input)
     for (const d of v.days) {
       if (d.isClosed && d.open24h) {
@@ -869,6 +882,7 @@ const weekendDaysInput = z.array(z.number().int().min(0).max(6)).max(7)
 export async function saveWeekendDays(input: number[]): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const days = [...new Set(weekendDaysInput.parse(input))].sort((a, b) => a - b)
     await withUser(ctx.user.id, (tx) =>
       tx

@@ -2,6 +2,8 @@ import 'server-only'
 import { asc, eq } from 'drizzle-orm'
 import { withPublicApp } from '@/db'
 import { planEntitlements, plans } from '@/db/schema'
+import { loadCatalogueSnapshot } from '@/lib/platform/features/catalogue'
+import { resolveEffective } from '@/lib/platform/features/resolve'
 
 /**
  * The plan catalogue as an ANONYMOUS visitor may see it (M16 #6).
@@ -44,6 +46,15 @@ export type PublicPlan = {
   currency: string
   /** Whatever keys the operator has configured. Never an allow-list. */
   entitlements: Record<string, PublicEntitlementValue>
+  description: string | null
+  trialDays: number
+  isPopular: boolean
+  highlights: string[]
+  highlightsHeading: string | null
+  ctaLabel: string | null
+  ctaUrl: string | null
+  /** Name of the next tier down, for "Everything in X, plus". Null for the entry tier or a standalone plan. */
+  inheritsFrom: string | null
 }
 
 export async function listPublicPlans(): Promise<PublicPlan[]> {
@@ -55,13 +66,21 @@ export async function listPublicPlans(): Promise<PublicPlan[]> {
         monthlyPrice: plans.monthlyPrice,
         annualPrice: plans.annualPrice,
         currency: plans.currency,
+        tier: plans.tier,
+        description: plans.description,
+        trialDays: plans.trialDays,
+        isPopular: plans.isPopular,
+        highlights: plans.highlights,
+        highlightsHeading: plans.highlightsHeading,
+        ctaLabel: plans.ctaLabel,
+        ctaUrl: plans.ctaUrl,
       })
       .from(plans)
       // The predicate is belt-and-braces — `plans_select_active` has already
       // reduced the table to active rows — so the query is correct on its own
       // terms rather than by reference to a policy in another file.
       .where(eq(plans.active, true))
-      .orderBy(asc(plans.monthlyPrice), asc(plans.name))
+      .orderBy(asc(plans.sortOrder), asc(plans.monthlyPrice), asc(plans.name))
 
     if (rows.length === 0) return []
 
@@ -74,11 +93,31 @@ export async function listPublicPlans(): Promise<PublicPlan[]> {
       .from(planEntitlements)
       .orderBy(asc(planEntitlements.key))
 
-    return rows.map((p) => ({
+    // What a plan EFFECTIVELY includes (universal + lower tiers + its own), so
+    // the pricing card for a higher tier lists what it inherits. The lower tiers
+    // may be retired plans this anonymous connection cannot see, so the ladder
+    // comes from the shared catalogue snapshot; only the plan's own rows are
+    // read here.
+    const snapshot = await loadCatalogueSnapshot()
+    const below = (tier: number | null): string | null => {
+      if (tier === null) return null
+      const lower = rows.filter((r) => r.tier !== null && r.tier < tier).sort((a, b) => b.tier! - a.tier!)
+      return lower[0]?.name ?? null
+    }
+    return rows.map(({ tier, ...p }) => ({
       ...p,
-      entitlements: Object.fromEntries(
-        ents.filter((e) => e.planId === p.id).map((e) => [e.key, e.value as PublicEntitlementValue]),
-      ),
+      inheritsFrom: below(tier),
+      entitlements: resolveEffective({
+        current: {
+          id: p.id,
+          tier,
+          entitlements: Object.fromEntries(
+            ents.filter((e) => e.planId === p.id).map((e) => [e.key, e.value as PublicEntitlementValue]),
+          ),
+        },
+        ladder: snapshot.ladder,
+        universal: snapshot.universal,
+      }).entitlements,
     }))
   })
 }

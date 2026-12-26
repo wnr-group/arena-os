@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { loyaltySettings } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { zodErrorMessage, pgError } from '@/lib/utils/errors'
 
 /**
@@ -29,6 +30,7 @@ import { zodErrorMessage, pgError } from '@/lib/utils/errors'
 type Result = { success?: true; error?: string }
 
 function fail(e: unknown): Result {
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof AuthError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
   // 23514 = check_violation. The database enforces the same positivity rules
@@ -113,6 +115,7 @@ export type LoyaltySettingsInput = {
 export async function updateLoyaltySettings(input: LoyaltySettingsInput): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.pricing_offers')
     const v = loyaltySettingsInput.parse(input)
 
     await withUser(ctx.user.id, async (tx) => {

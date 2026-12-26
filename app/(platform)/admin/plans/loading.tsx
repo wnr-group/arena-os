@@ -3,7 +3,7 @@ import { LoadingShell, SkeletonCard, SkeletonHeader, Skel } from '@/components/p
 export default function Loading() {
   return (
     <LoadingShell label="Loading plans">
-      <SkeletonHeader actions={1} />
+      <SkeletonHeader actions={2} />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 3 }).map((_, i) => (
           <SkeletonCard key={i}>

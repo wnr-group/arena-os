@@ -5,7 +5,7 @@ import { getActiveContext } from '@/lib/tenant/context'
 import { canManageWalkins, isManager } from '@/lib/auth/roles'
 import { withUser } from '@/db'
 import { branches } from '@/db/schema'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { listTables } from '@/lib/booking/data'
 import { todayInZone } from '@/lib/booking/time'
 import { dayBounds, getReservationSettings, listReservations } from '@/lib/reservations/data'
@@ -16,7 +16,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   if (!ctx) return null
   // Restaurant-only, plan-gated, floor roles — same shape as /floor and /kitchen/expo.
   if (ctx.tenant.industry !== 'restaurant' || !canManageWalkins(ctx.role)) redirect('/dashboard')
-  if (!(await hasEntitlement(ctx, 'module.table_reservations'))) redirect('/dashboard/floor')
+  await requireFeaturePage(ctx, 'module.table_reservations')
 
   const settings = await getReservationSettings(ctx)
   if (!settings.enabled) {

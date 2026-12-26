@@ -5,7 +5,7 @@ import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { withUser } from '@/db'
 import { branches } from '@/db/schema'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { listMenuItems } from '@/lib/menu/data'
 import { getModifierCostInputs, listRecentMovements, listRecipeRows, listStockItems } from '@/lib/inventory/data'
 import { InventoryManager } from '@/components/inventory/InventoryManager'
@@ -18,7 +18,7 @@ export default async function InventoryPage() {
   const ctx = await getActiveContext()
   if (!ctx) return null
   if (!isManager(ctx.role)) redirect('/dashboard')
-  if (!(await hasEntitlement(ctx, 'module.inventory'))) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'module.inventory')
 
   const [branch] = await withUser(ctx.user.id, (tx) =>
     tx

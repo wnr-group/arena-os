@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { listMembershipPlans } from '@/lib/membership-plans/data'
 import { MembershipPlansManager } from '@/components/settings/MembershipPlansManager'
@@ -8,6 +9,7 @@ import { MembershipPlansManager } from '@/components/settings/MembershipPlansMan
 export default async function MembershipPlansSettingsPage() {
   const ctx = await getActiveContext()
   if (!ctx) return null
+  await requireFeaturePage(ctx, 'module.memberships')
   // Presentation only — every mutation calls requireManager(), and
   // membership_plans_write is manager-only in RLS on top of that.
   if (!isManager(ctx.role)) redirect('/dashboard')

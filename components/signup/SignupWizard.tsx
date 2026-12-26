@@ -59,7 +59,15 @@ function entitlementLabel(key: string, value: unknown): string | null {
   return `${value} ${pretty}`
 }
 
-export function SignupWizard({ plans, domain }: { plans: PublicPlan[]; domain: string }) {
+export function SignupWizard({
+  plans,
+  domain,
+  initialPlanId,
+}: {
+  plans: PublicPlan[]
+  domain: string
+  initialPlanId?: string
+}) {
   const [step, setStep] = useState<Step>('business')
 
   const [companyName, setCompanyName] = useState('')
@@ -72,7 +80,7 @@ export function SignupWizard({ plans, domain }: { plans: PublicPlan[]; domain: s
   const [availabilityError, setAvailabilityError] = useState<string | null>(null)
 
   const [period, setPeriod] = useState<Period>('monthly')
-  const [planId, setPlanId] = useState<string>(plans[0]?.id ?? '')
+  const [planId, setPlanId] = useState<string>(initialPlanId ?? plans[0]?.id ?? '')
   const [intent, setIntent] = useState<'trial' | 'paid'>('trial')
 
   const [ownerName, setOwnerName] = useState('')

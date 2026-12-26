@@ -2869,6 +2869,26 @@ export const plans = pgTable(
     annualPrice: numeric('annual_price', { precision: 10, scale: 2 }).notNull().default('0'),
     currency: text('currency').notNull().default('INR'),
     active: boolean('active').notNull().default(true),
+    /** Stable lowercase identifier (migration 0191). Never shown as a label. */
+    code: text('code'),
+    description: text('description'),
+    /**
+     * Position on the cumulative ladder (migration 0191). A tenant on tier N
+     * receives the entitlements of every plan with tier <= N. NULL = off the
+     * ladder: inherits nothing, is inherited by nothing.
+     */
+    tier: integer('tier'),
+    trialDays: integer('trial_days').notNull().default(0),
+    isPopular: boolean('is_popular').notNull().default(false),
+    /** Human-readable card bullets (migration 0192). Descriptive only — never read to authorise. */
+    /** Action button on the plan card (migration 0194). Navigational only. */
+    /** Heading above the card points (migration 0195). Null = automatic "Everything in X, plus". */
+    highlightsHeading: text('highlights_heading'),
+    ctaLabel: text('cta_label'),
+    ctaUrl: text('cta_url'),
+    highlights: jsonb('highlights').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    /** Display order on pricing pages; independent of `tier`. */
+    sortOrder: integer('sort_order').notNull().default(0),
     /**
      * The gateway these plan references belong to (migration 0080) — the
      * PLATFORM's own account, never a tenant's. 'razorpay' today.
@@ -2922,6 +2942,15 @@ export const planEntitlements = pgTable(
   },
   (t) => [unique('plan_entitlements_plan_key_key').on(t.planId, t.key)],
 )
+
+/**
+ * Module keys every LIVE subscription receives regardless of plan (migration
+ * 0191). Boolean-only: presence of the row means "granted".
+ */
+export const universalEntitlements = pgTable('universal_entitlements', {
+  key: text('key').primaryKey(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
 
 export const tenantSubscriptions = pgTable(
   'tenant_subscriptions',

@@ -6,11 +6,13 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { taxRates } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { zodErrorMessage, pgError } from '@/lib/utils/errors'
 
 type Result = { error?: string }
 
 function fail(e: unknown): Result {
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof AuthError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
   const { code } = pgError(e)
@@ -37,6 +39,7 @@ function revalidateTaxRatePaths() {
 export async function upsertTaxRate(input: z.input<typeof taxRateInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.pricing_offers')
     const v = taxRateInput.parse(input)
     await withUser(ctx.user.id, async (tx) => {
       const values = {
@@ -65,6 +68,7 @@ export async function upsertTaxRate(input: z.input<typeof taxRateInput>): Promis
 export async function deleteTaxRate(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.pricing_offers')
     await withUser(ctx.user.id, (tx) =>
       tx.delete(taxRates).where(and(eq(taxRates.id, id), eq(taxRates.tenantId, ctx.tenant.id))),
     )

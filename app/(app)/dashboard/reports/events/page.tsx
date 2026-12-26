@@ -9,7 +9,7 @@ import { formatMoney, prettyDate } from '@/lib/format'
 import { todayInZone } from '@/lib/booking/time'
 import { DateRangeFilter } from '@/components/reports/DateRangeFilter'
 import { ExportCsvButton, type CsvColumn } from '@/components/reports/ExportCsvButton'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 
 /**
  * The Events report (M15 #8) — attendance and entry-fee revenue.
@@ -31,7 +31,7 @@ export default async function EventsReportPage({ searchParams }: { searchParams:
   if (!ctx) return null
   if (!isManager(ctx.role)) redirect('/dashboard')
   // Presentation only — the actions/readers enforce the plan module themselves.
-  if (!(await hasEntitlement(ctx, 'module.events'))) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'module.events')
 
   const tz = ctx.tenant.timezone
   const currency = ctx.tenant.currency

@@ -1,3 +1,4 @@
+import { gatePage } from '@/lib/platform/feature-gate'
 import { redirect } from 'next/navigation'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { and, eq } from 'drizzle-orm'
@@ -10,6 +11,7 @@ import { getOrderSettings } from '@/lib/orders/settings'
 import { IncomingOrdersQueue, type IncomingOrder } from '@/components/orders/IncomingOrdersQueue'
 
 export default async function IncomingOrdersPage() {
+  await gatePage('module.incoming_orders')
   const ctx = await getActiveContext()
   if (!ctx) return null
   // Presentation only — acceptOnlineOrder/rejectOnlineOrder re-check this

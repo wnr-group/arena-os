@@ -1,8 +1,10 @@
+import { gatePage } from '@/lib/platform/feature-gate'
 import { getActiveContext } from '@/lib/tenant/context'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ScanCheckIn } from '@/components/bookings/ScanCheckIn'
 
 export default async function ScanCheckInPage() {
+  await gatePage('module.checkin_scan')
   const ctx = await getActiveContext()
   if (!ctx) return null
 

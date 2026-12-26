@@ -267,15 +267,20 @@ async function main() {
     //     a re-run REPRICES and re-points rather than duplicating. Editing a
     //     plan in the admin UI and then re-seeding will therefore reset it —
     //     the same trade every `do update` in this script already makes.
-    for (const plan of DEFAULT_PLANS) {
+    for (const [i, plan] of DEFAULT_PLANS.entries()) {
+      // tier / code / sort_order (0191): the seed catalogue is a three-step
+      // ladder in listed order. `coalesce` on conflict so re-seeding never
+      // undoes a tier an operator has since rearranged in the admin UI.
       const p = await client.query<{ id: string }>(
-        `insert into public.plans (name, monthly_price, annual_price)
-         values ($1, $2, $3)
+        `insert into public.plans (name, monthly_price, annual_price, code, tier, sort_order)
+         values ($1, $2, $3, $4, $5, $5)
          on conflict (lower(btrim(name)))
            do update set monthly_price = excluded.monthly_price,
-                         annual_price  = excluded.annual_price
+                         annual_price  = excluded.annual_price,
+                         code          = coalesce(public.plans.code, excluded.code),
+                         tier          = coalesce(public.plans.tier, excluded.tier)
          returning id`,
-        [plan.name, plan.monthlyPrice, plan.annualPrice],
+        [plan.name, plan.monthlyPrice, plan.annualPrice, plan.name.toLowerCase(), i + 1],
       )
       const planId = p.rows[0].id
 

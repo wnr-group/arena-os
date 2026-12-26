@@ -17,6 +17,9 @@ import {
 } from '@/lib/platform/entitlements'
 import { decideLimit, moduleGranted, type Resolved } from '@/lib/platform/entitlement-guard'
 import { countActiveStaff, countBranches, countResources } from '@/lib/platform/usage'
+import { loadCatalogueSnapshot } from '@/lib/platform/features/catalogue'
+import { FEATURES, featureLabel, getFeatureModule } from '@/lib/platform/features/registry'
+import { resolveEffective } from '@/lib/platform/features/resolve'
 import { LIVE_STATUSES } from './lifecycle'
 import { accessHasEnded, deadlinesFor } from './dunning-policy'
 import type { OwnSubscription, SubscribablePlan } from './data'
@@ -67,11 +70,24 @@ export type LimitUsage = {
   deniedReason: 'no_plan' | 'missing' | 'malformed' | null
 }
 
-export type ModuleUsage = { key: string; label: string; enabled: boolean }
+export type ModuleUsage = {
+  key: string
+  label: string
+  enabled: boolean
+  description: string | null
+  /** Human group heading ("Restaurant & kitchen"). */
+  group: string | null
+  /** Where a granted module comes from, for "included with every plan" vs "from your plan". */
+  origin: 'universal' | 'inherited' | 'plan' | null
+  /** For a module this plan lacks: the cheapest sellable plan that includes it. */
+  availableOn: string | null
+}
 
 export type PortalPlan = SubscribablePlan & {
-  /** The plan's own entitlements, for the comparison grid. */
+  /** What the plan EFFECTIVELY grants — universal + lower tiers + its own — for the comparison grid. */
   entitlements: Record<string, EntitlementValue>
+  /** Readable card points written by the Super Admin; empty falls back to the derived list. */
+  highlights: string[]
   isCurrent: boolean
 }
 
@@ -157,13 +173,6 @@ const COUNTED_LIMITS: { key: string; label: string }[] = [
   { key: 'max_staff', label: 'Staff' },
   { key: 'max_resources', label: 'Resources' },
 ]
-
-/** "module.payroll" → "Payroll". Derived, not looked up — the guard's own rule. */
-function moduleLabel(key: string): string {
-  const tail = key.startsWith('module.') ? key.slice('module.'.length) : key
-  const words = tail.replace(/[_.]/g, ' ').trim()
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
 
 /** Load the tenant's subscription-management view: live subscription, plan grants, invoices and payment methods. */
 export async function getBillingPortal(ctx: ActiveContext): Promise<BillingPortal> {
@@ -327,19 +336,6 @@ export async function getBillingPortal(ctx: ActiveContext): Promise<BillingPorta
       }
     })
 
-    // Modules are whatever `module.*` keys the plan actually carries. Nothing is
-    // hard-coded: an operator adding `module.events` from the admin UI gets it
-    // here on the next request, which is the whole point of entitlements being
-    // rows rather than columns.
-    const modules: ModuleUsage[] = Object.keys(entitled.entitlements)
-      .filter((k) => k.startsWith('module.'))
-      .sort()
-      .map((key) => ({
-        key,
-        label: moduleLabel(key),
-        enabled: moduleGranted(resolved, key),
-      }))
-
     const catalogue = await tx
       .select({
         id: plans.id,
@@ -348,6 +344,8 @@ export async function getBillingPortal(ctx: ActiveContext): Promise<BillingPorta
         annualPrice: plans.annualPrice,
         currency: plans.currency,
         active: plans.active,
+        tier: plans.tier,
+        highlights: plans.highlights,
         gateway: plans.gateway,
         monthlyPlanId: plans.gatewayMonthlyPlanId,
         annualPlanId: plans.gatewayAnnualPlanId,
@@ -371,6 +369,16 @@ export async function getBillingPortal(ctx: ActiveContext): Promise<BillingPorta
       byPlan.set(e.planId, bag)
     }
 
+    // Each sellable plan's EFFECTIVE grant, from the same resolver the guard
+    // uses — a Growth card must show what Growth includes from Starter too.
+    const snapshot = await loadCatalogueSnapshot()
+    const effectiveOf = (p: (typeof catalogue)[number]) =>
+      resolveEffective({
+        current: { id: p.id, tier: p.tier, entitlements: byPlan.get(p.id) ?? {} },
+        ladder: snapshot.ladder,
+        universal: snapshot.universal,
+      }).entitlements
+
     const portalPlans: PortalPlan[] = catalogue
       // A retired plan the tenant is grandfathered onto stays readable (RLS
       // policy plans_select_subscribed, 0079) but must never be offered.
@@ -383,9 +391,36 @@ export async function getBillingPortal(ctx: ActiveContext): Promise<BillingPorta
         currency: p.currency,
         monthlyAvailable: p.gateway !== null && p.monthlyPlanId !== null,
         annualAvailable: p.gateway !== null && p.annualPlanId !== null,
-        entitlements: byPlan.get(p.id) ?? {},
+        entitlements: effectiveOf(p),
+        highlights: p.highlights,
         isCurrent: subRow?.planId === p.id,
       }))
+
+    // Every module the catalogue knows, granted or not, plus any `module.*`
+    // key the plan carries that this build has never heard of (an operator can
+    // add one without a deploy). Granted-ness comes from moduleGranted(), the
+    // guard's own rule, and the "available on" hint from the sellable plans'
+    // effective grants — so the page can say what an upgrade would unlock.
+    const registryKeys = new Set(FEATURES.map((f) => f.key))
+    const extraKeys = Object.keys(entitled.entitlements).filter(
+      (k) => k.startsWith('module.') && !registryKeys.has(k),
+    )
+    const sellable = catalogue.filter((p) => p.active && p.tier !== null).sort((a, b) => a.tier! - b.tier!)
+    const sellableEffective = sellable.map((p) => ({ name: p.name, effective: effectiveOf(p) }))
+    const modules: ModuleUsage[] = [...FEATURES.map((f) => f.key), ...extraKeys.sort()].map((key) => {
+      const enabled = moduleGranted(resolved, key)
+      const def = FEATURES.find((f) => f.key === key)
+      const src = entitled.sources[key]
+      return {
+        key,
+        label: featureLabel(key),
+        enabled,
+        description: def?.description ?? null,
+        group: def ? (getFeatureModule(def.module)?.label ?? null) : null,
+        origin: !enabled || !src ? null : src.kind === 'universal' ? 'universal' : src.own ? 'plan' : 'inherited',
+        availableOn: enabled ? null : (sellableEffective.find((p) => p.effective[key] === true)?.name ?? null),
+      }
+    })
 
     const invoices = await tx
       .select({

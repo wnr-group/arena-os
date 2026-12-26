@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { modifierGroups, modifierOptions } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { zodErrorMessage, pgError } from '@/lib/utils/errors'
 
 type Result = { error?: string }
@@ -15,6 +16,7 @@ type Result = { error?: string }
  *  from a non-restaurant tenant. */
 async function requireRestaurantManager() {
   const ctx = await requireManager()
+    await requireEntitlement(ctx, 'module.menu')
   if (ctx.tenant.industry !== 'restaurant') {
     throw new AuthError('Modifiers are only available for restaurant tenants.')
   }
@@ -22,6 +24,7 @@ async function requireRestaurantManager() {
 }
 
 function fail(e: unknown): Result {
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof AuthError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
   const { code, constraint } = pgError(e)
@@ -53,6 +56,7 @@ const groupInput = z
 export async function upsertModifierGroup(input: z.input<typeof groupInput>): Promise<Result> {
   try {
     const ctx = await requireRestaurantManager()
+      await requireEntitlement(ctx, 'module.menu')
     const v = groupInput.parse(input)
     const values = {
       tenantId: ctx.tenant.id,
@@ -83,6 +87,7 @@ export async function upsertModifierGroup(input: z.input<typeof groupInput>): Pr
 export async function deleteModifierGroup(id: string): Promise<Result> {
   try {
     const ctx = await requireRestaurantManager()
+      await requireEntitlement(ctx, 'module.menu')
     await withUser(ctx.user.id, (tx) =>
       tx.delete(modifierGroups).where(and(eq(modifierGroups.id, id), eq(modifierGroups.tenantId, ctx.tenant.id))),
     )
@@ -109,6 +114,7 @@ const optionInput = z.object({
 export async function upsertModifierOption(input: z.input<typeof optionInput>): Promise<Result> {
   try {
     const ctx = await requireRestaurantManager()
+      await requireEntitlement(ctx, 'module.menu')
     const v = optionInput.parse(input)
     await withUser(ctx.user.id, async (tx) => {
       // groupId is a plain FK, not tenant-scoped at the DB level (same gap
@@ -147,6 +153,7 @@ export async function upsertModifierOption(input: z.input<typeof optionInput>): 
 export async function deleteModifierOption(id: string): Promise<Result> {
   try {
     const ctx = await requireRestaurantManager()
+      await requireEntitlement(ctx, 'module.menu')
     await withUser(ctx.user.id, (tx) =>
       tx.delete(modifierOptions).where(and(eq(modifierOptions.id, id), eq(modifierOptions.tenantId, ctx.tenant.id))),
     )

@@ -6,11 +6,13 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { happyHours } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { zodErrorMessage, pgError } from '@/lib/utils/errors'
 
 type Result = { error?: string }
 
 function fail(e: unknown): Result {
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof AuthError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
   const { code } = pgError(e)
@@ -60,6 +62,7 @@ function revalidateHappyHourPaths() {
 export async function upsertHappyHour(input: z.input<typeof happyHourInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.pricing_offers')
     const v = happyHourInput.parse(input)
     if (v.endTime <= v.startTime) return { error: 'End time must be after start time.' }
     if (v.discountType === 'percentage' && v.discountValue > 100) {
@@ -106,6 +109,7 @@ export async function upsertHappyHour(input: z.input<typeof happyHourInput>): Pr
 export async function setHappyHourActive(id: string, isActive: boolean): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.pricing_offers')
     const happyHourId = z.string().uuid('That happy hour reference is not valid.').parse(id)
 
     await withUser(ctx.user.id, (tx) =>
@@ -125,6 +129,7 @@ export async function setHappyHourActive(id: string, isActive: boolean): Promise
 export async function deleteHappyHour(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.pricing_offers')
     await withUser(ctx.user.id, (tx) =>
       tx.delete(happyHours).where(and(eq(happyHours.id, id), eq(happyHours.tenantId, ctx.tenant.id))),
     )

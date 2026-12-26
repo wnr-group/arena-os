@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { listIncome } from '@/lib/income/data'
 import { resolveDateRange } from '@/lib/reports/date-range'
@@ -28,7 +28,7 @@ export default async function IncomePage({ searchParams }: { searchParams: Promi
   if (!isManager(ctx.role)) redirect('/dashboard')
   // Plan gate — the same module.expenses toggle covers both ledgers.
   // PRESENTATION ONLY: listIncome() and every action call requireEntitlement().
-  if (!(await hasEntitlement(ctx, 'module.expenses'))) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'module.expenses')
 
   const tz = ctx.tenant.timezone
   const sp = await searchParams

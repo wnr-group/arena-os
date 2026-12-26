@@ -46,7 +46,7 @@ export function UserMenu({
         aria-expanded={open}
         title={compact ? email : undefined}
         className={cn(
-          'flex w-full items-center gap-2.5 rounded-xl border border-transparent p-2 text-left transition-colors hover:border-border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'flex w-full items-center gap-2.5 rounded-xl border border-transparent p-2 text-left transition-colors hover:border-border-strong hover:bg-[rgba(139,34,66,0.07)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           compact && 'justify-center',
         )}
       >

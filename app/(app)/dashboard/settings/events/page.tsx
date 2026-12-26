@@ -13,7 +13,7 @@ import {
 import { getEventEntrantCounts } from '@/lib/events/registrations'
 import { EventsManager } from '@/components/events/EventsManager'
 import { EventSeriesManager } from '@/components/events/EventSeriesManager'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 
 /**
  * Event management (M15 #1).
@@ -28,7 +28,7 @@ export default async function EventsPage() {
   if (!ctx) return null
   if (!isManager(ctx.role)) redirect('/dashboard')
   // Presentation only — the actions/readers enforce the plan module themselves.
-  if (!(await hasEntitlement(ctx, 'module.events'))) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'module.events')
 
   const [events, branches, entrantCounts, bookableResources, selections, series, skips] = await Promise.all([
     listEvents(ctx),

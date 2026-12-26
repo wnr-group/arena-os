@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { getTipsReport } from '@/lib/reports/tips'
 import { resolveDateRange } from '@/lib/reports/date-range'
@@ -17,7 +17,7 @@ export default async function TipsReportPage({ searchParams }: { searchParams: P
   const ctx = await getActiveContext()
   if (!ctx) return null
   if (!isManager(ctx.role) || ctx.tenant.industry !== 'restaurant') redirect('/dashboard')
-  if (!(await hasEntitlement(ctx, 'module.tips'))) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'module.tips')
 
   const tz = ctx.tenant.timezone
   const sp = await searchParams

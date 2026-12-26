@@ -1,4 +1,5 @@
 import { getActiveContext } from '@/lib/tenant/context'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { isManager } from '@/lib/auth/roles'
 import { getPrimaryBranch } from '@/lib/attendance/data'
@@ -19,6 +20,7 @@ function monthFirst(date: string, months = 0): string {
 export default async function RosterPage({ searchParams }: { searchParams: Promise<Search> }) {
   const ctx = await getActiveContext()
   if (!ctx) return null
+  await requireFeaturePage(ctx, 'module.roster')
   const sp = await searchParams
   const today = todayInZone(ctx.tenant.timezone)
   const anchor = sp.date && isValidDate(sp.date) ? sp.date : today

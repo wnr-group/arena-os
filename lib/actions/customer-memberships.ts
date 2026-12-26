@@ -8,6 +8,7 @@ import { withUser } from '@/db'
 import type * as schema from '@/db/schema'
 import { branches } from '@/db/schema'
 import { requireContext, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { canBill } from '@/lib/auth/roles'
 import {
   MembershipError,
@@ -69,7 +70,7 @@ function pgError(e: unknown): { code?: string; constraint?: string } {
 }
 
 function fail(e: unknown, op: string): Result {
-  if (e instanceof AuthError || e instanceof MembershipError) return { error: e.message }
+  if (e instanceof AuthError || e instanceof MembershipError || e instanceof EntitlementError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: e.issues[0]?.message ?? 'Check the values entered.' }
 
   const { code, constraint } = pgError(e)
@@ -99,6 +100,7 @@ export async function purchaseCustomerMembership(
     if (!canBill(ctx.role)) {
       throw new AuthError('You do not have permission to sell memberships.')
     }
+    await requireEntitlement(ctx, 'module.memberships')
     const v = purchaseMembershipInputSchema.parse(input)
 
     const result = await withUser(ctx.user.id, async (tx) => {
