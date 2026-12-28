@@ -613,6 +613,68 @@ async function main() {
     check('M45 #2 RLS: the tenant reads its own override rows', seenByOwner.inv > 0 && seenByOwner.aud > 0)
   }
 
+  // ── M45 #4: the owner report ──────────────────────────────────────────────
+  {
+    const { getSessionOverridesReport } = await import('../lib/reports/session-overrides')
+    const { getDailyRevenue, sumDailyRevenue, ReportAccessError } = await import('../lib/reports/daily-revenue')
+    const { resolveDateRange } = await import('../lib/reports/date-range')
+    const dayMs = 86_400_000
+    const today = new Date()
+    const iso = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: TZ })
+    const wide = resolveDateRange({ start: iso(new Date(today.getTime() - dayMs)), end: iso(new Date(today.getTime() + dayMs)) }, { timeZone: TZ })
+    await ownerPool.query(`update memberships set full_name='Report Owner' where id=$1`, [membershipId])
+    const rep = await getSessionOverridesReport(ctx as never, { range: wide })
+
+    const auditRows = (await ownerPool.query(
+      `select a.entity_id::text id from audit_log a where a.tenant_id=$1 and a.action='invoice.session_override'`, [tenantId])).rows.map((r) => r.id as string).sort()
+    check('report: the list matches the audit rows one for one', JSON.stringify(rep.rows.map((r) => r.invoiceId).sort()) === JSON.stringify(auditRows) && auditRows.length > 0)
+
+    const sample = rep.rows.find((r) => r.billed === 300 && r.computed === 400 && !r.voided)
+    check('report: a row carries app price, billed price, difference, reason and who',
+      !!sample && sample.difference === -100 && sample.reason.length >= 3 && sample.overriddenBy === 'Report Owner' && !!sample.bookingNumber)
+
+    // Totals vs the invoices themselves (one per override; a split group counts once).
+    const inv = (await ownerPool.query(
+      `select distinct on (coalesce(bill_group_id::text, id::text))
+              (billed_session_charge - computed_session_charge)::numeric as diff
+         from invoices where tenant_id=$1 and billed_session_charge is not null and status <> 'void'
+        order by coalesce(bill_group_id::text, id::text), bill_group_seq nulls first`, [tenantId])).rows.map((r) => Number(r.diff))
+    const sumP = (xs: number[]) => paise(xs.reduce((n, x) => n + x, 0))
+    check('report: totals tie to the live invoices (count, increases, decreases, net)',
+      rep.totals.count === inv.length &&
+      paise(rep.totals.increases) === sumP(inv.filter((x) => x > 0)) &&
+      paise(rep.totals.decreases) === sumP(inv.filter((x) => x < 0)) &&
+      paise(rep.totals.net) === sumP(inv))
+    check('report: voided bills are listed but not totalled', rep.rows.some((r) => r.voided) && rep.totals.count === rep.rows.filter((r) => !r.voided).length)
+
+    const past = await getSessionOverridesReport(ctx as never, { range: resolveDateRange({ start: '2020-01-01', end: '2020-01-31' }, { timeZone: TZ }) })
+    check('report: a range with no overrides is empty', past.rows.length === 0 && past.totals.count === 0 && past.totals.net === 0)
+    const tomorrow = iso(new Date(today.getTime() + 2 * dayMs))
+    const future = await getSessionOverridesReport(ctx as never, { range: resolveDateRange({ start: tomorrow, end: tomorrow }, { timeZone: TZ }) })
+    check('report: the date filter excludes a day with nothing issued on it', future.rows.length === 0)
+
+    let denied = false
+    try { await getSessionOverridesReport({ ...ctx, role: 'cashier' } as never, { range: wide }) } catch (e) { denied = e instanceof ReportAccessError }
+    check('report: a cashier is refused', denied)
+
+    // Revenue follows the billed amount, not the app's price.
+    const revBefore = sumDailyRevenue(await getDailyRevenue(ctx as never, { range: wide }))
+    const rb = await makeBooking([{ hours: 2, rate: '200.00' }])
+    const billedInv = await bill(rb, ovr(300))
+    if (billedInv.ok) {
+      const row = await invoiceRow(billedInv.invoiceId)
+      await ownerPool.query(
+        `insert into payments (tenant_id,branch_id,invoice_id,method,amount,status) values ($1,$2,$3,'cash',$4,'captured')`,
+        [tenantId, branchId, billedInv.invoiceId, row.total])
+      const revAfter = sumDailyRevenue(await getDailyRevenue(ctx as never, { range: wide }))
+      check('revenue: collected revenue rose by the billed total, not the app price',
+        paise(revAfter.net - revBefore.net) === paise(Number(row.total)) && paise(revAfter.gross - revBefore.gross) === paise(300))
+      check('revenue: the billed invoice total is below the app-price total', Number(row.subtotal) === 300)
+    } else {
+      check('revenue: override bill raised', false)
+    }
+  }
+
   // ── cleanup ───────────────────────────────────────────────────────────────
   await ownerPool.query('delete from tenants where id=$1', [tenantId])
   await ownerPool.query(`delete from users where email like '%@testsessovr.test'`)
