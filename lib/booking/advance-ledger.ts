@@ -45,6 +45,25 @@ export async function advancePaidTotals(
   return new Map(rows.map((r) => [r.bookingId, r.total]))
 }
 
+/**
+ * What the venue still holds from a booking's advance tenders once a bill
+ * exists (M45 #5): every unconsumed tender in full, plus the part of a consumed
+ * one the bill could not take (amount - applied_amount; a legacy row with no
+ * applied_amount reads as fully applied). Rupees, never negative.
+ */
+export async function advanceUnappliedTotal(tx: Db, tenantId: string, bookingId: string): Promise<number> {
+  const [row] = await tx
+    .select({
+      total: sql<string>`coalesce(sum(case
+        when ${advancePayments.invoiceId} is null then ${advancePayments.amount}
+        else ${advancePayments.amount} - coalesce(${advancePayments.appliedAmount}, ${advancePayments.amount})
+      end), 0)`,
+    })
+    .from(advancePayments)
+    .where(and(eq(advancePayments.tenantId, tenantId), eq(advancePayments.bookingId, bookingId)))
+  return Number(row?.total ?? 0)
+}
+
 /** True when any tender is still unconsumed — not yet folded into an invoice's payments. */
 export async function hasUnconsumedAdvance(tx: Db, tenantId: string, bookingId: string): Promise<boolean> {
   const rows = await tx

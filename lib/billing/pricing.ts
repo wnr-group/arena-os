@@ -51,9 +51,34 @@ export type BillLine = {
   taxPercent: number
 }
 
+/**
+ * A discount that may only reduce the lines `appliesTo` accepts — used when a
+ * manual session charge (M45) has replaced the session lines, which are then
+ * final: membership % and promo come off food and add-ons ONLY, and are
+ * allocated across tax groups by those lines' own value, never the session's.
+ */
+export type ScopedDiscount = {
+  amount: number
+  appliesTo: (line: BillLine) => boolean
+}
+
+/**
+ * Largest session charge that may be keyed in (rupees, before tax): one crore.
+ * Far past any real session, and well inside numeric(10,2) and the integer-paise
+ * arithmetic, so a typo or a hand-edited URL is refused with a message instead of
+ * overflowing the invoice columns.
+ */
+export const SESSION_OVERRIDE_MAX = 10_000_000
+
+/** The lines a membership/promo discount may still reduce once the session charge is overridden. */
+export const isDiscountableWhenSessionOverridden = (line: BillLine): boolean => line.kind !== 'booking'
+
 export type PricingInput = {
   lines: BillLine[]
+  /** General discount: spread over every line, pro-rata. Typed discount, loyalty, comp. */
   discount?: number
+  /** Taken off the eligible lines only, BEFORE `discount` is spread over what remains. */
+  scopedDiscount?: ScopedDiscount
 }
 
 export type PricedItem = BillLine & {
@@ -100,31 +125,62 @@ export type TaxGroup = {
  * Calling this twice with the same `(items, discount)` always reproduces
  * identical groups — it is a pure function of already-rounded inputs.
  */
-export function groupByTaxRate(items: PricedItem[], discount: number): TaxGroup[] {
+export function groupByTaxRate(
+  items: PricedItem[],
+  discount: number,
+  scoped?: { amount: number; eligible: (item: PricedItem) => boolean },
+): TaxGroup[] {
   // Group by distinct rate. The percent is rounded first, so 18 and
   // 18.000000000000004 are the same group and no rate can appear twice.
   // Insertion order is irrelevant: the groups are sorted by percent below.
   const groups = new Map<number, number>()
+  const eligibleGroups = new Map<number, number>()
   for (const item of items) {
     groups.set(item.taxPercent, round2((groups.get(item.taxPercent) ?? 0) + item.lineTotal))
+    if (scoped?.eligible(item)) {
+      eligibleGroups.set(item.taxPercent, round2((eligibleGroups.get(item.taxPercent) ?? 0) + item.lineTotal))
+    }
   }
   const percents = [...groups.keys()].sort((a, b) => a - b)
 
   const subtotal = round2([...groups.values()].reduce((sum, v) => sum + v, 0))
 
+  // The scoped discount is allocated first, across the groups by their
+  // ELIGIBLE value only (same telescoping as below, so it sums exactly), and
+  // never exceeds that value. The general discount is then spread by what each
+  // group has LEFT, so no group is ever discounted below zero and the whole
+  // thing still sums to `discount`. With no scoped discount, `room` equals the
+  // group subtotal and this is exactly the original pro-rata allocation.
+  const eligibleSubtotal = round2([...eligibleGroups.values()].reduce((sum, v) => sum + v, 0))
+  const scopedTotal = scoped ? Math.min(round2(atLeastZero(finite(scoped.amount))), eligibleSubtotal) : 0
+  const scopedByGroup = new Map<number, number>()
+  {
+    let cumulativeEligible = 0
+    let allocated = 0
+    for (const percent of percents) {
+      cumulativeEligible = round2(cumulativeEligible + (eligibleGroups.get(percent) ?? 0))
+      const cumulative = eligibleSubtotal > 0 ? round2((scopedTotal * cumulativeEligible) / eligibleSubtotal) : 0
+      scopedByGroup.set(percent, round2(cumulative - allocated))
+      allocated = cumulative
+    }
+  }
+  const roomTotal = round2(subtotal - scopedTotal)
+  const generalDiscount = Math.min(round2(atLeastZero(finite(discount))), roomTotal)
+
   const result: TaxGroup[] = []
-  let cumulativeSubtotal = 0
+  let cumulativeRoom = 0
   let allocatedDiscount = 0
 
   for (const percent of percents) {
     const groupSubtotal = groups.get(percent) ?? 0
-    cumulativeSubtotal = round2(cumulativeSubtotal + groupSubtotal)
+    const scopedShare = scopedByGroup.get(percent) ?? 0
+    cumulativeRoom = round2(cumulativeRoom + round2(groupSubtotal - scopedShare))
 
-    // subtotal === 0 only when every line is zero, in which case there is
-    // nothing to discount and the ratio is undefined — allocate nothing.
+    // roomTotal === 0 only when nothing is left to discount (every line zero,
+    // or the scoped discount took it all) — the ratio is undefined, allocate nothing.
     const cumulativeDiscount =
-      subtotal > 0 ? round2((discount * cumulativeSubtotal) / subtotal) : 0
-    const groupDiscount = round2(cumulativeDiscount - allocatedDiscount)
+      roomTotal > 0 ? round2((generalDiscount * cumulativeRoom) / roomTotal) : 0
+    const groupDiscount = round2(scopedShare + cumulativeDiscount - allocatedDiscount)
     allocatedDiscount = cumulativeDiscount
 
     const groupTaxable = atLeastZero(round2(groupSubtotal - groupDiscount))
@@ -183,6 +239,72 @@ export function splitProportional(total: number, weights: number[]): number[] {
     allocated = cumulativeShare
   }
   return shares
+}
+
+/**
+ * Split `totalPaise` (a whole number of paise) across `weights` by the
+ * largest-remainder method: every share is the floor of its exact
+ * proportion, and the paise left over go one each to the shares with the
+ * biggest fractional remainders (ties to the earlier index). The shares always
+ * sum to `totalPaise` exactly. Unlike splitProportional, which dumps the whole
+ * rounding error on the last share, this keeps each share within one paisa of
+ * its true proportion — what a manual price override needs, since every share
+ * becomes its own taxed line. All-zero weights split evenly. Integer-only,
+ * so no float drift.
+ */
+export function allocateLargestRemainder(totalPaise: number, weights: number[]): number[] {
+  if (weights.length === 0) return []
+  if (!Number.isSafeInteger(totalPaise) || totalPaise < 0) {
+    throw new RangeError('totalPaise must be a non-negative whole number of paise.')
+  }
+  const w = weights.map((x) => (Number.isSafeInteger(x) && x > 0 ? x : 0))
+  const allZero = w.every((x) => x === 0)
+  const ws = allZero ? w.map(() => 1) : w
+  const sumW = ws.reduce((a, b) => a + b, 0)
+
+  // floor(total × w / sumW) without ever forming total × w, which could pass
+  // 2^53: split total = q·sumW + r, so the product only needs r × w < sumW².
+  // That is exact up to a ~₹9 lakh session — far past any real one — and
+  // refuses, rather than silently drifting, beyond it.
+  const q = Math.floor(totalPaise / sumW)
+  const r = totalPaise % sumW
+  if (!Number.isSafeInteger(sumW) || !Number.isSafeInteger(sumW * sumW)) {
+    throw new RangeError('Session total is too large to allocate exactly.')
+  }
+  const shares = ws.map((x) => q * x + Math.floor((r * x) / sumW))
+  const remainders = ws.map((x, i) => ({ i, rem: (r * x) % sumW }))
+  const leftover = totalPaise - shares.reduce((a, b) => a + b, 0)
+  remainders.sort((a, b) => b.rem - a.rem || a.i - b.i)
+  for (let k = 0; k < leftover; k++) shares[remainders[k].i] += 1
+  return shares
+}
+
+/**
+ * Replace the session (`kind: 'booking'`) lines with a manually set charge
+ * (M45 #1). The override is spread over the lines in proportion to their
+ * computed totals by largest remainder, so the paise add up exactly; each line
+ * keeps its own tax rate, and tax is left to priceBill. An overridden line bills
+ * as one computed charge (qty 1) because a qty x rate pair could not reproduce
+ * an arbitrary figure. Non-session lines are untouched.
+ *
+ * Pure and shared: the invoice path and the POS preview both call this, so what
+ * the cashier sees is what is billed. Returns null when there is no session
+ * line to override.
+ */
+export function overrideSessionLines(
+  lines: BillLine[],
+  overrideRupees: number,
+): { lines: BillLine[]; computedSessionTotal: number } | null {
+  const sessionIdx = lines.flatMap((l, i) => (l.kind === 'booking' ? [i] : []))
+  if (sessionIdx.length === 0) return null
+  const computed = sessionIdx.map((i) => paise(lines[i].qty * lines[i].unitPrice))
+  const shares = allocateLargestRemainder(paise(overrideRupees), computed)
+
+  const out = [...lines]
+  sessionIdx.forEach((lineIdx, k) => {
+    out[lineIdx] = { ...lines[lineIdx], qty: 1, unitPrice: shares[k] / 100 }
+  })
+  return { lines: out, computedSessionTotal: computed.reduce((a, b) => a + b, 0) / 100 }
 }
 
 /** Tenant-configured service charge inputs (M18 #3) — resolved server-side
@@ -282,14 +404,26 @@ export function priceBill(input: PricingInput): PricingResult {
   // addition of exact 2-decimal values still drifts (0.1 + 0.2 = 0.30000000000000004).
   const subtotal = round2(items.reduce((sum, i) => sum + i.lineTotal, 0))
 
-  // Step 2 — discount, applied BEFORE tax and capped at the subtotal.
-  const discount = Math.min(round2(atLeastZero(finite(input.discount ?? 0))), subtotal)
+  // Step 2 — discount, applied BEFORE tax and capped at the subtotal. A scoped
+  // discount (see ScopedDiscount) is capped at its eligible lines first; the
+  // general discount is then capped at what is left.
+  const scoped = input.scopedDiscount
+  const eligibleSubtotal = scoped
+    ? round2(items.filter((i) => scoped.appliesTo(i)).reduce((sum, i) => sum + i.lineTotal, 0))
+    : 0
+  const scopedAmount = scoped ? Math.min(round2(atLeastZero(finite(scoped.amount))), eligibleSubtotal) : 0
+  const generalAmount = Math.min(round2(atLeastZero(finite(input.discount ?? 0))), round2(subtotal - scopedAmount))
+  const discount = round2(scopedAmount + generalAmount)
   const taxableValue = round2(subtotal - discount)
 
   // Step 3 — per-rate grouping and discount allocation, factored out into
   // groupByTaxRate (above) so bill-splitting can reproduce these exact same
   // per-group figures later without re-deriving them differently.
-  const groups = groupByTaxRate(items, discount)
+  const groups = groupByTaxRate(
+    items,
+    generalAmount,
+    scoped ? { amount: scopedAmount, eligible: (i) => scoped.appliesTo(i) } : undefined,
+  )
   const taxBreakup: PricingResult['taxBreakup'] = groups.map((g) => ({
     percent: g.percent,
     cgst: g.cgst,
@@ -300,4 +434,28 @@ export function priceBill(input: PricingInput): PricingResult {
   const total = round2(taxableValue + taxTotal)
 
   return { subtotal, discount, taxableValue, taxBreakup, taxTotal, total, items }
+}
+
+// ── session-price override: display rules shared by every screen (M45 #3) ────
+
+/** A price above this multiple of the computed one, or below its reciprocal, asks the staff member to confirm. */
+export const SESSION_PRICE_CONFIRM_FACTOR = 2
+
+/**
+ * True when `applied` is more than double or less than half of `computed` -
+ * the typo guard (3000 for 300). Compared in whole paise, so exactly double or
+ * exactly half does NOT ask. Nothing to compare against when computed is 0.
+ */
+export function sessionPriceNeedsConfirmation(computed: number, applied: number): boolean {
+  const c = paise(computed)
+  const a = paise(applied)
+  if (c <= 0) return false
+  return a > c * SESSION_PRICE_CONFIRM_FACTOR || a * SESSION_PRICE_CONFIRM_FACTOR < c
+}
+
+/** Plain-language gap between the computed and the new price, e.g. "₹100 over the app price". */
+export function describeSessionDifference(computed: number, applied: number, money: (n: number) => string): string {
+  const diff = round2(applied - computed)
+  if (paise(diff) === 0) return 'Same as the app price'
+  return diff > 0 ? `+${money(diff)} over the app price` : `${money(-diff)} under the app price`
 }

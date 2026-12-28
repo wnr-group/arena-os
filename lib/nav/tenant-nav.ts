@@ -302,6 +302,7 @@ export const SECTION_TABS: { id: string; label: string; tabs: SectionTab[] }[] =
       { href: '/dashboard/reports/restaurant', label: 'Restaurant', industries: RESTAURANT },
       { href: '/dashboard/reports/tips', label: 'Tips', industries: RESTAURANT, module: 'module.tips' },
       { href: '/dashboard/reports/pnl', label: 'Profit & loss' },
+      { href: '/dashboard/reports/price-overrides', label: 'Price overrides' },
       { href: '/dashboard/reports/employees', label: 'Employees' },
       { href: '/dashboard/reports/payroll', label: 'Payroll cost' },
       { href: '/dashboard/reports/events', label: 'Events', module: 'module.events' },

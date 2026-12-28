@@ -495,6 +495,7 @@ export function TimedWalkinDialog({
                       ? 'Billed up to the actual end time entered above, not the booked end. Food/orders fold into the same bill.'
                       : 'The full booked time, since no other end time was entered. Food/orders fold into the same bill.'
                     : 'For the full committed session, whether it runs the whole way or ends early. Food/orders fold into the same bill.'}
+                  {' '}To charge a different amount, use Edit price on the bill screen next.
                 </p>
               </>
             )}

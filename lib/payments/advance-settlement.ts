@@ -39,6 +39,8 @@ export type AppliedAdvance = {
   applied: { paymentId: string; method: PosPaymentMethod; amount: number }[]
   /** Rupees, 2dp — sum of `applied`: capped at what the invoice could take, never the raw tender total. */
   amount: number
+  /** Rupees the bill could NOT take from the tenders reached (M45 #5): owed back, never dropped. */
+  unapplied: number
 }
 
 /**
@@ -142,7 +144,9 @@ export async function applyAdvancePaymentToInvoice(
 
     await tx
       .update(advancePayments)
-      .set({ invoiceId: invoice.id })
+      // appliedAmount: what this tender actually put on the bill, so a bill
+      // smaller than the advance leaves the excess on record (M45 #5).
+      .set({ invoiceId: invoice.id, appliedAmount: amount.toFixed(2) })
       .where(and(eq(advancePayments.id, tender.id), eq(advancePayments.tenantId, tenantId)))
 
     const [payment] = await tx
@@ -166,6 +170,7 @@ export async function applyAdvancePaymentToInvoice(
 
   const amount = round2(applied.reduce((sum, a) => sum + a.amount, 0))
   if (applied.length === 0) return null
+  const unapplied = round2(reckoned.reduce((sum, r) => sum + Number(r.tendered) - Number(r.applied), 0))
 
   // Durable, append-only record that real money landed on this invoice, with
   // per-tender detail (method, tendered, applied). Attributed to whoever
@@ -180,6 +185,7 @@ export async function applyAdvancePaymentToInvoice(
     after: {
       invoice_id: invoice.id,
       amount_applied: amount.toFixed(2),
+      amount_unapplied: unapplied.toFixed(2),
       tenders: reckoned,
     },
   })
@@ -215,5 +221,5 @@ export async function applyAdvancePaymentToInvoice(
     }
   }
 
-  return { applied, amount }
+  return { applied, amount, unapplied }
 }

@@ -2221,6 +2221,15 @@ export const invoices = pgTable(
     compedByMembershipId: uuid('comped_by_membership_id').references(() => memberships.id, {
       onDelete: 'set null',
     }),
+    // Manual session-charge override (migration 0191, M45 #2) — all four NULL
+    // unless an override was applied. Internal: never shown on the invoice or
+    // receipt. The matching audit_log row is 'invoice.session_override'.
+    computedSessionCharge: numeric('computed_session_charge', { precision: 10, scale: 2 }),
+    billedSessionCharge: numeric('billed_session_charge', { precision: 10, scale: 2 }),
+    sessionOverrideReason: text('session_override_reason'),
+    sessionOverrideByMembershipId: uuid('session_override_by_membership_id').references(() => memberships.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -2389,6 +2398,9 @@ export const advancePayments = pgTable(
     // Set once this tender is folded into a real invoice's payments row; null
     // = still unconsumed. Per row, replacing the booking-level advance_applied.
     invoiceId: uuid('invoice_id'),
+    // Part of this tender that landed on the invoice (migration 0192, M45 #5);
+    // null = legacy row, read as fully applied. amount - appliedAmount is owed back.
+    appliedAmount: numeric('applied_amount', { precision: 10, scale: 2 }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

@@ -11,8 +11,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** Server page for /pos/[bookingId] — loads the billable booking and renders BillScreen with every display-only flag it needs. */
 export default async function PosBillPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ bookingId: string }>
+  searchParams: Promise<{ sessionCharge?: string }>
 }) {
   const ctx = await getActiveContext()
   if (!ctx) return null
@@ -31,7 +33,17 @@ export default async function PosBillPage({
   // able to land on and use THIS screen for a walk-in, while every reserved
   // booking still requires plain canBill. See canBillBooking's own doc
   // comment (lib/auth/roles.ts) for the full reasoning.
-  const data = await getBillableForBooking(ctx, bookingId)
+  // A session charge being previewed (M45 #1). Parsed strictly: junk is dropped
+  // rather than read as 0, which would preview a free session.
+  const { sessionCharge } = await searchParams
+  const sessionChargeOverride =
+    sessionCharge !== undefined &&
+    sessionCharge.trim() !== '' &&
+    Number.isFinite(Number(sessionCharge)) &&
+    Number(sessionCharge) >= 0
+      ? Number(sessionCharge)
+      : undefined
+  const data = await getBillableForBooking(ctx, bookingId, { sessionChargeOverride })
   if (!data) notFound()
 
   if (!canBillBooking(ctx.role, data.booking.channel)) {
@@ -71,6 +83,9 @@ export default async function PosBillPage({
     <BillScreen
       booking={data.booking}
       lines={data.lines}
+      // Previewed session-charge override (M45 #1); `lines` already carry it.
+      sessionOverride={data.sessionOverride}
+      sessionOverrideError={data.sessionOverrideError}
       existingInvoice={data.existingInvoice}
       settlement={settlement}
       // The issued bill's own stored figures. Once this is present the screen

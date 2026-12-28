@@ -7,7 +7,7 @@ import { withUser } from '@/db'
 import { bookings } from '@/db/schema'
 import { requireContext, AuthError } from '@/lib/auth/guard'
 import { canBill, canBillBooking, isManager, type MemberRole } from '@/lib/auth/roles'
-import { previewPromoForBooking } from '@/lib/billing/data'
+import { previewPromoForBooking, previewSessionOverride } from '@/lib/billing/data'
 import { printInvoice } from '@/lib/printing/auto'
 import { BillingError, issueInvoiceForBooking, loadBillLines } from '@/lib/billing/invoice'
 import { BookingError, loadBookingChannel, updateBookingHeadCountCore, completeBookingIfFullySettled } from '@/lib/booking/service'
@@ -65,11 +65,23 @@ const createInvoiceInput = z.object({
   // if this were bypassed, same belt-and-braces as `discount` above.
   compAmount: z.coerce.number().min(0, 'Comp amount cannot be negative.').finite().optional(),
   compReason: z.string().trim().max(500).optional(),
+  // Manual session charge before tax (M45 #1). A blank field must mean "no
+  // override", not 0 — z.coerce would turn '' into a free session — so blanks
+  // are dropped first. Role (canBillBooking), booking state and the reason are
+  // re-checked server-side in issueInvoiceForBooking.
+  sessionChargeOverride: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().min(0, 'The session charge cannot be negative.').finite().optional(),
+  ),
+  overrideReason: z.string().trim().max(500, 'The reason is too long.').optional(),
 })
 
 const previewPromoInput = z.object({
   bookingId: z.string().uuid(),
   promoCode: z.string().trim().min(1, 'Enter a promo code.').max(64),
+  // The session charge being previewed (M45 #1) — the promo is priced on food
+  // and add-ons only when one is set.
+  sessionChargeOverride: z.number().min(0).finite().optional(),
 })
 
 /**
@@ -105,7 +117,9 @@ export async function previewPromoCodeForBooking(
       throw new AuthError('You do not have permission to raise a bill.')
     }
 
-    const promo = await previewPromoForBooking(ctx, v.bookingId, v.promoCode)
+    const promo = await previewPromoForBooking(ctx, v.bookingId, v.promoCode, {
+      sessionChargeOverride: v.sessionChargeOverride,
+    })
     // The reason is the cashier-readable text validatePromo() already produces
     // ("Promo code has expired."), the same words the bill would fail with.
     if (!promo.ok) return { error: promo.reason }
@@ -169,7 +183,11 @@ export async function createInvoiceForBooking(
       if (channel !== null && !canBillBooking(ctx.role, channel)) {
         throw new AuthError('You do not have permission to raise a bill.')
       }
-      const inv = await issueInvoiceForBooking(tx, { id: ctx.tenant.id, timezone: ctx.tenant.timezone }, { ...v, comp })
+      const inv = await issueInvoiceForBooking(
+        tx,
+        { id: ctx.tenant.id, timezone: ctx.tenant.timezone },
+        { ...v, comp, overrideByMembershipId: ctx.membershipId },
+      )
       // A zero-balance bill (₹0 total, or fully comped) has nothing to collect,
       // so it is settled the instant it is raised — complete the booking now,
       // the same payment-driven path a paid bill takes on its final tender. A
@@ -246,6 +264,13 @@ const splitBillInput = z.object({
   // to the whole bill BEFORE splitting, same as the membership discount.
   compAmount: z.coerce.number().min(0, 'Comp amount cannot be negative.').finite().optional(),
   compReason: z.string().trim().max(500).optional(),
+  // Manual session charge (M45 #3) - applied to the whole bill BEFORE splitting,
+  // like the membership discount. Blank means none (see createInvoiceInput).
+  sessionChargeOverride: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().min(0, 'The session charge cannot be negative.').finite().optional(),
+  ),
+  overrideReason: z.string().trim().max(500, 'The reason is too long.').optional(),
 })
 
 function toSplitInput(v: z.infer<typeof splitBillInput>): SplitInput {
@@ -279,8 +304,12 @@ export async function previewSplitBill(input: z.input<typeof splitBillInput>): P
     const comp = resolveCompInput(ctx, v.compAmount, v.compReason)
 
     const checks = await withUser(ctx.user.id, async (tx) => {
-      const lines = await loadBillLines(tx, ctx.tenant.id, v.bookingId, ctx.tenant.timezone)
-      if (lines.length === 0) throw new BillingError('This booking has nothing to bill.')
+      const loaded = await loadBillLines(tx, ctx.tenant.id, v.bookingId, ctx.tenant.timezone)
+      if (loaded.length === 0) throw new BillingError('This booking has nothing to bill.')
+      // Same helper the invoice path uses, so the preview cannot disagree with it.
+      const previewed = previewSessionOverride(loaded, v.sessionChargeOverride)
+      if (previewed.error) throw new BillingError(previewed.error)
+      const lines = previewed.lines
       const gross = priceBill({ lines })
 
       const [booking] = await tx
@@ -290,7 +319,12 @@ export async function previewSplitBill(input: z.input<typeof splitBillInput>): P
         .limit(1)
       if (!booking) throw new BillingError('Booking not found.')
 
-      const membership = await resolveMembershipBenefit(tx, ctx.tenant.id, booking.customerId, gross.subtotal)
+      const membership = await resolveMembershipBenefit(
+        tx,
+        ctx.tenant.id,
+        booking.customerId,
+        previewed.override ? previewed.override.discountableSubtotal : gross.subtotal,
+      )
       const serviceChargeConfig = await loadServiceChargeConfig(tx, ctx.tenant.id)
       const serviceCharge = computeServiceCharge(gross.subtotal, serviceChargeConfig)
       const seatByOrderItemId =
@@ -303,6 +337,7 @@ export async function previewSplitBill(input: z.input<typeof splitBillInput>): P
         seatByOrderItemId,
         splitInput,
         comp?.amount ?? 0,
+        Boolean(previewed.override),
       )
     })
 
@@ -338,7 +373,14 @@ export async function issueSplitBill(input: z.input<typeof splitBillInput>): Pro
       issueSplitBillForBooking(
         tx,
         { id: ctx.tenant.id, timezone: ctx.tenant.timezone },
-        { bookingId: v.bookingId, comp, ...splitInput },
+        {
+          bookingId: v.bookingId,
+          comp,
+          ...splitInput,
+          sessionChargeOverride: v.sessionChargeOverride,
+          overrideReason: v.overrideReason,
+          overrideByMembershipId: ctx.membershipId,
+        },
       ),
     )
 

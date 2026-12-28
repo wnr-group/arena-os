@@ -29,10 +29,12 @@ import {
   financialYearPeriod,
   nextInvoiceNumber,
   prepareBookingBill,
+  validateSessionOverride,
   writeAudit,
 } from './invoice'
 import {
   groupByTaxRate,
+  isDiscountableWhenSessionOverridden,
   mergeTaxBreakup,
   paise,
   round2,
@@ -77,6 +79,20 @@ export type CheckPricing = {
   serviceChargePercent: number
   serviceChargeAmount: number
   serviceChargeTaxPercent: number
+}
+
+/**
+ * A discount confined to some lines (a membership benefit once the session
+ * charge is overridden - see ScopedDiscount in pricing.ts). Carried through the
+ * split so every regrouping reproduces priceBill's own per-rate allocation.
+ */
+export type SplitScope = { amount: number; eligible: (item: PricedItem) => boolean }
+
+/** The scope's amount as priceBill caps it: at what its eligible lines are worth. */
+function cappedScopeAmount(items: PricedItem[], scope: SplitScope | undefined): number {
+  if (!scope) return 0
+  const eligible = round2(items.filter((i) => scope.eligible(i)).reduce((sum, i) => sum + i.lineTotal, 0))
+  return Math.min(round2(Math.max(0, scope.amount)), eligible)
 }
 
 type Bucket = { seq: number; label: string; itemIndexes: number[] }
@@ -215,10 +231,13 @@ export function computeSplitChecks(
   pricing: PricingResult,
   seatByOrderItemId: Map<string, number | null>,
   input: SplitInput,
+  /** Set when pricing.discount includes a scoped part (M45 #3) - must be the
+   *  same scope priceWithDiscount priced with, or the groups will not reproduce. */
+  scope?: SplitScope,
 ): CheckPricing[] {
   const { buckets, sharedItemIndexes } = resolveBuckets(pricing, seatByOrderItemId, input)
   const items = pricing.items
-  const groups = groupByTaxRate(items, pricing.discount)
+  const groups = groupByTaxRate(items, round2(pricing.discount - cappedScopeAmount(items, scope)), scope)
   const groupIndexByPercent = new Map(groups.map((g, i) => [g.percent, i]))
 
   // assignedSubtotal[bucketIdx][groupIdx] — exact partition, no rounding.
@@ -410,6 +429,11 @@ export type IssueSplitBillInput = {
    *  membership discount, and apportioned pro-rata across every check
    *  (v1 scope — see this module's header). */
   comp?: { amount: number; reason: string; membershipId: string }
+  /** Manual session charge (M45 #3) - same contract as IssueInvoiceInput:
+   *  applied to the WHOLE bill before it is split, like the membership discount. */
+  sessionChargeOverride?: number
+  overrideReason?: string
+  overrideByMembershipId?: string
 } & SplitInput
 
 export type IssuedCheck = { invoiceId: string; invoiceNumber: string; seq: number; label: string; pricing: CheckPricing }
@@ -428,11 +452,9 @@ export async function issueSplitBillForBooking(
   tenant: { id: string; timezone: string },
   input: IssueSplitBillInput,
 ): Promise<IssuedSplitBill> {
-  const { booking, billedOrderIds, gross, membership, membershipDiscount, serviceCharge } = await prepareBookingBill(
-    tx,
-    tenant,
-    input.bookingId,
-  )
+  const sessionChargeOverride = validateSessionOverride(input)
+  const { booking, billedOrderIds, gross, membership, membershipDiscount, serviceCharge, sessionOverride } =
+    await prepareBookingBill(tx, tenant, input.bookingId, sessionChargeOverride)
 
   // Bill-level comp (M18 #5) — LAST in precedence, same as the unsplit path
   // (lib/billing/invoice.ts): applied on top of membership, capped at what
@@ -451,12 +473,17 @@ export async function issueSplitBillForBooking(
 
   // v1 scope: membership + comp only (see module header) — no promo/loyalty
   // input for a split bill.
-  const pricing = priceWithDiscount(gross, round2(membershipDiscount + compAmount))
+  // With a session override the membership benefit is scoped to food/add-ons
+  // (the session is final), exactly as in issueInvoiceForBooking.
+  const scope: SplitScope | undefined = sessionOverride
+    ? { amount: membershipDiscount, eligible: isDiscountableWhenSessionOverridden }
+    : undefined
+  const pricing = priceWithDiscount(gross, round2((scope ? 0 : membershipDiscount) + compAmount), scope)
 
   const seatByOrderItemId =
     input.mode === 'seat' ? await loadSeatByOrderItemId(tx, tenant.id, booking.id) : new Map<string, number | null>()
 
-  const checks = applyServiceChargeToChecks(computeSplitChecks(pricing, seatByOrderItemId, input), serviceCharge)
+  const checks = applyServiceChargeToChecks(computeSplitChecks(pricing, seatByOrderItemId, input, scope), serviceCharge)
 
   // Attribute each check's OWN share of the combined discount to membership
   // vs. comp, for the frozen columns below. Only bother when a comp was
@@ -534,6 +561,12 @@ export async function issueSplitBillForBooking(
         compAmount: compShares[i].toFixed(2),
         compReason: compShares[i] > 0 ? compReason : null,
         compedByMembershipId: compShares[i] > 0 ? (input.comp?.membershipId ?? null) : null,
+        // Session-charge override (M45 #2/#3): the WHOLE bill's figures on every
+        // check, so each is reviewable alone. The audit row is written once.
+        computedSessionCharge: sessionOverride ? sessionOverride.computed.toFixed(2) : null,
+        billedSessionCharge: sessionOverride ? sessionOverride.applied.toFixed(2) : null,
+        sessionOverrideReason: sessionOverride ? (input.overrideReason ?? '').trim() : null,
+        sessionOverrideByMembershipId: sessionOverride ? (input.overrideByMembershipId ?? null) : null,
       })
       .returning({ id: invoices.id })
 
@@ -549,6 +582,25 @@ export async function issueSplitBillForBooking(
           reason: compReason,
           booking_id: booking.id,
           bill_group_id: billGroupId,
+        },
+      })
+    }
+
+    if (i === 0 && sessionOverride && input.overrideByMembershipId) {
+      await writeAudit(tx, { tenantId: tenant.id, membershipId: input.overrideByMembershipId }, {
+        action: 'invoice.session_override',
+        entityType: 'invoice',
+        entityId: invoice.id,
+        before: { invoice_number: invoiceNumber, computed_session_charge: sessionOverride.computed.toFixed(2) },
+        after: {
+          invoice_number: invoiceNumber,
+          booking_id: booking.id,
+          bill_group_id: billGroupId,
+          computed_session_charge: sessionOverride.computed.toFixed(2),
+          billed_session_charge: sessionOverride.applied.toFixed(2),
+          difference: round2(sessionOverride.applied - sessionOverride.computed).toFixed(2),
+          reason: (input.overrideReason ?? '').trim(),
+          overridden_by_membership_id: input.overrideByMembershipId,
         },
       })
     }
@@ -599,10 +651,12 @@ export async function issueSplitBillForBooking(
  *  same groupByTaxRate machinery priceBill itself uses — equivalent to
  *  calling priceBill({lines, discount}) again, without re-pricing a single
  *  line (items/subtotal are reused verbatim from `gross`). */
-function priceWithDiscount(gross: PricingResult, discount: number): PricingResult {
-  const cappedDiscount = Math.min(round2(discount), gross.subtotal)
+function priceWithDiscount(gross: PricingResult, discount: number, scope?: SplitScope): PricingResult {
+  const scopedAmount = cappedScopeAmount(gross.items, scope)
+  const general = Math.min(round2(discount), round2(gross.subtotal - scopedAmount))
+  const cappedDiscount = round2(scopedAmount + general)
   const taxableValue = round2(gross.subtotal - cappedDiscount)
-  const groups = groupByTaxRate(gross.items, cappedDiscount)
+  const groups = groupByTaxRate(gross.items, general, scope)
   const taxBreakup = groups.map((g) => ({ percent: g.percent, cgst: g.cgst, sgst: g.sgst }))
   const taxTotal = round2(groups.reduce((sum, g) => sum + g.tax, 0))
   const total = round2(taxableValue + taxTotal)
@@ -625,7 +679,12 @@ export function previewSplitChecks(
    *  what remains after membership — see issueSplitBillForBooking's own
    *  computation, mirrored here read-only. 0 when no comp is being tried. */
   compAmount = 0,
+  /** True when the session charge is overridden: membership is then scoped to non-session lines. */
+  sessionOverridden = false,
 ): CheckPricing[] {
-  const pricing = priceWithDiscount(gross, round2(membershipDiscount + compAmount))
-  return applyServiceChargeToChecks(computeSplitChecks(pricing, seatByOrderItemId, input), serviceCharge)
+  const scope: SplitScope | undefined = sessionOverridden
+    ? { amount: membershipDiscount, eligible: isDiscountableWhenSessionOverridden }
+    : undefined
+  const pricing = priceWithDiscount(gross, round2((scope ? 0 : membershipDiscount) + compAmount), scope)
+  return applyServiceChargeToChecks(computeSplitChecks(pricing, seatByOrderItemId, input, scope), serviceCharge)
 }
