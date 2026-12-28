@@ -62,6 +62,8 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
   fullName: text('full_name'),
+  /** 0198: optional mobile, E.164 (+919876543210). Set by account-only signup. */
+  phone: text('phone'),
   isPlatformAdmin: boolean('is_platform_admin').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -4225,4 +4227,115 @@ export const messagingCreditLedger = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('idx_ledger_tenant').on(t.tenantId, t.createdAt.desc())],
+)
+
+// ── "Book a demo" (migration 0197) ───────────────────────────────────────────
+// Platform data: RLS on with no policy and no grant to arena_app, so only the
+// owner connection (platform-admin actions, or the requester's own-row check)
+// can touch these. The no-overlap exclusion constraint lives in the migration.
+
+/** What the visitor answered. Every key is optional; the whole object is null when the survey was skipped. */
+export type DemoSurvey = {
+  venueTypes?: string[]
+  problem?: string
+  currentSystem?: string
+  automateFirst?: string
+  scale?: string
+}
+
+export const demoBookings = pgTable(
+  'demo_bookings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reference: text('reference').notNull().unique(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    fullName: text('full_name').notNull(),
+    email: text('email').notNull(),
+    phone: text('phone').notNull(),
+    /** '10_12' | '14_16' | '18_20' — when to CALL, not an appointment. */
+    preferredWindow: text('preferred_window').notNull(),
+    /** What "Book a demo" was clicked from (a module name, say). Optional. */
+    interest: text('interest'),
+    survey: jsonb('survey').$type<DemoSurvey | null>(),
+    /** pending | confirmed | rescheduled | completed | cancelled | no_show */
+    status: text('status').notNull().default('pending'),
+    scheduledStart: timestamp('scheduled_start', { withTimezone: true }),
+    scheduledEnd: timestamp('scheduled_end', { withTimezone: true }),
+    /** scheduledEnd + buffer: the range the no-overlap constraint protects. */
+    holdEnd: timestamp('hold_end', { withTimezone: true }),
+    durationMinutes: integer('duration_minutes'),
+    representativeId: uuid('representative_id').references(() => users.id, { onDelete: 'set null' }),
+    adminNotes: text('admin_notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_demo_bookings_user').on(t.userId, t.createdAt),
+    index('idx_demo_bookings_status').on(t.status, t.createdAt),
+  ],
+)
+
+export const demoBookingHistory = pgTable(
+  'demo_booking_history',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => demoBookings.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    fromStatus: text('from_status'),
+    toStatus: text('to_status'),
+    detail: jsonb('detail').$type<Record<string, unknown> | null>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_demo_history_booking').on(t.bookingId, t.createdAt)],
+)
+
+export const demoAvailabilitySettings = pgTable('demo_availability_settings', {
+  id: boolean('id').primaryKey().default(true),
+  timezone: text('timezone').notNull().default('Asia/Kolkata'),
+  /** 0 = Sunday .. 6 = Saturday */
+  workingDays: smallint('working_days').array().notNull(),
+  workStart: time('work_start').notNull(),
+  workEnd: time('work_end').notNull(),
+  durationMinutes: integer('duration_minutes').notNull().default(15),
+  bufferMinutes: integer('buffer_minutes').notNull().default(0),
+  minNoticeHours: integer('min_notice_hours').notNull().default(2),
+  maxAdvanceDays: integer('max_advance_days').notNull().default(30),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const demoBlockedDates = pgTable('demo_blocked_dates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  onDate: date('on_date').notNull().unique(),
+  reason: text('reason'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const demoBlockedSlots = pgTable(
+  'demo_blocked_slots',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    onDate: date('on_date').notNull(),
+    startTime: time('start_time').notNull(),
+    endTime: time('end_time').notNull(),
+    reason: text('reason'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_demo_blocked_slots_date').on(t.onDate)],
+)
+
+export const demoRepAvailability = pgTable(
+  'demo_rep_availability',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    representativeId: uuid('representative_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    dayOfWeek: smallint('day_of_week').notNull(),
+    startTime: time('start_time').notNull(),
+    endTime: time('end_time').notNull(),
+  },
+  (t) => [unique('demo_rep_availability_unique').on(t.representativeId, t.dayOfWeek, t.startTime)],
 )

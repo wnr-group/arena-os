@@ -1,6 +1,9 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth/session'
 import { currentTenantSlug } from '@/lib/tenant/context'
+import { safeNext } from '@/lib/auth/next'
+import { AuthShell } from '@/components/auth/AuthShell'
 import { LoginForm } from './LoginForm'
 
 /**
@@ -25,25 +28,39 @@ import { LoginForm } from './LoginForm'
  * still get the form rather than be bounced to a dashboard that would only
  * send it back here.
  */
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const next = safeNext((await searchParams).next)
   const user = await getCurrentUser()
   if (user) {
     // Same destination the login action itself picks: a tenant subdomain goes
     // to the workspace, the root/admin domain to the platform panel.
     const slug = await currentTenantSlug()
-    redirect(slug ? '/dashboard' : '/admin')
+    redirect(slug ? '/dashboard' : (next ?? (user.isPlatformAdmin ? '/admin' : '/')))
   }
 
-  return (
-    <main className="flex min-h-screen items-center justify-center px-6">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-bold tracking-tight">Arena OS</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Sign in to your workspace</p>
-        </div>
+  const onTenant = !!(await currentTenantSlug())
 
-        <LoginForm />
+  return (
+    <AuthShell
+      variant="signin"
+      // Sign-up lives on the root domain only (it 404s on a tenant subdomain), so the link is hidden there.
+      topRight={
+        onTenant ? undefined : (
+          <>
+            New to Arena OS?{' '}
+            <Link href={next ? '/signup?demo=1' : '/signup'} className="font-semibold text-foreground hover:underline">
+              Create an account
+            </Link>
+          </>
+        )
+      }
+    >
+      <h1 className="text-[1.65rem] font-extrabold leading-tight tracking-tight">Welcome back</h1>
+      <p className="mt-1.5 text-sm text-muted-foreground">Sign in to run your venue.</p>
+
+      <div className="mt-6">
+        <LoginForm next={next} />
       </div>
-    </main>
+    </AuthShell>
   )
 }

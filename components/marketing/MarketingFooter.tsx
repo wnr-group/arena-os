@@ -60,24 +60,15 @@ export function MarketingFooter({ viewer = null }: { viewer?: MarketingViewer } 
             </ul>
           </div>
 
-          {(!viewer || viewer.isPlatformAdmin) && (
+          {!viewer && (
             <div>
               <p className={heading}>Account</p>
               <ul className="mt-4 space-y-2.5">
-                {!viewer && (
-                  <li>
-                    <Link href="/login" className={link}>
-                      Sign in
-                    </Link>
-                  </li>
-                )}
-                {viewer?.isPlatformAdmin && (
-                  <li>
-                    <Link href="/admin" className={link}>
-                      Admin panel
-                    </Link>
-                  </li>
-                )}
+                <li>
+                  <Link href="/login" className={link}>
+                    Sign in
+                  </Link>
+                </li>
               </ul>
             </div>
           )}

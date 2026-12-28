@@ -13,6 +13,7 @@ export type CurrentUser = {
   id: string
   email: string
   fullName: string | null
+  phone?: string | null
   isPlatformAdmin: boolean
 }
 
@@ -69,6 +70,7 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Cur
       id: users.id,
       email: users.email,
       fullName: users.fullName,
+      phone: users.phone,
       isPlatformAdmin: users.isPlatformAdmin,
     })
     .from(sessions)

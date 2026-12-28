@@ -10,6 +10,9 @@ const LABELS: Record<string, string> = {
   revenue: 'Revenue',
   billing: 'Billing',
   messaging: 'Messaging',
+  'demo-bookings': 'Demo Bookings',
+  'demo-calendar': 'Demo Calendar',
+  'demo-availability': 'Availability Settings',
 }
 
 /** "Platform › Revenue › Details" from the URL. Dynamic ids read as "Details". */

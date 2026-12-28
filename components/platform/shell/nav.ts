@@ -1,4 +1,4 @@
-import { Building2, CreditCard, Layers, LineChart, MessageSquare, type LucideIcon } from 'lucide-react'
+import { Building2, CalendarClock, CalendarDays, CreditCard, Layers, LineChart, MessageSquare, PhoneCall, type LucideIcon } from 'lucide-react'
 
 export type NavItem = {
   href: string
@@ -33,6 +33,14 @@ export const PLATFORM_NAV: NavGroup[] = [
   {
     label: 'Engagement',
     items: [{ href: '/admin/messaging', label: 'Messaging', icon: MessageSquare }],
+  },
+  {
+    label: 'Demos',
+    items: [
+      { href: '/admin/demo-bookings', label: 'Demo Bookings', icon: PhoneCall },
+      { href: '/admin/demo-calendar', label: 'Demo Calendar', icon: CalendarDays },
+      { href: '/admin/demo-availability', label: 'Availability Settings', icon: CalendarClock },
+    ],
   },
 ]
 

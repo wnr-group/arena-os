@@ -1,10 +1,9 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { currentTenantSlug } from '@/lib/tenant/context'
-import { getMarketingViewer } from '@/components/marketing/viewer'
 import { rootDomain } from '@/lib/tenant/subdomain'
 import { listPublicPlans } from '@/lib/platform/plans/public'
-import { MarketingNavbar } from '@/components/marketing/MarketingNavbar'
-import { MarketingFooter } from '@/components/marketing/MarketingFooter'
+import { AuthShell } from '@/components/auth/AuthShell'
 import { SignupWizard } from '@/components/signup/SignupWizard'
 
 /**
@@ -29,43 +28,33 @@ import { SignupWizard } from '@/components/signup/SignupWizard'
  * address (Acme does not sign new businesses up), and leaving it reachable
  * would mean a tenant-branded page creating unrelated workspaces.
  *
- * The plan catalogue is loaded HERE, on the server, through the RLS-scoped
- * public reader — so the page's first paint already has the real prices and the
- * browser never has to be trusted with them.
+ * There is no plan step: a plain signup creates the workspace plan-less and the owner chooses a plan
+ * inside it. The catalogue is only read here to resolve a `?plan=` link from a pricing card.
  */
-export default async function SignupPage({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ plan?: string; demo?: string }> }) {
   const slug = await currentTenantSlug()
   if (slug) notFound()
 
-  const plans = await listPublicPlans()
-  // ?plan=<id> from a pricing card pre-selects that plan. Only a convenience:
-  // an unknown or retired id is ignored, and the action re-validates the plan.
-  const { plan: requestedPlan } = await searchParams
-  const initialPlanId = plans.find((p) => p.id === requestedPlan)?.id
-  const domain = rootDomain()
-  const viewer = await getMarketingViewer()
+  // ?plan=<id> from a pricing card carries that plan through to a free trial. Only a convenience: an
+  // unknown or retired id is ignored (the page then behaves as a plain signup), and the action
+  // re-validates the plan. A plain signup has no plan at all — the owner picks one inside the workspace.
+  const { plan: requestedPlan, demo } = await searchParams
+  const plans = requestedPlan ? await listPublicPlans().catch(() => []) : []
+  const chosen = plans.find((p) => p.id === requestedPlan)
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <MarketingNavbar viewer={viewer} />
-
-      <main className="flex-1">
-        <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
-          <div className="text-center">
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-              Start running your venue on Arena OS
-            </h1>
-            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-              Bookings, POS, kitchen, memberships and reports — set up in a couple of minutes. Start
-              a free trial, or subscribe straight away.
-            </p>
-          </div>
-
-          <SignupWizard plans={plans} domain={domain} initialPlanId={initialPlanId} />
-        </div>
-      </main>
-
-      <MarketingFooter viewer={viewer} />
-    </div>
+    <AuthShell
+      variant="signup"
+      topRight={
+        <>
+          Already have an account?{' '}
+          <Link href={demo === '1' ? '/login?next=%2F%3Fdemo%3D1' : '/login'} className="font-semibold text-foreground hover:underline">
+            Sign in
+          </Link>
+        </>
+      }
+    >
+      <SignupWizard domain={rootDomain()} initialPlan={chosen ? { id: chosen.id, name: chosen.name } : null} demoFlow={demo === '1'} />
+    </AuthShell>
   )
 }

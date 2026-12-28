@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { currentTenantSlug } from '@/lib/tenant/context'
-import { getMarketingViewer } from '@/components/marketing/viewer'
+import { getDemoViewer, getMarketingViewer } from '@/components/marketing/viewer'
 import { getPublicTenantBySlug } from '@/lib/tenant/public'
 import { getLiveHappyHourBanner } from '@/lib/happy-hours/public'
 import { listPublicPlans, type PublicPlan } from '@/lib/platform/plans/public'
@@ -11,7 +11,6 @@ import { TenantHome } from '@/components/public-booking/TenantHome'
 import { HappyHourFloatingWidget } from '@/components/public-booking/HappyHourFloatingWidget'
 import { MarketingNavbar } from '@/components/marketing/MarketingNavbar'
 import { DemoProvider } from '@/components/marketing/BookDemo'
-import { getContactDetails } from '@/lib/marketing/contact'
 import { MarketingFooter } from '@/components/marketing/MarketingFooter'
 import { Hero } from '@/components/marketing/sections/Hero'
 import { PosCarousel } from '@/components/marketing/sections/PosCarousel'
@@ -83,9 +82,10 @@ async function PlatformHome() {
 
   // Who is looking, for the Sign in / Admin panel buttons (real session lookup; degrades to signed out).
   const viewer = await getMarketingViewer()
+  const demoViewer = await getDemoViewer()
 
   return (
-    <DemoProvider toEmail={getContactDetails().email}>
+    <DemoProvider viewer={demoViewer}>
     <div className={`marketing-root flex min-h-screen flex-col overflow-x-clip bg-background ${publicSiteFont.className}`}>
       <MarketingNavbar viewer={viewer} />
 

@@ -91,6 +91,8 @@ export type ProvisionTenantInput = {
   timezone: string
   ownerEmail: string
   ownerName: string
+  /** Optional contact number, stored on the owner's membership (E.164, e.g. +919876543210). */
+  ownerPhone?: string
   /** Only used when the user does not already exist. */
   ownerPassword: string
   /**
@@ -163,6 +165,7 @@ export async function provisionTenant(
         status: 'active',
         fullName: input.ownerName,
         email: ownerEmail,
+        phone: input.ownerPhone ?? null,
       })
       .returning({ id: memberships.id })
 

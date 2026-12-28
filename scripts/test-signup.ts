@@ -253,6 +253,48 @@ async function main() {
   check('entitlements resolve for a trialing subscription', ent.entitlements['max_branches'] === 3)
   check('…and report the trialing status', ent.status === 'trialing')
 
+  // ══ 3b. plan-less signup ═════════════════════════════════════════════════
+  // The default signup has no plan step: the workspace exists, the owner picks a plan inside it.
+  section('plan-less signup')
+
+  const bareSlug = slugFor('bare')
+  const bareEmail = emailFor('bareowner')
+  const bare = await selfServeSignup({
+    companyName: 'Bare Venue',
+    slug: bareSlug,
+    industry: 'restaurant',
+    currency: 'INR',
+    timezone: 'Asia/Kolkata',
+    ownerName: 'Bare Owner',
+    ownerEmail: bareEmail,
+    ownerPhone: '+919876543210',
+    ownerPassword: 'barepass123',
+    billingPeriod: 'monthly',
+    intent: 'trial',
+  })
+  createdTenants.push(bare.tenantId)
+  check('a signup with no plan provisions the workspace', bare.provisioned === true && bare.slug === bareSlug)
+  check('…with no plan error and no checkout URL', bare.planError === undefined && bare.checkoutUrl === undefined)
+  const bareSubs = await owner.query('select 1 from tenant_subscriptions where tenant_id=$1', [bare.tenantId])
+  check('…and no subscription row at all', bareSubs.rowCount === 0)
+  const bareMember = await owner.query<{ role: string; phone: string | null; user_id: string }>(
+    'select role, phone, user_id from memberships where tenant_id=$1',
+    [bare.tenantId],
+  )
+  check("…the owner's mobile number is stored on the membership", bareMember.rows[0].phone === '+919876543210')
+  check("…and they are still the 'owner'", bareMember.rows[0].role === 'owner')
+  createdUsers.push(bareMember.rows[0].user_id)
+  const bareEnt = await readEntitlements(ownerDrizzle, bare.tenantId)
+  check('…entitlements read as "no plan" until one is chosen', bareEnt.plan === null)
+  // An unknown plan id is still refused (only an ABSENT one is allowed).
+  let bogusRefused = false
+  try {
+    await selfServeSignup({ companyName: 'X', slug: slugFor('bogus'), industry: 'other', currency: 'INR', timezone: 'Asia/Kolkata', ownerName: 'X', ownerEmail: emailFor('bogus'), ownerPassword: 'password123', planId: randomUUID(), billingPeriod: 'monthly', intent: 'trial' })
+  } catch (e) {
+    bogusRefused = e instanceof SignupError
+  }
+  check('an unknown plan id is still refused', bogusRefused)
+
   // ══ 4. invalid input ═════════════════════════════════════════════════════
   section('invalid input')
 

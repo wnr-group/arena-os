@@ -7,6 +7,7 @@ import { ownerDb } from '@/db'
 import { users } from '@/db/schema'
 import { verifyPassword } from '@/lib/auth/password'
 import { createSession, destroySession } from '@/lib/auth/session'
+import { safeNext } from '@/lib/auth/next'
 import { currentTenantSlug } from '@/lib/tenant/context'
 
 const credentials = z.object({
@@ -30,7 +31,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   // Identity lookup uses the OWNER connection (RLS-exempt). Auth is a privileged
   // bootstrap that runs before any tenant context exists.
   const [user] = await ownerDb
-    .select({ id: users.id, passwordHash: users.passwordHash })
+    .select({ id: users.id, passwordHash: users.passwordHash, isPlatformAdmin: users.isPlatformAdmin })
     .from(users)
     .where(eq(users.email, email.toLowerCase()))
     .limit(1)
@@ -56,8 +57,21 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   // stack, so Back from the dashboard returns to a sign-in form the visitor
   // has already satisfied. Replacing drops it, and app/login/page.tsx turns
   // away anyone who reaches it some other way.
+  //
+  // A validated `next` (the "Book a demo" flow sends visitors through here and
+  // back) is honoured on the root domain only; a tenant subdomain always lands
+  // in its own workspace.
   const slug = await currentTenantSlug()
-  redirect(slug ? '/dashboard' : '/admin', RedirectType.replace)
+  const next = slug ? null : safeNext(formData.get('next'))
+  // On the root domain only platform admins have anything at /admin; everyone else (a demo-only account,
+  // a workspace owner signing in on the main site) lands on the home page instead of an "admins only" wall.
+  redirect(next ?? (slug ? '/dashboard' : user.isPlatformAdmin ? '/admin' : '/'), RedirectType.replace)
+}
+
+/** Sign out from the public marketing site: back to the home page rather than the staff login. */
+export async function signOutToHome(): Promise<void> {
+  await destroySession()
+  redirect('/')
 }
 
 export async function signOut(): Promise<void> {
