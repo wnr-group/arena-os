@@ -323,7 +323,19 @@ async function main() {
   if (rUp.ok) {
     const audit = (await ownerPool.query(`select * from audit_log where entity_id=$1 and action='invoice.session_override'`, [rUp.invoiceId])).rows
     check('one audit row records who/what/why', audit.length === 1 && audit[0].actor_membership_id === membershipId)
-    check('audit holds computed 400.00 → applied 300.00 and the reason', audit[0]?.before?.computed_session_charge === '400.00' && audit[0]?.after?.session_charge === '300.00' && audit[0]?.after?.reason === 'Customer agreed a flat rate')
+    check('audit holds computed 400.00 → applied 300.00 and the reason', audit[0]?.before?.computed_session_charge === '400.00' && audit[0]?.after?.billed_session_charge === '300.00' && audit[0]?.after?.computed_session_charge === '400.00' && audit[0]?.after?.difference === '-100.00' && audit[0]?.after?.reason === 'Customer agreed a flat rate')
+  }
+  if (rUp.ok) {
+    const row = (await invoiceRow(rUp.invoiceId)) as Record<string, unknown>
+    check('M45 #2: invoice persists computed 400.00, billed 300.00, reason and actor',
+      row.computed_session_charge === '400.00' && row.billed_session_charge === '300.00' &&
+      row.session_override_reason === 'Customer agreed a flat rate' && row.session_override_by_membership_id === membershipId)
+  }
+  if (rBase.ok) {
+    const row = (await invoiceRow(rBase.invoiceId)) as Record<string, unknown>
+    check('M45 #2: a bill with no override leaves all four columns null',
+      row.computed_session_charge === null && row.billed_session_charge === null &&
+      row.session_override_reason === null && row.session_override_by_membership_id === null)
   }
   check('a bill with no override writes no override audit row', rBase.ok && (await ownerPool.query(`select 1 from audit_log where entity_id=$1 and action='invoice.session_override'`, [rBase.invoiceId])).rowCount === 0)
 
@@ -532,6 +544,44 @@ async function main() {
     check('split: the two checks add to 400 session + 100 food = 500', Number(sum) === 500)
   }
   await ownerPool.query('update tenants set industry=$2::tenant_industry where id=$1', [tenantId, originalIndustry])
+
+  // ── M45 #2: void keeps the history, re-bill starts from the computed price; RLS ──
+  {
+    const vb = await makeBooking([{ hours: 2, rate: '200.00' }])
+    const first = await bill(vb, ovr(300))
+    check('M45 #2: override bill raised for the void/re-bill case', first.ok)
+    if (first.ok) {
+      await ownerPool.query(`update invoices set status='void' where id=$1`, [first.invoiceId])
+      const voided = await invoiceRow(first.invoiceId)
+      check('M45 #2: the voided invoice keeps its override history',
+        voided.computed_session_charge === '400.00' && voided.billed_session_charge === '300.00' && voided.session_override_reason === 'Customer agreed a flat rate')
+      check('M45 #2: its audit row is still there',
+        (await ownerPool.query(`select 1 from audit_log where entity_id=$1 and action='invoice.session_override'`, [first.invoiceId])).rowCount === 1)
+      const again = await bill(vb)
+      check('M45 #2: a re-bill starts from the computed price (₹400 session, no override columns)', again.ok)
+      if (again.ok) {
+        const r2 = await invoiceRow(again.invoiceId)
+        check('M45 #2: re-bill subtotal is the computed 400.00 and the override columns are null',
+          Number(r2.subtotal) === 400 && r2.computed_session_charge === null && r2.billed_session_charge === null)
+      }
+    }
+
+    // RLS: another tenant's member sees none of this tenant's invoices or override audit rows.
+    const outsider = (await ownerPool.query<{ id: string }>(
+      `insert into users (email,password_hash) values ('outsider@testsessovr.test','x')
+       on conflict (email) do update set email=excluded.email returning id`,
+    )).rows[0].id
+    const seenByOutsider = await withUser(outsider, async (tx) => ({
+      inv: (await tx.execute(sql`select 1 from invoices where tenant_id = ${tenantId} and billed_session_charge is not null`)).rows.length,
+      aud: (await tx.execute(sql`select 1 from audit_log where tenant_id = ${tenantId} and action = 'invoice.session_override'`)).rows.length,
+    }))
+    check('M45 #2 RLS: an outsider reads no override invoices or audit rows', seenByOutsider.inv === 0 && seenByOutsider.aud === 0)
+    const seenByOwner = await withUser(userId, async (tx) => ({
+      inv: (await tx.execute(sql`select 1 from invoices where billed_session_charge is not null`)).rows.length,
+      aud: (await tx.execute(sql`select 1 from audit_log where action = 'invoice.session_override'`)).rows.length,
+    }))
+    check('M45 #2 RLS: the tenant reads its own override rows', seenByOwner.inv > 0 && seenByOwner.aud > 0)
+  }
 
   // ── cleanup ───────────────────────────────────────────────────────────────
   await ownerPool.query('delete from tenants where id=$1', [tenantId])

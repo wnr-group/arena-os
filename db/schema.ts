@@ -2221,6 +2221,15 @@ export const invoices = pgTable(
     compedByMembershipId: uuid('comped_by_membership_id').references(() => memberships.id, {
       onDelete: 'set null',
     }),
+    // Manual session-charge override (migration 0191, M45 #2) — all four NULL
+    // unless an override was applied. Internal: never shown on the invoice or
+    // receipt. The matching audit_log row is 'invoice.session_override'.
+    computedSessionCharge: numeric('computed_session_charge', { precision: 10, scale: 2 }),
+    billedSessionCharge: numeric('billed_session_charge', { precision: 10, scale: 2 }),
+    sessionOverrideReason: text('session_override_reason'),
+    sessionOverrideByMembershipId: uuid('session_override_by_membership_id').references(() => memberships.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

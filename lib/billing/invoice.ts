@@ -1296,6 +1296,11 @@ export async function issueInvoiceForBooking(
       compAmount: compAmount.toFixed(2),
       compReason,
       compedByMembershipId: compAmount > 0 ? (input.comp?.membershipId ?? null) : null,
+      // Session-charge override (M45 #2) — internal, null on a normal bill.
+      computedSessionCharge: sessionOverride ? sessionOverride.computed.toFixed(2) : null,
+      billedSessionCharge: sessionOverride ? sessionOverride.applied.toFixed(2) : null,
+      sessionOverrideReason: sessionOverride ? (input.overrideReason ?? '').trim() : null,
+      sessionOverrideByMembershipId: sessionOverride ? (input.overrideByMembershipId ?? null) : null,
     })
     .returning({ id: invoices.id })
 
@@ -1327,9 +1332,14 @@ export async function issueInvoiceForBooking(
       before: { invoice_number: invoiceNumber, computed_session_charge: sessionOverride.computed.toFixed(2) },
       after: {
         invoice_number: invoiceNumber,
-        session_charge: sessionOverride.applied.toFixed(2),
-        reason: (input.overrideReason ?? '').trim(),
         booking_id: booking.id,
+        // Money audit, same shape as the past-booking entry: the app's own
+        // price vs the figure billed, and the gap between them.
+        computed_session_charge: sessionOverride.computed.toFixed(2),
+        billed_session_charge: sessionOverride.applied.toFixed(2),
+        difference: round2(sessionOverride.applied - sessionOverride.computed).toFixed(2),
+        reason: (input.overrideReason ?? '').trim(),
+        overridden_by_membership_id: input.overrideByMembershipId,
       },
     })
   }
