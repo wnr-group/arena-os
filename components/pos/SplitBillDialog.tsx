@@ -24,6 +24,7 @@ export function SplitBillDialog({
   items,
   currency,
   canComp,
+  sessionOverride,
   onClose,
   onSplit,
 }: {
@@ -36,6 +37,8 @@ export function SplitBillDialog({
    *  resolveCompInput), this just keeps the control off an ineligible
    *  cashier's screen. */
   canComp: boolean
+  /** A manual session charge (M45 #3) applied to the whole bill before it is split. */
+  sessionOverride?: { amount: number; reason: string }
   onClose: () => void
   onSplit: (checkCount: number) => void
 }) {
@@ -100,6 +103,9 @@ export function SplitBillDialog({
   const compReasonMissing = canComp && compValid && compAmount > 0 && compReason.trim() === ''
   // Only travels when the manager actually typed a positive, valid amount —
   // an empty/zero comp field must behave exactly like it does not exist.
+  const overrideInput = sessionOverride
+    ? { sessionChargeOverride: sessionOverride.amount, overrideReason: sessionOverride.reason }
+    : {}
   const compInput =
     canComp && compValid && compText.trim() !== '' && compAmount > 0
       ? { compAmount, compReason: compReason.trim() }
@@ -108,10 +114,10 @@ export function SplitBillDialog({
   /** The exact request body previewSplitBill/issueSplitBill would take for the CURRENT inputs — one place, so the two can never drift apart. */
   function buildInput() {
     return mode === 'even'
-      ? { bookingId, mode: 'even' as const, checkCount: evenCount, ...compInput }
+      ? { bookingId, mode: 'even' as const, checkCount: evenCount, ...compInput, ...overrideInput }
       : mode === 'seat'
-        ? { bookingId, mode: 'seat' as const, ...compInput }
-        : { bookingId, mode: 'item' as const, checkCount: itemCheckCount, assignments, ...compInput }
+        ? { bookingId, mode: 'seat' as const, ...compInput, ...overrideInput }
+        : { bookingId, mode: 'item' as const, checkCount: itemCheckCount, assignments, ...compInput, ...overrideInput }
   }
 
   // What actually affects the PRICED totals shown below — deliberately
@@ -127,6 +133,7 @@ export function SplitBillDialog({
     itemCheckCount,
     assignments,
     compAmount: compInput.compAmount ?? 0,
+    sessionCharge: sessionOverride?.amount ?? null,
     hasCompReason: compReason.trim() !== '',
   })
 

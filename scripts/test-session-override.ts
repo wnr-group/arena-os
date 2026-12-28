@@ -22,6 +22,8 @@ import {
   allocateLargestRemainder,
   isDiscountableWhenSessionOverridden,
   paise,
+  sessionPriceNeedsConfirmation,
+  describeSessionDifference,
   priceBill,
   type BillLine,
   type PricingResult,
@@ -171,6 +173,14 @@ async function main() {
   check('allocator: 10001 over 10000:20000 → [3334,6667]', allocateLargestRemainder(10001, [10000, 20000]).join() === '3334,6667')
   check('allocator: zero total → all zero', allocateLargestRemainder(0, [5, 7]).every((x) => x === 0))
   check('allocator: all-zero weights split evenly', allocateLargestRemainder(100, [0, 0, 0, 0]).join() === '25,25,25,25')
+  // M45 #3: the typo guard and the plain-language difference.
+  check('confirm: 3000 vs 300 asks', sessionPriceNeedsConfirmation(300, 3000))
+  check('confirm: 100 vs 300 (under half) asks', sessionPriceNeedsConfirmation(300, 100))
+  check('confirm: exactly double / exactly half do not ask', !sessionPriceNeedsConfirmation(300, 600) && !sessionPriceNeedsConfirmation(300, 150))
+  check('confirm: free session against a priced one asks', sessionPriceNeedsConfirmation(300, 0))
+  check('confirm: a modest change does not ask', !sessionPriceNeedsConfirmation(300, 400) && !sessionPriceNeedsConfirmation(300, 250))
+  check('diff label: "+₹100 over the app price"', describeSessionDifference(300, 400, (n) => `₹${n}`) === '+₹100 over the app price')
+  check('diff label: under / same', describeSessionDifference(300, 250, (n) => `₹${n}`) === '₹50 under the app price' && describeSessionDifference(300, 300, (n) => `₹${n}`) === 'Same as the app price')
   let allExact = true
   let seed = 12345
   const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
@@ -499,7 +509,7 @@ async function main() {
     check('billed booking: override ignored, frozen ₹300 session shown', !!after && after.sessionOverride === null && after.existingInvoice !== null && after.lines.filter((l) => l.kind === 'booking').reduce((a, l) => a + l.qty * l.unitPrice, 0) === 300)
   }
 
-  // ── 9. the real actions: blank means none, split is refused, role is gated ──
+  // ── 9. the real actions: blank means none, split carries it, role is gated ──
   const g = globalThis as { __ARENA_TEST_SESSION?: string; __ARENA_TEST_HEADERS?: Record<string, string> }
   async function signInAs(uid: string) {
     const token = randomBytes(32).toString('hex')
@@ -527,20 +537,40 @@ async function main() {
     check('action: a negative override is refused', !!neg.error && !neg.invoiceId)
   }
 
-  // Split bill: restaurant-only. An override must be refused, never silently dropped.
+  // Split bill (restaurant-only): the override applies to the whole bill before splitting (M45 #3).
   const originalIndustry = (await ownerPool.query<{ industry: string }>('select industry::text as industry from tenants where id=$1', [tenantId])).rows[0].industry
   await ownerPool.query("update tenants set industry='restaurant' where id=$1", [tenantId])
   {
     const sp = await makeBooking([{ hours: 2, rate: '200.00' }])
     await addFood(sp, '100.00')
-    const refusedIssue = await issueSplitBill({ bookingId: sp, mode: 'even', checkCount: 2, sessionChargeOverride: 300 })
-    check('split: issueSplitBill refuses a session override', /cannot be combined with a split/i.test(refusedIssue.error ?? '') && !refusedIssue.billGroupId)
-    const refusedPreview = await previewSplitBill({ bookingId: sp, mode: 'even', checkCount: 2, sessionChargeOverride: 300 })
-    check('split: previewSplitBill refuses it too', /cannot be combined with a split/i.test(refusedPreview.error ?? ''))
-    check('split: the refusal raised nothing', (await ownerPool.query('select 1 from invoices where booking_id=$1', [sp])).rowCount === 0)
-    const plain = await issueSplitBill({ bookingId: sp, mode: 'even', checkCount: 2 })
+    // M45 #3: the override applies to the WHOLE bill before it is split.
+    const whole = await makeBooking([{ hours: 2, rate: '200.00' }])
+    await addFood(whole, '100.00')
+    const single = await bill(whole, ovr(300))
+    check('split: reference single bill with the override raised', single.ok)
+    const singleRow = single.ok ? await invoiceRow(single.invoiceId) : null
+
+    const noReason = await issueSplitBill({ bookingId: sp, mode: 'even', checkCount: 3, sessionChargeOverride: 300 })
+    check('split: an override without a reason is refused and raises nothing', !!noReason.error && !noReason.billGroupId && (await ownerPool.query('select 1 from invoices where booking_id=$1', [sp])).rowCount === 0)
+
+    const prev = await previewSplitBill({ bookingId: sp, mode: 'even', checkCount: 3, sessionChargeOverride: 300, overrideReason: 'Flat rate' })
+    check('split: the preview prices the overridden session', !prev.error && prev.checks?.length === 3)
+    const issued = await issueSplitBill({ bookingId: sp, mode: 'even', checkCount: 3, sessionChargeOverride: 300, overrideReason: 'Flat rate' })
+    check('split: issued with an override', !issued.error && issued.checkCount === 3)
+    const rows = (await ownerPool.query(`select subtotal::text, discount::text, tax_total::text, total::text, computed_session_charge::text c, billed_session_charge::text b from invoices where booking_id=$1 order by bill_group_seq`, [sp])).rows
+    const sumOf = (k: string) => paise(rows.reduce((n: number, r: Record<string, string>) => n + Number(r[k]), 0))
+    check('split: the checks add up to the whole single bill (subtotal, tax, total)',
+      !!singleRow && sumOf('subtotal') === paise(Number(singleRow.subtotal)) && sumOf('tax_total') === paise(Number(singleRow.tax_total)) && sumOf('total') === paise(Number(singleRow.total)))
+    check('split: preview totals equal the issued totals', !!prev.checks && prev.checks.every((c, i) => paise(c.total) === paise(Number(rows[i]?.total))))
+    check('split: every check records computed 400 / billed 300', rows.every((r: Record<string, string>) => r.c === '400.00' && r.b === '300.00'))
+    check('split: exactly one override audit row for the bill group',
+      (await ownerPool.query(`select 1 from audit_log where action='invoice.session_override' and after->>'booking_id'=$1`, [sp])).rowCount === 1)
+
+    const sp2 = await makeBooking([{ hours: 2, rate: '200.00' }])
+    await addFood(sp2, '100.00')
+    const plain = await issueSplitBill({ bookingId: sp2, mode: 'even', checkCount: 2 })
     check('split: without an override it still works, pricing the computed ₹400 session', !plain.error && plain.checkCount === 2)
-    const sum = (await ownerPool.query(`select coalesce(sum(subtotal),0)::text as s from invoices where booking_id=$1`, [sp])).rows[0].s
+    const sum = (await ownerPool.query(`select coalesce(sum(subtotal),0)::text as s from invoices where booking_id=$1`, [sp2])).rows[0].s
     check('split: the two checks add to 400 session + 100 food = 500', Number(sum) === 500)
   }
   await ownerPool.query('update tenants set industry=$2::tenant_industry where id=$1', [tenantId, originalIndustry])

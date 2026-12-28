@@ -1059,7 +1059,11 @@ export async function prepareBookingBill(
  * rounded to whole paise, or undefined when none was asked for. Runs before the
  * booking is locked so a bad request costs nothing.
  */
-function validateSessionOverride(input: IssueInvoiceInput): number | undefined {
+export function validateSessionOverride(input: {
+  sessionChargeOverride?: number
+  overrideReason?: string
+  overrideByMembershipId?: string
+}): number | undefined {
   if (input.sessionChargeOverride === undefined) return undefined
   const amount = input.sessionChargeOverride
   if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {

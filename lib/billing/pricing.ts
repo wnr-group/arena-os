@@ -427,3 +427,27 @@ export function priceBill(input: PricingInput): PricingResult {
 
   return { subtotal, discount, taxableValue, taxBreakup, taxTotal, total, items }
 }
+
+// ── session-price override: display rules shared by every screen (M45 #3) ────
+
+/** A price above this multiple of the computed one, or below its reciprocal, asks the staff member to confirm. */
+export const SESSION_PRICE_CONFIRM_FACTOR = 2
+
+/**
+ * True when `applied` is more than double or less than half of `computed` -
+ * the typo guard (3000 for 300). Compared in whole paise, so exactly double or
+ * exactly half does NOT ask. Nothing to compare against when computed is 0.
+ */
+export function sessionPriceNeedsConfirmation(computed: number, applied: number): boolean {
+  const c = paise(computed)
+  const a = paise(applied)
+  if (c <= 0) return false
+  return a > c * SESSION_PRICE_CONFIRM_FACTOR || a * SESSION_PRICE_CONFIRM_FACTOR < c
+}
+
+/** Plain-language gap between the computed and the new price, e.g. "₹100 over the app price". */
+export function describeSessionDifference(computed: number, applied: number, money: (n: number) => string): string {
+  const diff = round2(applied - computed)
+  if (paise(diff) === 0) return 'Same as the app price'
+  return diff > 0 ? `+${money(diff)} over the app price` : `${money(-diff)} under the app price`
+}

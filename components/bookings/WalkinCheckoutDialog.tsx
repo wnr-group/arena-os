@@ -293,7 +293,8 @@ export function WalkinCheckoutDialog({
             </p>
           )}
           <p className="mt-1 text-xs text-muted-foreground">
-            30-min minimum, rounded up to the nearest 15 minutes. Food/orders fold into the same bill.
+            30-min minimum, rounded up to the nearest 15 minutes. Food/orders fold into the same bill. To charge a
+            different amount, use Edit price on the bill screen next.
           </p>
         </div>
 

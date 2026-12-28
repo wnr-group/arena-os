@@ -7,7 +7,7 @@ import { withUser } from '@/db'
 import { bookings } from '@/db/schema'
 import { requireContext, AuthError } from '@/lib/auth/guard'
 import { canBill, canBillBooking, isManager, type MemberRole } from '@/lib/auth/roles'
-import { previewPromoForBooking } from '@/lib/billing/data'
+import { previewPromoForBooking, previewSessionOverride } from '@/lib/billing/data'
 import { printInvoice } from '@/lib/printing/auto'
 import { BillingError, issueInvoiceForBooking, loadBillLines } from '@/lib/billing/invoice'
 import { BookingError, loadBookingChannel, updateBookingHeadCountCore, completeBookingIfFullySettled } from '@/lib/booking/service'
@@ -264,14 +264,14 @@ const splitBillInput = z.object({
   // to the whole bill BEFORE splitting, same as the membership discount.
   compAmount: z.coerce.number().min(0, 'Comp amount cannot be negative.').finite().optional(),
   compReason: z.string().trim().max(500).optional(),
-  // Accepted only to be REFUSED: a manual session charge (M45) is not supported
-  // on a split bill, and dropping it silently would bill the computed session
-  // while the till showed the override.
-  sessionChargeOverride: z.unknown().optional(),
+  // Manual session charge (M45 #3) - applied to the whole bill BEFORE splitting,
+  // like the membership discount. Blank means none (see createInvoiceInput).
+  sessionChargeOverride: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().min(0, 'The session charge cannot be negative.').finite().optional(),
+  ),
+  overrideReason: z.string().trim().max(500, 'The reason is too long.').optional(),
 })
-
-const SPLIT_OVERRIDE_REFUSAL =
-  'A manual session charge cannot be combined with a split bill. Clear it, or raise a single bill.'
 
 function toSplitInput(v: z.infer<typeof splitBillInput>): SplitInput {
   if (v.mode === 'even') return { mode: 'even', checkCount: v.checkCount ?? 0 }
@@ -300,15 +300,16 @@ export async function previewSplitBill(input: z.input<typeof splitBillInput>): P
       throw new AuthError('You do not have permission to raise a bill.')
     }
     const v = splitBillInput.parse(input)
-    if (v.sessionChargeOverride !== undefined && v.sessionChargeOverride !== null) {
-      throw new BillingError(SPLIT_OVERRIDE_REFUSAL)
-    }
     const splitInput = toSplitInput(v)
     const comp = resolveCompInput(ctx, v.compAmount, v.compReason)
 
     const checks = await withUser(ctx.user.id, async (tx) => {
-      const lines = await loadBillLines(tx, ctx.tenant.id, v.bookingId, ctx.tenant.timezone)
-      if (lines.length === 0) throw new BillingError('This booking has nothing to bill.')
+      const loaded = await loadBillLines(tx, ctx.tenant.id, v.bookingId, ctx.tenant.timezone)
+      if (loaded.length === 0) throw new BillingError('This booking has nothing to bill.')
+      // Same helper the invoice path uses, so the preview cannot disagree with it.
+      const previewed = previewSessionOverride(loaded, v.sessionChargeOverride)
+      if (previewed.error) throw new BillingError(previewed.error)
+      const lines = previewed.lines
       const gross = priceBill({ lines })
 
       const [booking] = await tx
@@ -318,7 +319,12 @@ export async function previewSplitBill(input: z.input<typeof splitBillInput>): P
         .limit(1)
       if (!booking) throw new BillingError('Booking not found.')
 
-      const membership = await resolveMembershipBenefit(tx, ctx.tenant.id, booking.customerId, gross.subtotal)
+      const membership = await resolveMembershipBenefit(
+        tx,
+        ctx.tenant.id,
+        booking.customerId,
+        previewed.override ? previewed.override.discountableSubtotal : gross.subtotal,
+      )
       const serviceChargeConfig = await loadServiceChargeConfig(tx, ctx.tenant.id)
       const serviceCharge = computeServiceCharge(gross.subtotal, serviceChargeConfig)
       const seatByOrderItemId =
@@ -331,6 +337,7 @@ export async function previewSplitBill(input: z.input<typeof splitBillInput>): P
         seatByOrderItemId,
         splitInput,
         comp?.amount ?? 0,
+        Boolean(previewed.override),
       )
     })
 
@@ -359,9 +366,6 @@ export async function issueSplitBill(input: z.input<typeof splitBillInput>): Pro
       throw new AuthError('You do not have permission to raise a bill.')
     }
     const v = splitBillInput.parse(input)
-    if (v.sessionChargeOverride !== undefined && v.sessionChargeOverride !== null) {
-      throw new BillingError(SPLIT_OVERRIDE_REFUSAL)
-    }
     const splitInput = toSplitInput(v)
     const comp = resolveCompInput(ctx, v.compAmount, v.compReason)
 
@@ -369,7 +373,14 @@ export async function issueSplitBill(input: z.input<typeof splitBillInput>): Pro
       issueSplitBillForBooking(
         tx,
         { id: ctx.tenant.id, timezone: ctx.tenant.timezone },
-        { bookingId: v.bookingId, comp, ...splitInput },
+        {
+          bookingId: v.bookingId,
+          comp,
+          ...splitInput,
+          sessionChargeOverride: v.sessionChargeOverride,
+          overrideReason: v.overrideReason,
+          overrideByMembershipId: ctx.membershipId,
+        },
       ),
     )
 

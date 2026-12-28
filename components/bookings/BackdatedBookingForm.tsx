@@ -1,5 +1,6 @@
 'use client'
 
+import { describeSessionDifference, sessionPriceNeedsConfirmation } from '@/lib/billing/pricing'
 import { TimeInput } from '@/components/ui/TimeInput'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
@@ -219,6 +220,16 @@ export function BackdatedBookingForm({
       })
       if (!yes) return
     }
+    // Same typo guard as the bill screen's Edit price (M45 #3): a figure over
+    // double or under half of the calculated one (3000 for 300) asks first.
+    if (preview && sessionCharge !== undefined && sessionPriceNeedsConfirmation(preview.computedSubtotal, sessionCharge)) {
+      const yes = await confirm({
+        title: 'Check the session charge',
+        description: `${formatMoney(sessionCharge, currency)} is ${sessionCharge > preview.computedSubtotal ? 'more than double' : 'less than half'} of the calculated price (${formatMoney(preview.computedSubtotal, currency)}). Is that right?`,
+        confirmText: 'Yes, use it',
+      })
+      if (!yes) return
+    }
     startSubmit(async () => {
       const r = await recordBackdatedBooking({
         branchId,
@@ -417,8 +428,8 @@ export function BackdatedBookingForm({
           />
           {preview && sessionCharge !== undefined && sessionCharge !== preview.computedSubtotal ? (
             <p className="mt-1 text-xs text-muted-foreground">
-              {sessionCharge < preview.computedSubtotal ? 'Discounted' : 'Increased'} from{' '}
-              {formatMoney(preview.computedSubtotal, currency)} (the calculated price).{' '}
+              {describeSessionDifference(preview.computedSubtotal, sessionCharge, (n) => formatMoney(n, currency))} (calculated price{' '}
+              {formatMoney(preview.computedSubtotal, currency)}).{' '}
               <button type="button" className="underline" onClick={() => setChargeText(null)}>
                 Reset
               </button>
