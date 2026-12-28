@@ -24,6 +24,7 @@ import {
   isBillableBookingStatus,
   loadBillLines,
   loadInvoiceLines,
+  PROMO_NOTHING_OFF_OVERRIDE_MESSAGE,
   type ExistingInvoice,
 } from './invoice'
 import {
@@ -39,6 +40,7 @@ import { loadInvoiceReceipt, loadIssuedPricing, type InvoiceReceipt } from './re
 import {
   overrideSessionLines,
   priceBill,
+  SESSION_OVERRIDE_MAX,
   round2,
   type BillLine,
   type PricingResult,
@@ -236,6 +238,9 @@ export function previewSessionOverride(
   if (amount === undefined) return { lines, override: null, error: null }
   if (!Number.isFinite(amount) || amount < 0) {
     return { lines, override: null, error: 'The session charge must be zero or more.' }
+  }
+  if (amount > SESSION_OVERRIDE_MAX) {
+    return { lines, override: null, error: `The session charge cannot be more than ${SESSION_OVERRIDE_MAX.toLocaleString('en-IN')}.` }
   }
   const applied = overrideSessionLines(lines, amount)
   if (!applied) {
@@ -698,7 +703,13 @@ export async function previewPromoForBooking(
     // The promo's base — exactly step 4b of issueInvoiceForBooking().
     const afterMembership = round2(subtotal - (membership?.discountAmount ?? 0))
 
-    return validatePromo(tx, ctx.tenant.id, code, afterMembership)
+    const promo = await validatePromo(tx, ctx.tenant.id, code, afterMembership)
+    // Same refusal as the bill itself: a code that takes nothing off a session-only
+    // override bill must not look applied here and then fail at "Generate bill".
+    if (promo.ok && previewed.override && promo.discount <= 0) {
+      return { ok: false, reason: PROMO_NOTHING_OFF_OVERRIDE_MESSAGE }
+    }
+    return promo
   })
 }
 

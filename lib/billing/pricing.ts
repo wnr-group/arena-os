@@ -62,6 +62,14 @@ export type ScopedDiscount = {
   appliesTo: (line: BillLine) => boolean
 }
 
+/**
+ * Largest session charge that may be keyed in (rupees, before tax): one crore.
+ * Far past any real session, and well inside numeric(10,2) and the integer-paise
+ * arithmetic, so a typo or a hand-edited URL is refused with a message instead of
+ * overflowing the invoice columns.
+ */
+export const SESSION_OVERRIDE_MAX = 10_000_000
+
 /** The lines a membership/promo discount may still reduce once the session charge is overridden. */
 export const isDiscountableWhenSessionOverridden = (line: BillLine): boolean => line.kind !== 'booking'
 

@@ -796,6 +796,19 @@ async function main() {
         (await q('select 1 from invoices where booking_id=$1', [sessionOnly])).length === 0)
     }
 
+    {
+      // adversarial review: the preview refuses what the bill refuses, and absurd figures never reach the database
+      const { previewPromoForBooking, previewSessionOverride } = await import('../lib/billing/data')
+      const so = await makeBooking([{ hours: 2, rate: '200.00' }])
+      const prev = await previewPromoForBooking(ctx as never, so, 'M455TEN', { sessionChargeOverride: 300 })
+      check('review: the promo PREVIEW refuses a code that would take nothing off (same as the bill)', !prev.ok && /takes nothing off/i.test(prev.reason))
+      const huge = await bill(so, ovr(10_000_001))
+      check('review: an override above the cap is refused with a message', !huge.ok && huge.billing && /cannot be more than/i.test(huge.message))
+      check('review: the cap itself is accepted', (await bill(await makeBooking([{ hours: 1, rate: '100.00' }]), ovr(10_000_000))).ok)
+      const lines = [{ description: 's', kind: 'booking' as const, qty: 2, unitPrice: 200, taxPercent: 0 }]
+      check('review: the preview refuses an absurd figure instead of throwing', previewSessionOverride(lines, 1e20).error !== null && previewSessionOverride(lines, Number.POSITIVE_INFINITY).error !== null)
+    }
+
     // ── membership free hours are neither spent nor released ─────────────
     {
       const cust = await mkCustomer()

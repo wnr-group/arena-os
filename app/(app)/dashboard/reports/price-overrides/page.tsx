@@ -5,6 +5,7 @@ import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { getSessionOverridesReport } from '@/lib/reports/session-overrides'
 import { resolveDateRange } from '@/lib/reports/date-range'
+import { neutralizeFormula } from '@/lib/reports/csv'
 import { formatMoney } from '@/lib/format'
 import { todayInZone } from '@/lib/booking/time'
 import { DateRangeFilter } from '@/components/reports/DateRangeFilter'
@@ -30,7 +31,13 @@ export default async function PriceOverridesReportPage({ searchParams }: { searc
   const money = (n: number) => formatMoney(n, ctx.tenant.currency)
   const signed = (n: number) => (n > 0 ? `+${money(n)}` : n < 0 ? `−${money(-n)}` : money(0))
 
-  const cols: CsvColumn<(typeof r.rows)[number]>[] = [
+  // Staff type the reason, so the export defuses a leading = + - @ before a spreadsheet can run it.
+  const exportRows = r.rows.map((row) => ({
+    ...row,
+    reason: neutralizeFormula(row.reason) ?? '',
+    overriddenBy: neutralizeFormula(row.overriddenBy) ?? '',
+  }))
+  const cols: CsvColumn<(typeof exportRows)[number]>[] = [
     { key: 'date', label: 'Date' },
     { key: 'invoiceNumber', label: 'Invoice' },
     { key: 'bookingNumber', label: 'Booking' },
@@ -62,7 +69,7 @@ export default async function PriceOverridesReportPage({ searchParams }: { searc
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold text-muted-foreground">Overrides</h2>
           {r.rows.length > 0 && (
-            <ExportCsvButton rows={r.rows} columns={cols} filename={`price-overrides-${range.start}_${range.end}.csv`} />
+            <ExportCsvButton rows={exportRows} columns={cols} filename={`price-overrides-${range.start}_${range.end}.csv`} />
           )}
         </div>
         <div className="overflow-x-auto">

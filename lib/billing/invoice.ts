@@ -42,6 +42,7 @@ import {
   computeServiceCharge,
   isDiscountableWhenSessionOverridden,
   overrideSessionLines,
+  SESSION_OVERRIDE_MAX,
   mergeTaxBreakup,
   priceBill,
   round2,
@@ -799,6 +800,10 @@ export type IssueInvoiceInput = {
   overrideByMembershipId?: string
 }
 
+/** Shown when a promo would take nothing off a bill whose session charge was set by hand. */
+export const PROMO_NOTHING_OFF_OVERRIDE_MESSAGE =
+  'This promo code takes nothing off a bill whose session charge was set by hand — it applies to food and add-ons only. Remove the code to continue.'
+
 /** Reason length bounds for a session-charge override. */
 export const OVERRIDE_REASON_MIN = 3
 export const OVERRIDE_REASON_MAX = 500
@@ -1069,6 +1074,9 @@ export function validateSessionOverride(input: {
   if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
     throw new BillingError('The session charge must be zero or more.')
   }
+  if (amount > SESSION_OVERRIDE_MAX) {
+    throw new BillingError(`The session charge cannot be more than ${SESSION_OVERRIDE_MAX.toLocaleString('en-IN')}.`)
+  }
   const reason = (input.overrideReason ?? '').trim()
   if (reason.length < OVERRIDE_REASON_MIN || reason.length > OVERRIDE_REASON_MAX) {
     throw new BillingError(
@@ -1127,11 +1135,7 @@ export async function issueInvoiceForBooking(
     // add-ons only. One that takes nothing off (a session-only bill) must not
     // burn a use for a discount the customer never got — refuse, like an
     // invalid code, rather than bill without it silently.
-    if (sessionOverride && promo.discount <= 0) {
-      throw new BillingError(
-        'This promo code takes nothing off a bill whose session charge was set by hand — it applies to food and add-ons only. Remove the code to continue.',
-      )
-    }
+    if (sessionOverride && promo.discount <= 0) throw new BillingError(PROMO_NOTHING_OFF_OVERRIDE_MESSAGE)
     // The promo replaces any manually typed discount rather than stacking with
     // it, so a code and a keyed-in figure can never compound into more off than
     // either was worth.
