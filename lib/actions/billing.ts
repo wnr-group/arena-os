@@ -65,11 +65,23 @@ const createInvoiceInput = z.object({
   // if this were bypassed, same belt-and-braces as `discount` above.
   compAmount: z.coerce.number().min(0, 'Comp amount cannot be negative.').finite().optional(),
   compReason: z.string().trim().max(500).optional(),
+  // Manual session charge before tax (M45 #1). A blank field must mean "no
+  // override", not 0 — z.coerce would turn '' into a free session — so blanks
+  // are dropped first. Role (canBillBooking), booking state and the reason are
+  // re-checked server-side in issueInvoiceForBooking.
+  sessionChargeOverride: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z.coerce.number().min(0, 'The session charge cannot be negative.').finite().optional(),
+  ),
+  overrideReason: z.string().trim().max(500, 'The reason is too long.').optional(),
 })
 
 const previewPromoInput = z.object({
   bookingId: z.string().uuid(),
   promoCode: z.string().trim().min(1, 'Enter a promo code.').max(64),
+  // The session charge being previewed (M45 #1) — the promo is priced on food
+  // and add-ons only when one is set.
+  sessionChargeOverride: z.number().min(0).finite().optional(),
 })
 
 /**
@@ -105,7 +117,9 @@ export async function previewPromoCodeForBooking(
       throw new AuthError('You do not have permission to raise a bill.')
     }
 
-    const promo = await previewPromoForBooking(ctx, v.bookingId, v.promoCode)
+    const promo = await previewPromoForBooking(ctx, v.bookingId, v.promoCode, {
+      sessionChargeOverride: v.sessionChargeOverride,
+    })
     // The reason is the cashier-readable text validatePromo() already produces
     // ("Promo code has expired."), the same words the bill would fail with.
     if (!promo.ok) return { error: promo.reason }
@@ -169,7 +183,11 @@ export async function createInvoiceForBooking(
       if (channel !== null && !canBillBooking(ctx.role, channel)) {
         throw new AuthError('You do not have permission to raise a bill.')
       }
-      const inv = await issueInvoiceForBooking(tx, { id: ctx.tenant.id, timezone: ctx.tenant.timezone }, { ...v, comp })
+      const inv = await issueInvoiceForBooking(
+        tx,
+        { id: ctx.tenant.id, timezone: ctx.tenant.timezone },
+        { ...v, comp, overrideByMembershipId: ctx.membershipId },
+      )
       // A zero-balance bill (₹0 total, or fully comped) has nothing to collect,
       // so it is settled the instant it is raised — complete the booking now,
       // the same payment-driven path a paid bill takes on its final tender. A
@@ -246,7 +264,14 @@ const splitBillInput = z.object({
   // to the whole bill BEFORE splitting, same as the membership discount.
   compAmount: z.coerce.number().min(0, 'Comp amount cannot be negative.').finite().optional(),
   compReason: z.string().trim().max(500).optional(),
+  // Accepted only to be REFUSED: a manual session charge (M45) is not supported
+  // on a split bill, and dropping it silently would bill the computed session
+  // while the till showed the override.
+  sessionChargeOverride: z.unknown().optional(),
 })
+
+const SPLIT_OVERRIDE_REFUSAL =
+  'A manual session charge cannot be combined with a split bill. Clear it, or raise a single bill.'
 
 function toSplitInput(v: z.infer<typeof splitBillInput>): SplitInput {
   if (v.mode === 'even') return { mode: 'even', checkCount: v.checkCount ?? 0 }
@@ -275,6 +300,9 @@ export async function previewSplitBill(input: z.input<typeof splitBillInput>): P
       throw new AuthError('You do not have permission to raise a bill.')
     }
     const v = splitBillInput.parse(input)
+    if (v.sessionChargeOverride !== undefined && v.sessionChargeOverride !== null) {
+      throw new BillingError(SPLIT_OVERRIDE_REFUSAL)
+    }
     const splitInput = toSplitInput(v)
     const comp = resolveCompInput(ctx, v.compAmount, v.compReason)
 
@@ -331,6 +359,9 @@ export async function issueSplitBill(input: z.input<typeof splitBillInput>): Pro
       throw new AuthError('You do not have permission to raise a bill.')
     }
     const v = splitBillInput.parse(input)
+    if (v.sessionChargeOverride !== undefined && v.sessionChargeOverride !== null) {
+      throw new BillingError(SPLIT_OVERRIDE_REFUSAL)
+    }
     const splitInput = toSplitInput(v)
     const comp = resolveCompInput(ctx, v.compAmount, v.compReason)
 

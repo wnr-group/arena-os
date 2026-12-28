@@ -40,6 +40,8 @@ import { releaseHeldLinesIfCoursesOff } from '@/lib/kots/kds'
 import { deductStockForOrders } from '@/lib/inventory/deduct'
 import {
   computeServiceCharge,
+  isDiscountableWhenSessionOverridden,
+  overrideSessionLines,
   mergeTaxBreakup,
   priceBill,
   round2,
@@ -783,6 +785,36 @@ export type IssueInvoiceInput = {
    * reason, same trust boundary as every other input here.
    */
   comp?: { amount: number; reason: string; membershipId: string }
+  /**
+   * Manual session charge (M45 #1), in rupees BEFORE tax — higher or lower than
+   * the computed price, 0 allowed (a free session). Replaces the booking's
+   * session lines (see applySessionChargeOverride); the booking's slots and
+   * rates are never touched. Requires `overrideReason` and `overrideByMembershipId`.
+   * Authorisation (canBillBooking) happens in the caller, like `comp`; the
+   * figure, reason and booking state are re-validated here.
+   */
+  sessionChargeOverride?: number
+  overrideReason?: string
+  /** Who set the override — frozen onto its audit_log row. */
+  overrideByMembershipId?: string
+}
+
+/** Reason length bounds for a session-charge override. */
+export const OVERRIDE_REASON_MIN = 3
+export const OVERRIDE_REASON_MAX = 500
+
+/**
+ * Replace the session lines with a manually set charge — the pure arithmetic
+ * lives in pricing.ts (overrideSessionLines) so the POS preview runs the very
+ * same code. Throws a cashier-readable error when there is no session line.
+ */
+export function applySessionChargeOverride(
+  lines: BillLine[],
+  overrideRupees: number,
+): { lines: BillLine[]; computedSessionTotal: number } {
+  const result = overrideSessionLines(lines, overrideRupees)
+  if (!result) throw new BillingError('A session charge can only be set on a booking with a timed session.')
+  return result
 }
 
 export type IssuedInvoice = {
@@ -828,6 +860,14 @@ export type PreparedBill = {
   /** M18 #3 — computed on gross.subtotal (pre-discount), the tenant's
    *  business_profiles config resolved fresh inside this transaction. */
   serviceCharge: ServiceChargeResult
+  /**
+   * The part of gross.subtotal membership % and promo may discount. Equal to
+   * gross.subtotal unless a session-charge override is set, in which case the
+   * overridden session lines are excluded (the override is final for them).
+   */
+  discountableSubtotal: number
+  /** Set only when a session-charge override was applied. */
+  sessionOverride: { computed: number; applied: number } | null
 }
 
 /**
@@ -848,6 +888,8 @@ export async function prepareBookingBill(
   tx: Db,
   tenant: { id: string; timezone: string },
   bookingId: string,
+  /** Validated rupees (see issueInvoiceForBooking); undefined = bill the computed price. */
+  sessionChargeOverride?: number,
 ): Promise<PreparedBill> {
   // ── 1. lock the booking ───────────────────────────────────────────────────
   // SELECT … FOR UPDATE is what makes double-billing impossible: a second
@@ -932,15 +974,26 @@ export async function prepareBookingBill(
   await releaseHeldLinesIfCoursesOff(tx, tenant.id, { orderIds: billedOrderIds })
   await assertNoHeldCourses(tx, tenant.id, billedOrderIds)
 
-  const lines = await loadBillLines(
+  const loadedLines = await loadBillLines(
     tx,
     tenant.id,
     booking.id,
     tenant.timezone,
     billedOrderIds,
   )
-  if (lines.length === 0) {
+  if (loadedLines.length === 0) {
     throw new BillingError('This booking has nothing to bill.')
+  }
+
+  // M45 #1: a manual session charge replaces the session lines before anything
+  // is priced, so tax, the service charge and every total below flow from it
+  // through the normal path. Only session lines are rewritten.
+  let lines = loadedLines
+  let sessionOverride: PreparedBill['sessionOverride'] = null
+  if (sessionChargeOverride !== undefined) {
+    const applied = applySessionChargeOverride(loadedLines, sessionChargeOverride)
+    lines = applied.lines
+    sessionOverride = { computed: applied.computedSessionTotal, applied: round2(sessionChargeOverride) }
   }
 
   // ── 4. discounts ──────────────────────────────────────────────────────────
@@ -959,6 +1012,11 @@ export async function prepareBookingBill(
   // no discount gives it — priceBill is pure, so calling it twice costs nothing
   // and keeps it the only thing in the codebase that adds up a bill.
   const gross = priceBill({ lines })
+  // An overridden session is final: membership % and promo discount only what
+  // is left once the session lines are set aside.
+  const discountableSubtotal = sessionOverride
+    ? round2(gross.subtotal - priceBill({ lines: lines.filter((l) => l.kind === 'booking') }).subtotal)
+    : gross.subtotal
 
   // ── 4a. membership ────────────────────────────────────────────────────────
   // THE authoritative application, and the only one: getBillableForBooking()
@@ -970,7 +1028,7 @@ export async function prepareBookingBill(
     tx,
     tenant.id,
     booking.customerId,
-    gross.subtotal,
+    discountableSubtotal,
   )
   const membershipDiscount = membership?.discountAmount ?? 0
 
@@ -983,7 +1041,40 @@ export async function prepareBookingBill(
   const serviceChargeConfig = await loadServiceChargeConfig(tx, tenant.id)
   const serviceCharge = computeServiceCharge(gross.subtotal, serviceChargeConfig)
 
-  return { booking, billedOrderIds, lines, gross, membership, membershipDiscount, serviceCharge }
+  return {
+    booking,
+    billedOrderIds,
+    lines,
+    gross,
+    membership,
+    membershipDiscount,
+    serviceCharge,
+    discountableSubtotal,
+    sessionOverride,
+  }
+}
+
+/**
+ * Server-side validation of a session-charge override. Returns the figure
+ * rounded to whole paise, or undefined when none was asked for. Runs before the
+ * booking is locked so a bad request costs nothing.
+ */
+function validateSessionOverride(input: IssueInvoiceInput): number | undefined {
+  if (input.sessionChargeOverride === undefined) return undefined
+  const amount = input.sessionChargeOverride
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
+    throw new BillingError('The session charge must be zero or more.')
+  }
+  const reason = (input.overrideReason ?? '').trim()
+  if (reason.length < OVERRIDE_REASON_MIN || reason.length > OVERRIDE_REASON_MAX) {
+    throw new BillingError(
+      `A reason of ${OVERRIDE_REASON_MIN} to ${OVERRIDE_REASON_MAX} characters is required to change the session charge.`,
+    )
+  }
+  if (!input.overrideByMembershipId) {
+    throw new BillingError('Who set the session charge must be recorded.')
+  }
+  return round2(amount)
 }
 
 /**
@@ -996,12 +1087,26 @@ export async function issueInvoiceForBooking(
   tenant: { id: string; timezone: string },
   input: IssueInvoiceInput,
 ): Promise<IssuedInvoice> {
-  const { booking, billedOrderIds, lines, gross, membership, membershipDiscount, serviceCharge } =
-    await prepareBookingBill(tx, tenant, input.bookingId)
+  const sessionChargeOverride = validateSessionOverride(input)
+  const {
+    booking,
+    billedOrderIds,
+    lines,
+    gross,
+    membership,
+    membershipDiscount,
+    serviceCharge,
+    discountableSubtotal,
+    sessionOverride,
+  } = await prepareBookingBill(tx, tenant, input.bookingId, sessionChargeOverride)
 
   // What a promo or a keyed-in discount may still take off. A membership that
   // covers the whole bill leaves nothing for either.
   const afterMembership = round2(gross.subtotal - membershipDiscount)
+  // A promo is a discount on food and add-ons only when the session is
+  // overridden, so it is priced against that smaller base. (A keyed-in
+  // discount is a cashier's own call and still spans the whole bill.)
+  const promoBase = round2(discountableSubtotal - membershipDiscount)
 
   const promoCode = normalizePromoCode(input.promoCode)
   let promoId: string | null = null
@@ -1010,7 +1115,7 @@ export async function issueInvoiceForBooking(
   let discount = Math.min(round2(input.discount ?? 0), afterMembership)
 
   if (promoCode) {
-    const promo = await validatePromo(tx, tenant.id, promoCode, afterMembership)
+    const promo = await validatePromo(tx, tenant.id, promoCode, promoBase)
     // An invalid code stops the bill. Billing anyway at full price would
     // silently overcharge a customer who was promised the discount.
     if (!promo.ok) throw new BillingError(promo.reason)
@@ -1090,7 +1195,19 @@ export async function issueInvoiceForBooking(
 
   // priceBill owns every rupee: line rounding, discount-before-GST, the
   // per-rate CGST/SGST split and the total. Nothing is recomputed here.
-  const pricing = priceBill({ lines, discount: totalDiscount })
+  //
+  // With a session override, membership and promo are SCOPED to the food and
+  // add-on lines (priceBill allocates them across tax groups by those lines'
+  // value alone), so they cannot reach the overridden session even through
+  // GST-group pro-rating. Typed discount, loyalty and comp stay general.
+  const scopedAmount = sessionOverride ? Math.min(round2(membershipDiscount + (promoId ? discount : 0)), totalDiscount) : 0
+  const pricing = priceBill({
+    lines,
+    discount: round2(totalDiscount - scopedAmount),
+    scopedDiscount: sessionOverride
+      ? { amount: scopedAmount, appliesTo: isDiscountableWhenSessionOverridden }
+      : undefined,
+  })
 
   // ── 4d. fold the service charge in (M18 #3) ───────────────────────────────
   // subtotal/discount/taxableValue stay FOOD-ONLY (unchanged meaning, zero
@@ -1195,6 +1312,23 @@ export async function issueInvoiceForBooking(
         invoice_number: invoiceNumber,
         amount: compAmount.toFixed(2),
         reason: compReason,
+        booking_id: booking.id,
+      },
+    })
+  }
+
+  // Who overrode the session charge, from what to what, and why — same
+  // transaction as the invoice, so an override can never exist without its row.
+  if (sessionOverride && input.overrideByMembershipId) {
+    await writeAudit(tx, { tenantId: tenant.id, membershipId: input.overrideByMembershipId }, {
+      action: 'invoice.session_override',
+      entityType: 'invoice',
+      entityId: invoice.id,
+      before: { invoice_number: invoiceNumber, computed_session_charge: sessionOverride.computed.toFixed(2) },
+      after: {
+        invoice_number: invoiceNumber,
+        session_charge: sessionOverride.applied.toFixed(2),
+        reason: (input.overrideReason ?? '').trim(),
         booking_id: booking.id,
       },
     })

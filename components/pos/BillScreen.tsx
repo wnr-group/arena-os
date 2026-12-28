@@ -2,11 +2,12 @@
 
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { AlertTriangle, ArrowLeft, ExternalLink, Loader2, ReceiptText, Split } from 'lucide-react'
 import { createInvoiceForBooking, previewPromoCodeForBooking, updateBookingHeadCount } from '@/lib/actions/billing'
 import {
   computeServiceCharge,
+  isDiscountableWhenSessionOverridden,
   priceBill,
   round2,
   type BillLine,
@@ -107,9 +108,20 @@ export function BillScreen({
   isManager,
   timeZone,
   currency,
+  sessionOverride,
+  sessionOverrideError,
 }: {
   booking: BookingHeader
   lines: BillLine[]
+  /**
+   * A manual session charge being previewed (M45 #1). `lines` already carry it
+   * (the server ran the same helper the invoice uses), and `membership` was
+   * priced on the food/add-on base, so this screen only has to scope the
+   * membership/promo discount to non-session lines to match the invoice.
+   */
+  sessionOverride: { computed: number; applied: number; discountableSubtotal: number } | null
+  /** Why a requested override could not be previewed. */
+  sessionOverrideError: string | null
   existingInvoice: ExistingInvoice | null
   /** Present once a bill exists — drives the payment panel. */
   settlement: SettlementView | null
@@ -186,6 +198,14 @@ export function BillScreen({
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const [splitOpen, setSplitOpen] = useState(false)
+  // Manual session charge (M45 #1). The amount lives in the URL (the server
+  // re-prices the preview from it); the reason is only ever sent with the bill.
+  const pathname = usePathname()
+  const [sessionText, setSessionText] = useState(sessionOverride ? String(sessionOverride.applied) : '')
+  const [overrideReason, setOverrideReason] = useState('')
+  const sessionAmount = Number(sessionText)
+  const sessionTextValid = sessionText.trim() !== '' && Number.isFinite(sessionAmount) && sessionAmount >= 0
+  const overrideReasonMissing = Boolean(sessionOverride) && overrideReason.trim().length < 3
 
   // M21 per-head #4 — the bill screen's Players control.
   const [headCountText, setHeadCountText] = useState(String(booking.headCount ?? booking.minPlayers ?? 1))
@@ -291,10 +311,18 @@ export function BillScreen({
     const wanted = redeemValid && redeemText.trim() !== '' ? redeemPoints : 0
     const loyaltyOff = Math.min(wanted * (loyalty?.pointValue ?? 0), afterCodes)
     return {
-      preview: priceBill({
-        lines,
-        discount: membershipDiscount + promoOff + typed + loyaltyOff + compCapped,
-      }),
+      // With a session override, membership + promo are SCOPED to food/add-ons
+      // (the session is final) — the same split issueInvoiceForBooking makes.
+      preview: sessionOverride
+        ? priceBill({
+            lines,
+            discount: typed + loyaltyOff + compCapped,
+            scopedDiscount: { amount: membershipDiscount + promoOff, appliesTo: isDiscountableWhenSessionOverridden },
+          })
+        : priceBill({
+            lines,
+            discount: membershipDiscount + promoOff + typed + loyaltyOff + compCapped,
+          }),
       promoDiscount: promoOff,
       keyedDiscount: typed,
       loyaltyPreviewDiscount: loyaltyOff,
@@ -310,6 +338,7 @@ export function BillScreen({
     redeemText,
     loyalty,
     compCapped,
+    sessionOverride,
   ])
 
   const promoEntered = promoCode.trim() !== ''
@@ -339,7 +368,10 @@ export function BillScreen({
   const grandTotal = round2(preview.taxableValue + serviceChargePreview.amount + preview.taxTotal + serviceChargePreview.tax)
 
   const blocked = Boolean(existingInvoice) || Boolean(splitChecks) || !booking.billable || lines.length === 0
-  const canSplit = isRestaurant && !existingInvoice && !splitChecks && booking.billable && lines.length > 0
+  // A manual session charge is not supported on a split bill (the split path prices
+  // the computed session), so splitting is off while one is being previewed.
+  const canSplit =
+    isRestaurant && !existingInvoice && !splitChecks && booking.billable && lines.length > 0 && !sessionOverride
   /** Format a rupee amount for display in the tenant's own currency. */
   const money = (n: number) => formatMoney(n, currency)
 
@@ -385,12 +417,28 @@ export function BillScreen({
 
   // Prices the code server-side. Records nothing — the use is taken only when
   // the bill is raised — so this is safe to repeat.
+  // Preview a session charge: the server re-prices the whole screen from the
+  // URL. An applied promo was priced on the old base, so it is dropped.
+  function previewSessionCharge(next: string | null) {
+    setAppliedPromo(null)
+    setPromoError(null)
+    router.replace(next === null ? pathname : pathname + '?sessionCharge=' + encodeURIComponent(next))
+    if (next === null) {
+      setSessionText('')
+      setOverrideReason('')
+    }
+  }
+
   function applyPromo() {
     const code = promoCode.trim()
     if (!code || blocked || pending || promoPending) return
     setPromoError(null)
     startPromo(async () => {
-      const r = await previewPromoCodeForBooking({ bookingId: booking.id, promoCode: code })
+      const r = await previewPromoCodeForBooking({
+        bookingId: booking.id,
+        promoCode: code,
+        sessionChargeOverride: sessionOverride?.applied,
+      })
       if (r.error || r.discount === undefined || !r.code) {
         setAppliedPromo(null)
         setPromoError(r.error ?? 'Could not apply that promo code.')
@@ -417,6 +465,10 @@ export function BillScreen({
       setError('Apply the promo code to see what it takes off.')
       return
     }
+    if (overrideReasonMissing) {
+      setError('Give a reason (3+ characters) for changing the session charge.')
+      return
+    }
     setError(null)
     start(async () => {
       const r = await createInvoiceForBooking({
@@ -430,6 +482,9 @@ export function BillScreen({
         // and the restaurant gate regardless of what canComp shows here.
         compAmount: canComp && compText.trim() !== '' ? compAmount : undefined,
         compReason: canComp && compText.trim() !== '' ? compReason.trim() : undefined,
+        // M45 #1 — the server re-validates the figure, reason and booking state.
+        sessionChargeOverride: sessionOverride ? sessionOverride.applied : undefined,
+        overrideReason: sessionOverride ? overrideReason.trim() : undefined,
       })
       if (r.error || !r.invoiceId) {
         setError(r.error ?? 'Could not raise the bill.')
@@ -658,6 +713,57 @@ export function BillScreen({
           </div>
         ) : (
         <aside className="space-y-4 rounded-lg border p-4">
+          {!blocked && lines.some((l) => l.kind === 'booking') && (
+            <div>
+              <label htmlFor="sessionCharge" className="text-sm font-medium">
+                Session charge (before tax)
+              </label>
+              <div className="mt-1 flex gap-2">
+                <input
+                  id="sessionCharge"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  value={sessionText}
+                  onChange={(e) => setSessionText(e.target.value)}
+                  disabled={pending}
+                  placeholder="Leave blank for the computed price"
+                  className={input}
+                />
+                <button
+                  type="button"
+                  onClick={() => previewSessionCharge(sessionText.trim())}
+                  disabled={pending || !sessionTextValid}
+                  className="inline-flex shrink-0 items-center rounded-md border px-3 py-2 text-sm font-medium transition hover:bg-muted disabled:opacity-50"
+                >
+                  Set
+                </button>
+              </div>
+              {sessionOverrideError && <p className="mt-1 text-xs text-destructive">{sessionOverrideError}</p>}
+              {sessionOverride && (
+                <>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Session billed at {money(sessionOverride.applied)} instead of {money(sessionOverride.computed)}.
+                    Membership and promo apply to food and add-ons only.{' '}
+                    <button type="button" onClick={() => previewSessionCharge(null)} className="underline">
+                      Clear
+                    </button>
+                  </p>
+                  <input
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    disabled={pending}
+                    maxLength={500}
+                    placeholder="Reason for the change (required)"
+                    aria-label="Reason for changing the session charge"
+                    className={`mt-2 ${input}`}
+                  />
+                </>
+              )}
+            </div>
+          )}
+
           <div>
             <label htmlFor="discount" className="text-sm font-medium">
               Discount
@@ -867,6 +973,7 @@ export function BillScreen({
               !discountValid ||
               !compValid ||
               compReasonMissing ||
+              overrideReasonMissing ||
               (promoEntered && !appliedPromo)
             }
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50"

@@ -35,7 +35,14 @@ import { getInvoiceSettlement, paise, type InvoiceSettlement } from './payments'
 import { walletTenderState } from './wallet-payments'
 import { summarizeOnlineAdvance } from '@/lib/payments/deposit-settlement'
 import { loadInvoiceReceipt, loadIssuedPricing, type InvoiceReceipt } from './receipt'
-import { priceBill, round2, type BillLine, type PricingResult, type ServiceChargeConfig } from './pricing'
+import {
+  overrideSessionLines,
+  priceBill,
+  round2,
+  type BillLine,
+  type PricingResult,
+  type ServiceChargeConfig,
+} from './pricing'
 import { loadServiceChargeConfig } from '@/lib/settings/business-profile'
 import { validatePromo, type PromoValidation } from './promo'
 
@@ -195,9 +202,60 @@ export type CheckView = {
   wallet: { balance: number; maxSpendable: number } | null
 }
 
+/**
+ * A manual session charge as the PREVIEW applies it (M45 #1). Present only when
+ * the caller asked for one, the booking is unbilled and has a session line.
+ * `lines` on the BillableBooking are then already the overridden ones.
+ */
+export type SessionOverridePreview = {
+  /** What the session lines cost at their computed price. */
+  computed: number
+  /** The figure the session lines now bill, before tax. */
+  applied: number
+  /**
+   * What membership % and promo may still discount — the subtotal less the
+   * (final) session lines. The screen must price those two as a SCOPED
+   * discount over non-session lines, exactly as the invoice does.
+   */
+  discountableSubtotal: number
+}
+
+/**
+ * Resolve the override for display: apply it to `lines` through the same pure
+ * helper the invoice path uses, or say why it cannot be applied. Never throws —
+ * the preview degrades to the computed price and shows the reason.
+ */
+export function previewSessionOverride(
+  lines: BillLine[],
+  amount: number | undefined,
+): { lines: BillLine[]; override: SessionOverridePreview | null; error: string | null } {
+  if (amount === undefined) return { lines, override: null, error: null }
+  if (!Number.isFinite(amount) || amount < 0) {
+    return { lines, override: null, error: 'The session charge must be zero or more.' }
+  }
+  const applied = overrideSessionLines(lines, amount)
+  if (!applied) {
+    return { lines, override: null, error: 'A session charge can only be set on a booking with a timed session.' }
+  }
+  const sessionSubtotal = priceBill({ lines: applied.lines.filter((l) => l.kind === 'booking') }).subtotal
+  return {
+    lines: applied.lines,
+    override: {
+      computed: applied.computedSessionTotal,
+      applied: round2(amount),
+      discountableSubtotal: round2(priceBill({ lines: applied.lines }).subtotal - sessionSubtotal),
+    },
+    error: null,
+  }
+}
+
 export type BillableBooking = {
   booking: BillableBookingHeader
   lines: BillLine[]
+  /** Set when a session-charge override is being previewed — see SessionOverridePreview. */
+  sessionOverride: SessionOverridePreview | null
+  /** Why a requested override could not be previewed; null otherwise. */
+  sessionOverrideError: string | null
   /** Set when the booking already carries a live (non-void) SINGLE invoice —
    *  null when the booking has never been billed, OR when it's been split
    *  (see `splitChecks` instead; the two are mutually exclusive). */
@@ -272,6 +330,11 @@ export type BillableBooking = {
 export async function getBillableForBooking(
   ctx: ActiveContext,
   bookingId: string,
+  /**
+   * Preview a manual session charge (M45 #1), rupees before tax. Ignored once
+   * the booking is billed or split — an issued bill shows its own frozen lines.
+   */
+  opts: { sessionChargeOverride?: number } = {},
 ): Promise<BillableBooking | null> {
   return withUser(ctx.user.id, async (tx) => {
     const [row] = await tx
@@ -342,11 +405,18 @@ export async function getBillableForBooking(
       }
     }
 
-    const lines = existingInvoice
+    const loadedLines = existingInvoice
       ? await loadInvoiceLines(tx, ctx.tenant.id, existingInvoice.id)
       : splitChecks
         ? splitChecks.flatMap((c) => c.lines)
         : await loadBillLines(tx, ctx.tenant.id, row.id, ctx.tenant.timezone)
+
+    // The override only previews against a bill that does not exist yet.
+    const previewed = previewSessionOverride(
+      loadedLines,
+      existingInvoice || splitChecks ? undefined : opts.sessionChargeOverride,
+    )
+    const lines = previewed.lines
 
     // The window shown in the header spans the same ACTIVE slots that produced
     // the lines, so header and body can never disagree.
@@ -464,7 +534,9 @@ export async function getBillableForBooking(
       tx,
       ctx.tenant.id,
       row.customerId,
-      priceBill({ lines }).subtotal,
+      // Same base the invoice uses: with an override the (final) session lines
+      // are left out, so membership % is the food/add-on share only.
+      previewed.override ? previewed.override.discountableSubtotal : priceBill({ lines }).subtotal,
     )
 
     // Points balance + rule, for the redemption control on the bill form.
@@ -536,6 +608,8 @@ export async function getBillableForBooking(
               : [],
       },
       lines,
+      sessionOverride: previewed.override,
+      sessionOverrideError: previewed.error,
       existingInvoice,
       settlement,
       issuedPricing,
@@ -569,6 +643,8 @@ export async function previewPromoForBooking(
   ctx: ActiveContext,
   bookingId: string,
   code: string,
+  /** A session-charge override being previewed (M45 #1): the promo is then priced on food/add-ons only. */
+  opts: { sessionChargeOverride?: number } = {},
 ): Promise<PromoValidation> {
   return withUser(ctx.user.id, async (tx): Promise<PromoValidation> => {
     const [row] = await tx
@@ -599,7 +675,13 @@ export async function previewPromoForBooking(
     const lines = await loadBillLines(tx, ctx.tenant.id, row.id, ctx.tenant.timezone)
     if (lines.length === 0) return { ok: false, reason: 'This booking has nothing to bill.' }
 
-    const subtotal = priceBill({ lines }).subtotal
+    // With an override the session lines are final, so the promo and the
+    // membership benefit are priced on the rest (same as issueInvoiceForBooking).
+    const previewed = previewSessionOverride(lines, opts.sessionChargeOverride)
+    if (previewed.error) return { ok: false, reason: previewed.error }
+    const subtotal = previewed.override
+      ? previewed.override.discountableSubtotal
+      : priceBill({ lines }).subtotal
     const membership = await resolveMembershipBenefit(
       tx,
       ctx.tenant.id,
