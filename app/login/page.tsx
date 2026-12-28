@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/auth/session'
 import { currentTenantSlug } from '@/lib/tenant/context'
 import { safeNext } from '@/lib/auth/next'
+import { ONBOARDING_PATHS } from '@/lib/onboarding/state'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { LoginForm } from './LoginForm'
 
@@ -35,7 +36,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     // Same destination the login action itself picks: a tenant subdomain goes
     // to the workspace, the root/admin domain to the platform panel.
     const slug = await currentTenantSlug()
-    redirect(slug ? '/dashboard' : (next ?? (user.isPlatformAdmin ? '/admin' : '/')))
+    redirect(slug ? '/dashboard' : (next ?? (user.isPlatformAdmin ? '/admin' : ONBOARDING_PATHS.continue)))
   }
 
   const onTenant = !!(await currentTenantSlug())

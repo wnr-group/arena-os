@@ -23,6 +23,8 @@ export function proxy(request: NextRequest) {
   }
 
   const { pathname } = request.nextUrl
+  // Lets a server layout know which page it is wrapping (a layout is not handed the path). Read-only context; never a decision input for the proxy.
+  request.headers.set('x-pathname', pathname)
   const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/auth')
 
   // ── the customer portal (AROS-88) ─────────────────────────────────────────

@@ -1,19 +1,19 @@
 'use server'
 
+import { INDUSTRY_VALUES } from '@/lib/industries/config'
 import { headers } from 'next/headers'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { ownerDb } from '@/db'
-import { tenants, users } from '@/db/schema'
-import { hashPassword } from '@/lib/auth/password'
-import { createSession } from '@/lib/auth/session'
+import { tenants } from '@/db/schema'
 import { listPublicPlans, type PublicPlan } from '@/lib/platform/plans/public'
 import { normalizeSlug, slugProblem, slugProblemMessage } from '@/lib/platform/slug'
 import { selfServeSignup, SignupError } from '@/lib/signup/service'
+import { AccountExistsError, createAccountAndSignIn } from '@/lib/signup/account'
 import { rateLimit } from '@/lib/security/rate-limit'
 import { ipFromHeaders } from '@/lib/security/ip'
 import { publicTenantUrl } from '@/lib/tenant/subdomain'
-import { pgError, zodErrorMessage } from '@/lib/utils/errors'
+import { zodErrorMessage } from '@/lib/utils/errors'
 
 /**
  * Public self-serve signup (M16 #6).
@@ -146,15 +146,7 @@ const DEFAULT_TIMEZONE = 'Asia/Kolkata'
 const signupInput = z.object({
   companyName: z.string().trim().min(1, 'Enter your business name.').max(120),
   slug: z.string().trim().min(1, 'Choose a workspace address.').max(80),
-  industry: z.enum([
-    'gaming_cafe',
-    'recording_studio',
-    'podcast_studio',
-    'dance_studio',
-    'vr_centre',
-    'restaurant',
-    'other',
-  ]),
+  industry: z.enum(INDUSTRY_VALUES),
   ownerName: z.string().trim().min(1, 'Enter your full name.').max(120),
   ownerEmail: z.string().trim().toLowerCase().email('Enter a valid email address.').max(255),
   // The +91 is fixed in the form, so only the 10 digits arrive; an Indian mobile starts with 6–9.
@@ -313,20 +305,16 @@ export async function registerAccount(raw: unknown): Promise<AccountSignupResult
     return { error: RATE_LIMIT_MESSAGE }
   }
 
-  const exists = 'An account with this email already exists. Sign in instead.'
   try {
-    const [taken] = await ownerDb.select({ id: users.id }).from(users).where(eq(users.email, v.ownerEmail)).limit(1)
-    if (taken) return { error: exists, field: 'ownerEmail' }
-
-    const [user] = await ownerDb
-      .insert(users)
-      .values({ email: v.ownerEmail, passwordHash: await hashPassword(v.ownerPassword), fullName: v.ownerName, phone: `+91${v.ownerPhone}` })
-      .returning({ id: users.id })
-    await createSession(user.id)
+    await createAccountAndSignIn({
+      fullName: v.ownerName,
+      email: v.ownerEmail,
+      phone: `+91${v.ownerPhone}`,
+      password: v.ownerPassword,
+    })
     return { ok: true, next: '/?demo=1' }
   } catch (e) {
-    // Two sign-ups racing for one email: the unique index decides, and it is a field error, not a 500.
-    if (pgError(e).code === '23505') return { error: exists, field: 'ownerEmail' }
+    if (e instanceof AccountExistsError) return { error: e.message, field: 'ownerEmail' }
     console.error('[signup] account signup failed:', e)
     return { error: 'Could not create your account. Please try again.' }
   }

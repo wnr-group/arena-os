@@ -4339,3 +4339,54 @@ export const demoRepAvailability = pgTable(
   },
   (t) => [unique('demo_rep_availability_unique').on(t.representativeId, t.dayOfWeek, t.startTime)],
 )
+
+// ── onboarding, demo clock, auth handoff (migration 0199) ────────────────────
+/**
+ * One row per user on the way to a workspace. Owner connection only (no grant to
+ * arena_app), like users/sessions. Step 1 is the users row; the business step is
+ * `businessCompletedAt`; the workspace step is `tenantId`.
+ */
+export const onboardingProgress = pgTable('onboarding_progress', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  businessName: text('business_name'),
+  industry: tenantIndustry('industry'),
+  /** E.164, e.g. +919876543210. */
+  contactPhone: text('contact_phone'),
+  city: text('city'),
+  address: text('address'),
+  slug: text('slug'),
+  businessCompletedAt: timestamp('business_completed_at', { withTimezone: true }),
+  tenantId: uuid('tenant_id')
+    .unique()
+    .references(() => tenants.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** The demo clock. Written once by the server; a trigger makes started/expires immutable. */
+export const workspaceDemos = pgTable('workspace_demos', {
+  tenantId: uuid('tenant_id')
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  durationSeconds: integer('duration_seconds').notNull(),
+  convertedAt: timestamp('converted_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** Single-use hashed tokens carrying a session from the root domain to a workspace subdomain. */
+export const authHandoffs = pgTable('auth_handoffs', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})

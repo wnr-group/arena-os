@@ -8,6 +8,7 @@ import { DocumentTitle } from '@/components/DocumentTitle'
 import { SectionTabsProvider } from '@/components/SectionTabs'
 import { NavProgress } from '@/components/NavProgress'
 import { TopBarActions } from '@/components/TopBarActions'
+import { DemoCountdown } from '@/components/demo/DemoCountdown'
 import type { MemberRole } from '@/lib/auth/roles'
 import { cn } from '@/lib/utils/cn'
 
@@ -56,6 +57,7 @@ export function AppShell({
   signOutAction,
   walkinsEnabled,
   branchId,
+  demoRemainingMs = null,
   children,
 }: {
   industryLabel: string
@@ -75,6 +77,8 @@ export function AppShell({
   /** The tenant's primary branch, for the alarm poll. Null when walkinsEnabled
    *  is false or no primary branch is configured yet. */
   branchId: string | null
+  /** Set while the workspace is inside its free demo: the server-measured time left, in ms. */
+  demoRemainingMs?: number | null
   children: React.ReactNode
 }) {
   const [collapsed, setCollapsed] = useState(false)
@@ -246,6 +250,7 @@ export function AppShell({
             <Breadcrumbs />
             <DocumentTitle tenantName={tenantName} />
           </div>
+          {demoRemainingMs !== null && <DemoCountdown initialRemainingMs={demoRemainingMs} />}
           <TopBarActions walkinsEnabled={walkinsEnabled} branchId={branchId} />
         </header>
 

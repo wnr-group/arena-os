@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { Building2, Boxes, Gamepad2, Glasses, Music4, Mic2, Radio, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { Boxes } from 'lucide-react'
 import { currentTenantSlug } from '@/lib/tenant/context'
 import { getPublicTenantBySlug } from '@/lib/tenant/public'
 import {
@@ -16,26 +16,7 @@ import { PublicFooter } from '@/components/public-booking/PublicFooter'
 import { ResourceTypeCard } from '@/components/public-booking/ResourceTypeCard'
 import { StorefrontSetupCards } from '@/components/public-booking/StorefrontSetupCards'
 import { industryHasStudioSetups } from '@/lib/booking/studio-setups'
-
-const INDUSTRY_LABELS: Record<string, string> = {
-  gaming_cafe: 'Gaming Cafe',
-  recording_studio: 'Recording Studio',
-  podcast_studio: 'Podcast Studio',
-  dance_studio: 'Dance Studio',
-  vr_centre: 'VR Centre',
-  restaurant: 'Restaurant',
-  other: 'Business',
-}
-
-const INDUSTRY_ICONS: Record<string, LucideIcon> = {
-  gaming_cafe: Gamepad2,
-  recording_studio: Mic2,
-  podcast_studio: Radio,
-  dance_studio: Music4,
-  vr_centre: Glasses,
-  restaurant: UtensilsCrossed,
-  other: Building2,
-}
+import { industryIcon, industryLabel as labelForIndustry } from '@/lib/industries/config'
 
 /**
  * The tenant's public, no-login "what we offer" page — every bookable
@@ -63,8 +44,8 @@ export default async function ResourcesPage() {
   const branding = await getPublishedBranding(tenant.id)
   const hasMenu = (await getPublicMenu(tenant.id)).some((c) => c.items.length > 0)
 
-  const industryLabel = INDUSTRY_LABELS[tenant.industry] ?? 'Business'
-  const Icon = INDUSTRY_ICONS[tenant.industry] ?? Building2
+  const industryLabel = labelForIndustry(tenant.industry)
+  const Icon = industryIcon(tenant.industry)
 
   return (
     <div className="flex min-h-screen flex-col" style={accentColorStyle(branding.accentColor)}>

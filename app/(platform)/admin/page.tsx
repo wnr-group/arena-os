@@ -3,19 +3,12 @@ import { listCompanies } from '@/lib/platform/data'
 import { listPlans } from '@/lib/platform/plans/data'
 import { getCurrentUser } from '@/lib/auth/session'
 import { rootDomain } from '@/lib/tenant/subdomain'
+import { INDUSTRY_CONFIG, INDUSTRY_VALUES } from '@/lib/industries/config'
 import { CreateCompanyButton } from '@/components/platform/CreateCompanyButton'
 import { CompaniesTable, type CompanyRow } from '@/components/platform/CompaniesTable'
 import { PageHeader, StatCard } from '@/components/platform/ui/primitives'
 
-const INDUSTRY_LABELS: Record<string, string> = {
-  gaming_cafe: 'Gaming Cafe',
-  recording_studio: 'Recording Studio',
-  podcast_studio: 'Podcast Studio',
-  dance_studio: 'Dance Studio',
-  vr_centre: 'VR Centre',
-  restaurant: 'Restaurant',
-  other: 'Business',
-}
+const INDUSTRY_LABELS: Record<string, string> = Object.fromEntries(INDUSTRY_VALUES.map((v) => [v, INDUSTRY_CONFIG[v].label]))
 
 export default async function AdminHome() {
   // Layout renders the "platform admins only" screen; return early so we never

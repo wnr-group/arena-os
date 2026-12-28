@@ -1,5 +1,7 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
+import { getCurrentUser } from '@/lib/auth/session'
+import { ONBOARDING_PATHS } from '@/lib/onboarding/state'
 import { currentTenantSlug } from '@/lib/tenant/context'
 import { rootDomain } from '@/lib/tenant/subdomain'
 import { listPublicPlans } from '@/lib/platform/plans/public'
@@ -39,6 +41,11 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   // unknown or retired id is ignored (the page then behaves as a plain signup), and the action
   // re-validates the plan. A plain signup has no plan at all — the owner picks one inside the workspace.
   const { plan: requestedPlan, demo } = await searchParams
+
+  // Someone already signed in has no business seeing the sign-up form: send them to where onboarding says they
+  // belong (the business step, the review step, or straight to their workspace). The "Book a demo" and
+  // pricing-card trial entries are left as they were.
+  if (!demo && !requestedPlan && (await getCurrentUser())) redirect(ONBOARDING_PATHS.continue)
   const plans = requestedPlan ? await listPublicPlans().catch(() => []) : []
   const chosen = plans.find((p) => p.id === requestedPlan)
 

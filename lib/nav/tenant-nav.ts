@@ -1,3 +1,4 @@
+import { industriesWhere } from '@/lib/industries/config'
 import {
   AlarmClock,
   Ban,
@@ -93,8 +94,9 @@ export type NavGroupId =
  * `dropdown` is drawn as one expandable row (its `label` + icon) with the group's
  * pages nested underneath, instead of a heading over a flat list.
  */
-const RESTAURANT = ['restaurant']
-const BOOKING_INDUSTRIES = ['gaming_cafe', 'restaurant', 'recording_studio', 'podcast_studio', 'dance_studio']
+// Derived from the industry registry (lib/industries/config.ts) so a new industry needs no edit here.
+const RESTAURANT: string[] = industriesWhere((c) => c.nav.kitchen)
+const BOOKING_INDUSTRIES: string[] = industriesWhere((c) => c.nav.bookingDropdown)
 
 export const NAV_GROUPS: { id: NavGroupId; label: string; dropdown?: { icon: LucideIcon; industries?: string[] }; /** No heading — a lone entry (Dashboard, Website) shown as a plain link. */ bare?: boolean }[] = [
   // Dropdown, open by default: Overview (the landing page) plus the everyday money/people pages.
@@ -113,7 +115,7 @@ export const NAV_GROUPS: { id: NavGroupId; label: string; dropdown?: { icon: Luc
 ]
 
 /** Every restaurant-less industry — `industries` is an allowlist, not a denylist (db/schema.ts tenantIndustry). */
-const NON_RESTAURANT = ['gaming_cafe', 'recording_studio', 'podcast_studio', 'dance_studio', 'vr_centre', 'other']
+const NON_RESTAURANT: string[] = industriesWhere((c) => c.nav.walkinSessions)
 
 export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard', label: 'Overview', icon: Gauge, group: 'dashboard' },

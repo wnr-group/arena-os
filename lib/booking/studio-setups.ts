@@ -1,3 +1,5 @@
+import { industriesWhere } from '@/lib/industries/config'
+
 /**
  * M24 — Studio Setups (named priced configurations of one physical resource,
  * e.g. "Kitchen"/"Royal" on a recording studio's Set A) is scoped to these
@@ -9,7 +11,7 @@
  * upsertResourceSetup action itself) reads from, so the four industries
  * can't drift apart across call sites.
  */
-export const STUDIO_SETUP_INDUSTRIES = ['recording_studio', 'podcast_studio', 'dance_studio', 'vr_centre'] as const
+export const STUDIO_SETUP_INDUSTRIES = industriesWhere((c) => c.studioSetups)
 
 export function industryHasStudioSetups(industry: string): boolean {
   return (STUDIO_SETUP_INDUSTRIES as readonly string[]).includes(industry)

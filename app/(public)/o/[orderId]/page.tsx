@@ -1,5 +1,4 @@
 import { notFound } from 'next/navigation'
-import { Building2, Gamepad2, Glasses, Music4, Mic2, Radio, type LucideIcon } from 'lucide-react'
 import { currentTenantSlug } from '@/lib/tenant/context'
 import { getPublicTenantBySlug } from '@/lib/tenant/public'
 import { getPublicBranch } from '@/lib/booking/public-availability'
@@ -10,27 +9,10 @@ import { accentColorStyle } from '@/lib/website/color'
 import { SitePageShell } from '@/components/public-booking/SitePageShell'
 import { PublicFooter } from '@/components/public-booking/PublicFooter'
 import { OrderStatusTracker } from '@/components/public-booking/OrderStatusTracker'
+import { industryIcon, industryLabel as labelForIndustry } from '@/lib/industries/config'
 
 /** Matches a UUID, so a junk id 404s instead of erroring in the query. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-const INDUSTRY_LABELS: Record<string, string> = {
-  gaming_cafe: 'Gaming Cafe',
-  recording_studio: 'Recording Studio',
-  podcast_studio: 'Podcast Studio',
-  dance_studio: 'Dance Studio',
-  vr_centre: 'VR Centre',
-  other: 'Business',
-}
-
-const INDUSTRY_ICONS: Record<string, LucideIcon> = {
-  gaming_cafe: Gamepad2,
-  recording_studio: Mic2,
-  podcast_studio: Radio,
-  dance_studio: Music4,
-  vr_centre: Glasses,
-  other: Building2,
-}
 
 /**
  * The public, no-login order status page (M14 #7, v2) — where a customer
@@ -58,8 +40,8 @@ export default async function OrderStatusPage({ params }: { params: Promise<{ or
   const branding = await getPublishedBranding(tenant.id)
   const hasMenu = (await getPublicMenu(tenant.id)).some((c) => c.items.length > 0)
 
-  const industryLabel = INDUSTRY_LABELS[tenant.industry] ?? 'Business'
-  const Icon = INDUSTRY_ICONS[tenant.industry] ?? Building2
+  const industryLabel = labelForIndustry(tenant.industry)
+  const Icon = industryIcon(tenant.industry)
 
   return (
     <div className="flex min-h-screen flex-col" style={accentColorStyle(branding.accentColor)}>

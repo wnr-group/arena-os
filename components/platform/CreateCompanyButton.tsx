@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { INDUSTRY_OPTIONS } from '@/lib/industries/config'
 import { useRouter } from 'next/navigation'
 import { Loader2, Plus, X } from 'lucide-react'
 import { createCompany } from '@/lib/actions/platform'
@@ -8,15 +9,7 @@ import { createCompany } from '@/lib/actions/platform'
 const input = 'w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring'
 const label = 'text-xs font-medium text-muted-foreground'
 
-const INDUSTRIES = [
-  ['gaming_cafe', 'Gaming Cafe'],
-  ['recording_studio', 'Recording Studio'],
-  ['podcast_studio', 'Podcast Studio'],
-  ['dance_studio', 'Dance Studio'],
-  ['vr_centre', 'VR Centre'],
-  ['restaurant', 'Restaurant'],
-  ['other', 'Other'],
-] as const
+const INDUSTRIES = INDUSTRY_OPTIONS
 
 function slugify(s: string) {
   return s

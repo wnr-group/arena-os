@@ -6,6 +6,7 @@ import { planEntitlements, plans, tenantSubscriptions } from '@/db/schema'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { accessHasEnded } from './billing/dunning-policy'
 import { requirePlatformAdmin } from './guard'
+import { readDemoState } from '@/lib/demo/state'
 import { loadCatalogueSnapshot } from './features/catalogue'
 import {
   resolveEffective,
@@ -145,7 +146,8 @@ export async function readEntitlements(tx: DB, tenantId: string): Promise<Tenant
 
   // No live subscription, or none this caller may see. Both give the same
   // empty answer — a tenant asking about another tenant learns nothing.
-  if (!row) return NO_SUBSCRIPTION
+  // The one exception is a workspace inside its free demo window (see demoEntitlements).
+  if (!row) return demoEntitlements(tx, tenantId)
 
   // ── expired on the clock even though the status has not caught up ─────────
   //
@@ -154,7 +156,7 @@ export async function readEntitlements(tx: DB, tenantId: string): Promise<Tenant
   // exactly the same verdict about exactly the same row. It did not always:
   // see ./billing/dunning-policy.ts for the divergence that made this reader's
   // grace term unreachable in production.
-  if (accessHasEnded(row, new Date())) return NO_SUBSCRIPTION
+  if (accessHasEnded(row, new Date())) return demoEntitlements(tx, tenantId)
 
   // The plan's own rows come through the caller's connection (RLS lets a
   // subscriber read its own plan). The lower tiers and the universal list are
@@ -184,6 +186,29 @@ export async function readEntitlements(tx: DB, tenantId: string): Promise<Tenant
     entitlements,
     sources,
   }
+}
+
+/**
+ * A workspace inside its free 10-minute demo has no plan, yet must be able to explore the whole product.
+ * It is granted the entitlements of the highest on-ladder plan — "everything" as the catalogue defines it,
+ * so a module added to the top plan tomorrow is in the demo with no code change. `plan` stays null: it is not
+ * on a plan, and every "choose a plan" surface (billing portal, upgrade page) must keep saying so.
+ *
+ * The moment the demo clock runs out this returns the ordinary empty answer again — the fail-closed
+ * default — so the lock holds at the entitlement layer too, independently of the layout and guards.
+ * A tenant that is not a demo workspace never reaches the grant: readDemoState() finds no row.
+ */
+async function demoEntitlements(tx: DB, tenantId: string): Promise<TenantEntitlements> {
+  const demo = await readDemoState(tx, tenantId)
+  if (demo.kind !== 'active') return NO_SUBSCRIPTION
+
+  const { ladder, universal } = await loadCatalogueSnapshot()
+  const onLadder = ladder.filter((p) => p.tier !== null)
+  if (onLadder.length === 0) return NO_SUBSCRIPTION
+  const top = onLadder.reduce((a, b) => ((b.tier ?? 0) > (a.tier ?? 0) ? b : a))
+
+  const { entitlements, sources } = resolveEffective({ current: top, ladder, universal })
+  return { ...NO_SUBSCRIPTION, entitlements, sources }
 }
 
 /**

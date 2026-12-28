@@ -8,6 +8,7 @@ import { users } from '@/db/schema'
 import { verifyPassword } from '@/lib/auth/password'
 import { createSession, destroySession } from '@/lib/auth/session'
 import { safeNext } from '@/lib/auth/next'
+import { ONBOARDING_PATHS } from '@/lib/onboarding/state'
 import { currentTenantSlug } from '@/lib/tenant/context'
 
 const credentials = z.object({
@@ -63,9 +64,10 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   // in its own workspace.
   const slug = await currentTenantSlug()
   const next = slug ? null : safeNext(formData.get('next'))
-  // On the root domain only platform admins have anything at /admin; everyone else (a demo-only account,
-  // a workspace owner signing in on the main site) lands on the home page instead of an "admins only" wall.
-  redirect(next ?? (slug ? '/dashboard' : user.isPlatformAdmin ? '/admin' : '/'), RedirectType.replace)
+  // On the root domain only platform admins have anything at /admin; everyone else goes through onboarding's
+  // one door: a workspace owner lands on their dashboard (via the cross-subdomain handoff), and someone who has
+  // not finished onboarding resumes at the step the database says they are on.
+  redirect(next ?? (slug ? '/dashboard' : user.isPlatformAdmin ? '/admin' : ONBOARDING_PATHS.continue), RedirectType.replace)
 }
 
 /** Sign out from the public marketing site: back to the home page rather than the staff login. */

@@ -1,24 +1,18 @@
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { and, eq } from 'drizzle-orm'
 import { getCurrentUser } from '@/lib/auth/session'
 import { getActiveContext } from '@/lib/tenant/context'
-import { ROLE_LABELS, canManageWalkins } from '@/lib/auth/roles'
+import { ROLE_LABELS, canManageWalkins, isOwner } from '@/lib/auth/roles'
 import { signOut } from '@/lib/actions/auth'
 import { getWebsiteSettings } from '@/lib/website/data'
 import { AppShell } from '@/components/AppShell'
 import { withUser } from '@/db'
 import { branches } from '@/db/schema'
 import { getEnabledNavModules } from '@/lib/nav/enabled-modules'
-
-const INDUSTRY_LABELS: Record<string, string> = {
-  gaming_cafe: 'Gaming Cafe',
-  recording_studio: 'Recording Studio',
-  podcast_studio: 'Podcast Studio',
-  dance_studio: 'Dance Studio',
-  vr_centre: 'VR Centre',
-  restaurant: 'Restaurant',
-  other: 'Business',
-}
+import { DemoExpiredScreen } from '@/components/demo/DemoExpiredScreen'
+import { LockedBillingShell } from '@/components/demo/LockedBillingShell'
+import { industryLabel } from '@/lib/industries/config'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser()
@@ -45,6 +39,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
 
   const { tenant, role } = ctx
+
+  // A workspace whose free demo has run out and that nothing has paid for is LOCKED (lib/demo/clock.ts): the upgrade
+  // screen replaces the whole app — no read-only mode. The one exception is the billing portal, which is how it gets
+  // unlocked. The path comes from the proxy (it overwrites any client-sent value), and a missing one fails closed.
+  // requireContext() refuses every action and readEntitlements() grants nothing, so this is not the only barrier.
+  if (ctx.demo?.kind === 'locked') {
+    const pathname = (await headers()).get('x-pathname') ?? ''
+    const isBilling = pathname === '/dashboard/settings/billing' || pathname.startsWith('/dashboard/settings/billing/')
+    if (!isBilling || !isOwner(role)) {
+      return <DemoExpiredScreen tenantName={tenant.name} role={role} userEmail={user.email} signOutAction={signOut} />
+    }
+    return <LockedBillingShell tenantName={tenant.name}>{children}</LockedBillingShell>
+  }
 
   // Same gate as the Sessions nav entry (Sidebar.tsx) — only fetch the branch
   // the top bar's global alarm needs to poll when there's actually something
@@ -81,7 +88,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // sidebar/header this file used to render. The `no-print` chrome-hiding that
     // the invoice receipt depends on therefore lives inside AppShell now.
     <AppShell
-      industryLabel={INDUSTRY_LABELS[tenant.industry] ?? 'Business'}
+      industryLabel={industryLabel(tenant.industry)}
       industry={tenant.industry}
       enabledModules={enabledModules}
       tenantName={tenant.name}
@@ -93,6 +100,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       signOutAction={signOut}
       walkinsEnabled={walkinsEnabled}
       branchId={branchId}
+      demoRemainingMs={ctx.demo?.kind === 'active' ? ctx.demo.remainingMs : null}
     >
       {children}
     </AppShell>

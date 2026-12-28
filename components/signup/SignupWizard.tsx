@@ -1,17 +1,25 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
-import { ArrowLeft, ArrowRight, Check, Clapperboard, Gamepad2, Glasses, Loader2, Mail, Mic2, Sparkles, User, UtensilsCrossed } from 'lucide-react'
-import { checkSlugAvailability, registerAccount, submitSignup } from '@/lib/actions/signup'
-import { normalizeSlug, slugProblem, slugProblemMessage, suggestSlug } from '@/lib/platform/slug'
-import { cn } from '@/lib/utils/cn'
-import { Field, PasswordField, PhoneField, StepBar, TextField, primaryButton, secondaryButton } from '@/components/auth/fields'
+import { ArrowLeft, ArrowRight, Check, Loader2, Mail, User } from 'lucide-react'
+import { registerAccount, submitSignup } from '@/lib/actions/signup'
+import { registerOnboardingAccount } from '@/lib/actions/onboarding'
+import type { TenantIndustry } from '@/lib/industries/config'
+import { normalizeSlug, suggestSlug } from '@/lib/platform/slug'
+import { PasswordField, PhoneField, StepBar, TextField, primaryButton, secondaryButton } from '@/components/auth/fields'
+import { IndustryPicker, WorkspaceAddressField, useSlugAvailability } from './business-fields'
 
 /**
  * Sign-up: two short steps.
  *
  *   1. the owner's account — name, email, mobile, password
  *   2. the business — name, type and the workspace address
+ *
+ * ── Two modes ───────────────────────────────────────────────────────────────
+ * A plain signup (no `initialPlan`, not the Book-a-demo path) is the persisted onboarding flow
+ * (docs/onboarding-and-demo.md): this component only collects step 1 — name, email, password — creates the
+ * account, and hands over to /onboarding/business, where the rest is saved to the database as it goes.
+ * The pricing-card trial path (`initialPlan`) keeps the original all-in-one two-step form below, unchanged.
  *
  * There is no plan step. The workspace is created without a plan and the owner picks one inside it
  * (Settings → Subscription). The one exception is a visitor who clicked a plan on the pricing cards:
@@ -23,27 +31,18 @@ import { Field, PasswordField, PhoneField, StepBar, TextField, primaryButton, se
  * slug or an email is free. Deleting these checks would change the experience, not the guarantees.
  */
 
-const INDUSTRIES = [
-  { value: 'gaming_cafe', label: 'Gaming cafe', icon: Gamepad2 },
-  { value: 'recording_studio', label: 'Recording studio', icon: Mic2 },
-  { value: 'podcast_studio', label: 'Podcast studio', icon: Clapperboard },
-  { value: 'dance_studio', label: 'Dance studio', icon: Sparkles },
-  { value: 'vr_centre', label: 'VR centre', icon: Glasses },
-  { value: 'restaurant', label: 'Restaurant', icon: UtensilsCrossed },
-  { value: 'other', label: 'Something else', icon: Sparkles },
-] as const
-type Industry = (typeof INDUSTRIES)[number]['value']
+type Industry = TenantIndustry
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MOBILE = /^[6-9]\d{9}$/
 
 type Account = { name: string; email: string; phone: string; password: string; confirm: string }
 
-function accountErrors(a: Account): Partial<Record<keyof Account, string>> {
+function accountErrors(a: Account, needsPhone: boolean): Partial<Record<keyof Account, string>> {
   const e: Partial<Record<keyof Account, string>> = {}
   if (a.name.trim().length < 2) e.name = 'Enter your full name.'
   if (!EMAIL.test(a.email.trim())) e.email = 'Enter a valid email address.'
-  if (!MOBILE.test(a.phone)) e.phone = 'Enter a 10-digit mobile number starting with 6–9.'
+  if (needsPhone && !MOBILE.test(a.phone)) e.phone = 'Enter a 10-digit mobile number starting with 6–9.'
   if (a.password.length < 8) e.password = 'Use at least 8 characters.'
   if (a.confirm !== a.password) e.confirm = 'The two passwords do not match.'
   return e
@@ -69,8 +68,6 @@ export function SignupWizard({
   const [industry, setIndustry] = useState<Industry>('gaming_cafe')
   const [slug, setSlug] = useState('')
   const [slugTouched, setSlugTouched] = useState(false)
-  const [availability, setAvailability] = useState<'idle' | 'checking' | 'free' | 'taken' | 'error'>('idle')
-  const [availabilityError, setAvailabilityError] = useState<string | null>(null)
   const [showBusinessErrors, setShowBusinessErrors] = useState(false)
 
   const [error, setError] = useState<string | null>(null)
@@ -81,7 +78,10 @@ export function SignupWizard({
     setAccount((a) => ({ ...a, [k]: v }))
     if (k === 'email') setServerFieldError({})
   }
-  const aErr = accountErrors(account)
+  // Plain signup (no plan, not the demo path) is the persisted onboarding flow: account first, no phone — the business
+  // contact number is collected on the next step. The pricing-card trial and Book-a-demo paths are unchanged.
+  const onboarding = !initialPlan && !demoFlow
+  const aErr = accountErrors(account, !onboarding)
   const show = showAccountErrors
 
   // The address follows the business name until the person edits it themselves.
@@ -89,32 +89,7 @@ export function SignupWizard({
     if (!slugTouched) setSlug(suggestSlug(companyName))
   }, [companyName, slugTouched])
 
-  const localSlugProblem = slug ? slugProblem(slug) : null
-
-  // Debounced availability — only for a slug that already passes the shape rules.
-  useEffect(() => {
-    if (!slug || localSlugProblem) {
-      setAvailability('idle')
-      return
-    }
-    let cancelled = false
-    setAvailability('checking')
-    const t = setTimeout(async () => {
-      const r = await checkSlugAvailability({ slug })
-      if (cancelled) return
-      if (r.error) {
-        setAvailability('error')
-        setAvailabilityError(r.error)
-      } else {
-        setAvailability(r.available ? 'free' : 'taken')
-        setAvailabilityError(null)
-      }
-    }, 400)
-    return () => {
-      cancelled = true
-      clearTimeout(t)
-    }
-  }, [slug, localSlugProblem])
+  const { availability, availabilityError, localProblem: localSlugProblem } = useSlugAvailability(slug)
 
   const businessOk = companyName.trim().length > 0 && !!slug && !localSlugProblem && availability !== 'taken'
 
@@ -122,6 +97,25 @@ export function SignupWizard({
     setShowAccountErrors(true)
     if (Object.keys(aErr).length > 0) return
     setError(null)
+    if (onboarding) {
+      // Persist the account now and continue on the (saved, resumable) business step.
+      start(async () => {
+        const r = await registerOnboardingAccount({
+          ownerName: account.name,
+          ownerEmail: account.email,
+          ownerPassword: account.password,
+          ownerPasswordConfirm: account.confirm,
+        })
+        if (r.error) {
+          setError(r.error)
+          if (r.field === 'ownerEmail') setServerFieldError({ email: r.error })
+          return
+        }
+        // A full navigation, so the next page is rendered fresh with the new session.
+        window.location.assign(r.next ?? '/onboarding/business')
+      })
+      return
+    }
     setStep(2)
   }
 
@@ -181,7 +175,7 @@ export function SignupWizard({
     <div className="mt-6 space-y-4">
             <TextField label="Full name" icon={User} autoComplete="name" autoFocus maxLength={120} value={account.name} onChange={(e) => set('name')(e.target.value)} placeholder="Arjun Sharma" error={show ? aErr.name : null} />
             <TextField label="Email" type="email" icon={Mail} autoComplete="email" maxLength={255} value={account.email} onChange={(e) => set('email')(e.target.value)} placeholder="you@yourvenue.in" error={serverFieldError.email ?? (show ? aErr.email : null)} />
-            <PhoneField label="Mobile number" value={account.phone} onChange={set('phone')} error={show ? aErr.phone : null} />
+            {!onboarding && <PhoneField label="Mobile number" value={account.phone} onChange={set('phone')} error={show ? aErr.phone : null} />}
             <PasswordField label="Password" meter value={account.password} onChange={set('password')} error={show ? aErr.password : null} />
             <PasswordField label="Type it again" value={account.confirm} onChange={set('confirm')} error={show ? aErr.confirm : null} />
     </div>
@@ -255,7 +249,7 @@ export function SignupWizard({
 
   return (
     <div>
-      <StepBar step={step} total={2} />
+      <StepBar step={step} total={onboarding ? 3 : 2} />
 
       {step === 1 ? (
         // `key`s keep React from reusing one step's <form> and buttons for the other: without them the
@@ -274,9 +268,17 @@ export function SignupWizard({
 
           {accountFields}
 
+          {onboarding && error && (
+            <p role="alert" className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+
           <div className="mt-6">
-            <button type="submit" className={primaryButton}>
-              Continue <ArrowRight size={17} aria-hidden />
+            <button type="submit" disabled={pending} className={primaryButton}>
+              {pending && <Loader2 size={17} className="animate-spin" aria-hidden />}
+              {pending ? 'Creating account…' : 'Continue'}
+              {!pending && <ArrowRight size={17} aria-hidden />}
             </button>
           </div>
         </form>
@@ -303,60 +305,19 @@ export function SignupWizard({
               error={showBusinessErrors && !companyName.trim() ? 'Enter your business name.' : null}
             />
 
-            <fieldset>
-              <legend className="mb-1.5 text-[13px] font-medium">Business type</legend>
-              <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Business type">
-                {INDUSTRIES.map((i) => {
-                  const on = industry === i.value
-                  const Icon = i.icon
-                  return (
-                    <button
-                      key={i.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() => setIndustry(i.value)}
-                      className={cn(
-                        'flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-[13px] font-medium transition',
-                        on ? 'border-primary bg-accent text-accent-foreground ring-4 ring-primary/10' : 'border-border-strong bg-card hover:border-primary/40 hover:bg-muted/50',
-                      )}
-                    >
-                      <Icon size={16} className={on ? 'text-primary' : 'text-muted-foreground'} aria-hidden />
-                      {i.label}
-                    </button>
-                  )
-                })}
-              </div>
-            </fieldset>
+            <IndustryPicker value={industry} onChange={setIndustry} />
 
-            <Field
-              label="Workspace address"
-              htmlFor="slug"
-              error={localSlugProblem ? slugProblemMessage(localSlugProblem) : availability === 'taken' ? 'That address is already taken — try another.' : null}
-              hint={
-                <p className="min-h-5 text-xs" aria-live="polite">
-                  {!localSlugProblem && availability === 'checking' && <span className="text-muted-foreground">Checking…</span>}
-                  {!localSlugProblem && availability === 'free' && <span className="text-emerald-600">{slug}.{domain} is available.</span>}
-                  {!localSlugProblem && availability === 'error' && <span className="text-muted-foreground">{availabilityError}</span>}
-                  {availability === 'idle' && !slug && <span className="text-muted-foreground">Where you and your customers will find your workspace.</span>}
-                </p>
-              }
-            >
-              <div className={cn('flex h-10 items-center rounded-lg border bg-card px-3 transition focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/10', localSlugProblem || availability === 'taken' ? 'border-destructive' : 'border-border-strong')}>
-                <input
-                  id="slug"
-                  value={slug}
-                  onChange={(e) => {
-                    setSlugTouched(true)
-                    setSlug(normalizeSlug(e.target.value))
-                  }}
-                  maxLength={50}
-                  placeholder="neon-arena"
-                  className="h-full min-w-0 flex-1 bg-transparent font-mono text-sm outline-none placeholder:text-subtle-foreground"
-                />
-                <span className="shrink-0 text-sm text-muted-foreground">.{domain}</span>
-              </div>
-            </Field>
+            <WorkspaceAddressField
+              slug={slug}
+              onChange={(v) => {
+                setSlugTouched(true)
+                setSlug(v)
+              }}
+              domain={domain}
+              availability={availability}
+              availabilityError={availabilityError}
+              localProblem={localSlugProblem}
+            />
 
             {initialPlan ? (
               <p className="rounded-xl border border-border-strong bg-muted/50 p-3.5 text-sm text-muted-foreground">

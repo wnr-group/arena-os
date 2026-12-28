@@ -7,7 +7,7 @@ import { getPublicBranch } from '@/lib/booking/public-availability'
 import { listWebsiteSections, getWebsiteSettings } from '@/lib/website/data'
 import { websiteSectionSchema, websiteBrandingSchema, type WebsiteSection, type WebsiteBranding } from '@/lib/website/types'
 import { WebsitePage } from '@/components/public-booking/website/WebsitePage'
-import { INDUSTRY_ICONS } from '@/components/public-booking/TenantHome'
+import { industryIcon } from '@/lib/industries/config'
 
 const EMPTY_BRANDING: WebsiteBranding = {
   logoUrl: null,
@@ -68,7 +68,7 @@ export default async function WebsitePreviewPage() {
   )
   const settings = brandingParsed.success ? brandingParsed.data : EMPTY_BRANDING
 
-  const Icon = INDUSTRY_ICONS[ctx.tenant.industry] ?? INDUSTRY_ICONS.other
+  const Icon = industryIcon(ctx.tenant.industry)
 
   return (
     <div>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { INDUSTRY_OPTIONS } from '@/lib/industries/config'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ExternalLink, Loader2, Trash2, UserPlus } from 'lucide-react'
@@ -27,15 +28,7 @@ type Member = { id: string; role: string; status: string; fullName: string | nul
 
 const input = 'w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring'
 const label = 'text-xs font-medium text-muted-foreground'
-const INDUSTRIES = [
-  ['gaming_cafe', 'Gaming Cafe'],
-  ['recording_studio', 'Recording Studio'],
-  ['podcast_studio', 'Podcast Studio'],
-  ['dance_studio', 'Dance Studio'],
-  ['vr_centre', 'VR Centre'],
-  ['restaurant', 'Restaurant'],
-  ['other', 'Other'],
-] as const
+const INDUSTRIES = INDUSTRY_OPTIONS
 const ROLES: MemberRole[] = ['owner', 'manager', 'cashier', 'kitchen_staff', 'floor_staff', 'receptionist']
 const STATUSES = ['active', 'trial', 'suspended', 'cancelled'] as const
 

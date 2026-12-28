@@ -7,6 +7,8 @@ import { tenants, memberships } from '@/db/schema'
 import { getCurrentUser, type CurrentUser } from '@/lib/auth/session'
 import { tenantSlugFromHost } from './subdomain'
 import type { MemberRole } from '@/lib/auth/roles'
+import { readDemoState } from '@/lib/demo/state'
+import type { DemoState } from '@/lib/demo/clock'
 
 export type Tenant = {
   id: string
@@ -24,6 +26,12 @@ export type ActiveContext = {
   role: MemberRole
   membershipId: string
   branchId: string | null
+  /**
+   * The workspace's demo clock (lib/demo/clock.ts). Absent = not a demo, same as `{ kind: 'none' }`.
+   * `locked` means the free demo ran out and nothing has paid for the workspace: the app shows the upgrade
+   * screen and requireContext() refuses everything except billing.
+   */
+  demo?: DemoState
 }
 
 /** The tenant slug for the current request, from the proxy-set header. */
@@ -83,6 +91,7 @@ export const getActiveContext = cache(async function getActiveContext(): Promise
       role: membership.role as MemberRole,
       membershipId: membership.id,
       branchId: membership.branchId ?? null,
+      demo: await readDemoState(tx, tenant.id),
     }
   })
 })

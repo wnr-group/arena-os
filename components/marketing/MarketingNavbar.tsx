@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LogOut, Menu, X } from 'lucide-react'
+import { LayoutDashboard, LogOut, Menu, X } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { ArenaLogo } from '@/components/ui/ArenaLogo'
 import { ArenaWordmark } from './ui/ArenaWordmark'
@@ -124,6 +124,10 @@ export function MarketingNavbar({ viewer = null }: { viewer?: MarketingViewer } 
                   <Avatar viewer={viewer} />
                   <ProfileName viewer={viewer} />
                 </div>
+                {/* A plain <a>, not <Link>: /onboarding/continue mints a one-time token, which a prefetch must never do. */}
+                <a href="/onboarding/continue" className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground">
+                  <LayoutDashboard size={16} aria-hidden /> Open my workspace
+                </a>
                 <form action={signOutToHome}>
                   <button type="submit" className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground">
                     <LogOut size={16} aria-hidden /> Sign out
@@ -201,6 +205,9 @@ function ProfileMenu({ viewer }: { viewer: NonNullable<MarketingViewer> }) {
             <ProfileName viewer={viewer} />
           </div>
           <div className="my-1 h-px bg-border" />
+          <a href="/onboarding/continue" role="menuitem" className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground">
+            <LayoutDashboard size={16} aria-hidden /> Open my workspace
+          </a>
           <form action={signOutToHome}>
             <button type="submit" role="menuitem" className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground">
               <LogOut size={16} aria-hidden /> Sign out

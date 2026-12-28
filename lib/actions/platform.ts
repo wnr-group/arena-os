@@ -1,5 +1,6 @@
 'use server'
 
+import { INDUSTRY_VALUES } from '@/lib/industries/config'
 import { revalidatePath } from 'next/cache'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -39,15 +40,7 @@ const slugSchema = z
 const createInput = z.object({
   companyName: z.string().trim().min(1, 'Company name is required'),
   slug: slugSchema,
-  industry: z.enum([
-    'gaming_cafe',
-    'recording_studio',
-    'podcast_studio',
-    'dance_studio',
-    'vr_centre',
-    'restaurant',
-    'other',
-  ]),
+  industry: z.enum(INDUSTRY_VALUES),
   currency: z.string().trim().default('INR'),
   timezone: z.string().trim().default('Asia/Kolkata'),
   ownerEmail: z.string().trim().email(),
@@ -187,15 +180,7 @@ export async function setCompanyStatus(
 
 const updateInput = z.object({
   name: z.string().trim().min(1),
-  industry: z.enum([
-    'gaming_cafe',
-    'recording_studio',
-    'podcast_studio',
-    'dance_studio',
-    'vr_centre',
-    'restaurant',
-    'other',
-  ]),
+  industry: z.enum(INDUSTRY_VALUES),
   currency: z.string().trim().min(1),
   timezone: z.string().trim().min(1),
 })
