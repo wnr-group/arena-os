@@ -6,7 +6,7 @@ import { ExploreSandboxButton } from '../ExploreSandboxButton'
 const CAPABILITIES = ['Bookings', 'Walk-ins', 'POS', 'Kitchen & staff', 'Revenue']
 const TRUST = ['No double bookings', 'GST-ready invoices', 'Your own branded site']
 
-export function Hero() {
+export function Hero({ signedIn = false }: { signedIn?: boolean }) {
   return (
     <section id="home" className="relative scroll-mt-16 overflow-hidden">
       {/* backdrop */}
@@ -52,7 +52,7 @@ export function Hero() {
                 Book a 15-Min Live Demo
                 <ArrowRight size={16} className="shrink-0 transition-transform group-hover:translate-x-1" />
               </BookDemoButton>
-              <ExploreSandboxButton className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-primary/30 bg-accent px-7 py-3.5 text-base font-semibold text-accent-foreground transition hover:-translate-y-0.5 hover:border-primary/60 sm:w-auto" />
+              <ExploreSandboxButton signedIn={signedIn} className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-primary/30 bg-accent px-7 py-3.5 text-base font-semibold text-accent-foreground transition hover:-translate-y-0.5 hover:border-primary/60 sm:w-auto" />
             </div>
           </Reveal>
 

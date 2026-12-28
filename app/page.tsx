@@ -90,7 +90,7 @@ async function PlatformHome() {
       <MarketingNavbar viewer={viewer} />
 
       <main className="flex-1">
-        <Hero />
+        <Hero signedIn={!!viewer} />
         <PosCarousel />
         <IndustriesStrip />
         <FeatureShowcase />
