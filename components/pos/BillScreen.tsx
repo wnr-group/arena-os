@@ -25,6 +25,8 @@ type BookingHeader = {
   status: string
   billable: boolean
   onlineAdvance: { paid: number; unapplied: number }
+  /** M45 #5: counter advance and the part the bill could not absorb. */
+  cashAdvance: { paid: number; unapplied: number }
   branchName: string
   customerName: string | null
   customerPhone: string | null
@@ -540,6 +542,17 @@ export function BillScreen({
         >
           Refund due: the customer paid a {formatMoney(booking.onlineAdvance.unapplied, currency)} online advance that this bill
           could not absorb (the bill is smaller than the advance). Refund it to the customer by hand.
+        </p>
+      )}
+
+      {/* ── M45 #5: counter advance larger than the bill → refund due ── */}
+      {booking.cashAdvance.unapplied > 0 && (
+        <p
+          role="alert"
+          className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
+          Refund due: the customer paid {formatMoney(booking.cashAdvance.paid, currency)} in advance and this bill could not absorb{' '}
+          {formatMoney(booking.cashAdvance.unapplied, currency)} of it. Hand that back to the customer.
         </p>
       )}
 

@@ -1123,6 +1123,15 @@ export async function issueInvoiceForBooking(
     // An invalid code stops the bill. Billing anyway at full price would
     // silently overcharge a customer who was promised the discount.
     if (!promo.ok) throw new BillingError(promo.reason)
+    // M45 #5: with the session charge set by hand a promo reaches food and
+    // add-ons only. One that takes nothing off (a session-only bill) must not
+    // burn a use for a discount the customer never got — refuse, like an
+    // invalid code, rather than bill without it silently.
+    if (sessionOverride && promo.discount <= 0) {
+      throw new BillingError(
+        'This promo code takes nothing off a bill whose session charge was set by hand — it applies to food and add-ons only. Remove the code to continue.',
+      )
+    }
     // The promo replaces any manually typed discount rather than stacking with
     // it, so a code and a keyed-in figure can never compound into more off than
     // either was worth.

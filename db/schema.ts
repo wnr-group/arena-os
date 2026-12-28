@@ -2398,6 +2398,9 @@ export const advancePayments = pgTable(
     // Set once this tender is folded into a real invoice's payments row; null
     // = still unconsumed. Per row, replacing the booking-level advance_applied.
     invoiceId: uuid('invoice_id'),
+    // Part of this tender that landed on the invoice (migration 0192, M45 #5);
+    // null = legacy row, read as fully applied. amount - appliedAmount is owed back.
+    appliedAmount: numeric('applied_amount', { precision: 10, scale: 2 }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

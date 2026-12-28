@@ -613,6 +613,211 @@ async function main() {
     check('M45 #2 RLS: the tenant reads its own override rows', seenByOwner.inv > 0 && seenByOwner.aud > 0)
   }
 
+  // ── M45 #5: the override against everything else a bill touches ──────────
+  {
+    const { recordPaymentForInvoice } = await import('../lib/billing/payments')
+    const { recordWalletPaymentForInvoice } = await import('../lib/billing/wallet-payments')
+    const { recordRefund, voidInvoiceRecord } = await import('../lib/billing/refunds')
+    const { advanceUnappliedTotal } = await import('../lib/booking/advance-ledger')
+    const { summarizeOnlineAdvance } = await import('../lib/payments/deposit-settlement')
+    const { loyaltyPoints, walletBalance } = await import('../lib/customers/ledger')
+    const actor = { tenantId, membershipId }
+    const q = async (text: string, params: unknown[] = []) => (await ownerPool.query(text, params)).rows
+    const pay = (invoiceId: string, method: 'cash' | 'card' | 'upi', amount: number) =>
+      withUser(userId, (tx) => recordPaymentForInvoice(tx, actor, { invoiceId, method, amount }))
+    const sumPaid = async (invoiceId: string) =>
+      Number((await q(`select coalesce(sum(amount),0)::text s from payments where invoice_id=$1 and status='captured'`, [invoiceId]))[0].s)
+    let custSeq = 0
+    const mkCustomer = async () =>
+      (await q(`insert into customers (tenant_id,phone,name) values ($1,$2,'M45 #5') returning id`, [tenantId, `+9199${String(700000 + ++custSeq + Date.now() % 100000).slice(-6)}0`]))[0].id as string
+
+    const industryBefore = (await q('select industry::text i from tenants where id=$1', [tenantId]))[0].i as string
+    await q("update tenants set industry='gaming_cafe' where id=$1", [tenantId])
+
+    // ── advance cash against a LOWER and a HIGHER total ──────────────────
+    const adv = async (bk: string, amount: string) =>
+      q(`insert into advance_payments (tenant_id,branch_id,booking_id,method,amount) values ($1,$2,$3,'cash',$4)`, [tenantId, branchId, bk, amount])
+    {
+      const bk = await makeBooking([{ hours: 2, rate: '200.00' }]) // app price 400
+      await adv(bk, '500.00')
+      const r = await bill(bk, ovr(300))
+      check('advance: a ₹500 cash advance on a bill lowered to ₹300 is applied up to the bill only', r.ok && (await sumPaid(r.invoiceId)) === 300)
+      const row = (await q(`select applied_amount::text a, invoice_id from advance_payments where booking_id=$1`, [bk]))[0]
+      check('advance: the tender records ₹300 applied (not the full ₹500)', row.a === '300.00' && !!row.invoice_id)
+      check('advance: the ₹200 excess is held as unapplied, not dropped', (await withUser(userId, (tx) => advanceUnappliedTotal(tx, tenantId, bk))) === 200)
+      const view = await withUser(userId, (tx) => getBillableForBooking({ ...ctx, user: ctx.user } as never, bk).then((d) => d))
+      check('advance: the bill screen data shows ₹200 refund due', view?.booking.cashAdvance.unapplied === 200 && view.booking.cashAdvance.paid === 500)
+      const aud = (await q(`select after from audit_log where action='booking.advance_applied' and entity_id=$1`, [r.ok ? r.invoiceId : null]))[0]
+      check('advance: the audit row records the unapplied ₹200', aud?.after?.amount_unapplied === '200.00')
+      void view
+    }
+    {
+      const bk = await makeBooking([{ hours: 2, rate: '200.00' }])
+      await adv(bk, '100.00')
+      const r = await bill(bk, ovr(600))
+      check('advance: ₹100 against a bill raised to ₹600 leaves ₹500 to collect and nothing unapplied',
+        r.ok && (await sumPaid(r.invoiceId)) === 100 && (await withUser(userId, (tx) => advanceUnappliedTotal(tx, tenantId, bk))) === 0 &&
+        (await invoiceRow(r.invoiceId)).status === 'issued')
+    }
+
+    // ── online deposit against a lower and a higher total ────────────────
+    let depSeq = 0
+    const deposit = async (bk: string, amount: string) =>
+      q(`insert into payment_intents (tenant_id,branch_id,booking_id,gateway_order_id,gateway_payment_id,amount,currency,status)
+         values ($1,$2,$3,$4,$5,$6,'INR','paid')`, [tenantId, branchId, bk, `order_M455_${++depSeq}`, `pay_M455_${depSeq}`, amount])
+    {
+      const bk = await makeBooking([{ hours: 2, rate: '200.00' }])
+      await deposit(bk, '500.00')
+      const r = await bill(bk, ovr(300))
+      check('deposit: a ₹500 online deposit larger than the ₹300 bill is reported unapplied by the bill',
+        r.ok && r.deposits.applied.length === 0 && r.deposits.unapplied.length === 1 && r.deposits.unapplied[0].amount === 500)
+      const sum = await withUser(userId, (tx) => summarizeOnlineAdvance(tx, tenantId, bk))
+      check('deposit: …and stays visible as ₹500 unapplied (refund due), nothing put on the invoice', sum.unapplied === 500 && r.ok && (await sumPaid(r.invoiceId)) === 0)
+      const view = await getBillableForBooking(ctx as never, bk)
+      check('deposit: the bill screen data carries the refund-due figure', view?.booking.onlineAdvance.unapplied === 500)
+    }
+    {
+      const bk = await makeBooking([{ hours: 2, rate: '200.00' }])
+      await deposit(bk, '200.00')
+      const r = await bill(bk, ovr(600))
+      check('deposit: ₹200 against a bill raised to ₹600 is applied, ₹400 left to collect',
+        r.ok && r.deposits.applied.length === 1 && r.deposits.unapplied.length === 0 && (await sumPaid(r.invoiceId)) === 200)
+    }
+
+    // ── wallet payment against the lowered / raised total ────────────────
+    {
+      const cust = await mkCustomer()
+      await q(`insert into wallet_transactions (tenant_id,customer_id,amount,reason,source_type) values ($1,$2,'1000.00','test credit','wallet_topup')`, [tenantId, cust])
+      const lowered = await makeBooking([{ hours: 2, rate: '200.00' }], { customerId: cust })
+      const r = await bill(lowered, ovr(300))
+      let overpay = false
+      try { await withUser(userId, (tx) => recordWalletPaymentForInvoice(tx, actor, { invoiceId: (r as { invoiceId: string }).invoiceId, amount: 400 })) } catch { overpay = true }
+      check('wallet: paying ₹400 against the lowered ₹300 bill is refused', r.ok && overpay)
+      if (r.ok) {
+        await withUser(userId, (tx) => recordWalletPaymentForInvoice(tx, actor, { invoiceId: r.invoiceId, amount: 300 }))
+        check('wallet: ₹300 settles it and debits exactly ₹300', (await invoiceRow(r.invoiceId)).status === 'paid' && (await withUser(userId, (tx) => walletBalance(tx, tenantId, cust))) === 700)
+      }
+      const raised = await makeBooking([{ hours: 2, rate: '200.00' }], { customerId: cust })
+      const r2 = await bill(raised, ovr(600))
+      if (r2.ok) {
+        await withUser(userId, (tx) => recordWalletPaymentForInvoice(tx, actor, { invoiceId: r2.invoiceId, amount: 400 }))
+        check('wallet: against the raised ₹600 bill ₹400 is a part payment, ₹200 still due',
+          (await invoiceRow(r2.invoiceId)).status === 'issued' && (await sumPaid(r2.invoiceId)) === 400)
+      } else check('wallet: raised bill issued', false)
+    }
+
+    // ── pricing modes all take the override the same way ─────────────────
+    {
+      type Mode = { label: string; cols: Record<string, unknown> }
+      const modes: Mode[] = [
+        { label: 'per-head', cols: { pricing_mode: 'per_head', head_count: 3 } },
+        { label: 'per-day', cols: { rate_unit: 'day' } },
+        { label: 'holiday', cols: { holiday_rate_applied: true } },
+        { label: 'extra-player surcharge', cols: { holiday_rate_applied: true, extra_player_rate_applied: '50.00', head_count: 4 } },
+        { label: 'happy-hour', cols: { happy_hour_applied: true } },
+      ]
+      let modeSeq = 0
+      const makeModeBooking = async (cols: Record<string, unknown>) => {
+        const n = ++modeSeq
+        const bk = (await q(`insert into bookings (tenant_id,branch_id,booking_number,status,subtotal,total) values ($1,$2,$3,'confirmed','0','0') returning id`, [tenantId, branchId, `SOM-${n}-${Date.now() % 100000}`]))[0].id as string
+        const start = new Date(Date.UTC(2033, 0, 1 + n * 5, 4, 0, 0))
+        const keys = Object.keys(cols)
+        await q(
+          `insert into booking_slots (tenant_id,booking_id,resource_id,starts_at,ends_at,rate_applied,slot_total,resource_name,resource_type_name,tax_rate_percent,active${keys.map((k) => ',' + k).join('')})
+           values ($1,$2,$3,$4,$5,'120.00','360.00','Station 1','PS5','18.00',true${keys.map((_, i) => `,$${6 + i}`).join('')})`,
+          [tenantId, bk, resourceId, start, new Date(start.getTime() + (cols.rate_unit === 'day' ? 86_400_000 : 3 * 3600_000)), ...keys.map((k) => cols[k])],
+        )
+        return bk
+      }
+      for (const m of modes) {
+        const plainB = await makeModeBooking(m.cols)
+        const plain = await bill(plainB)
+        const ovrB = await makeModeBooking(m.cols)
+        const o = await bill(ovrB, ovr(250))
+        if (plain.ok && o.ok) {
+          const pr = await invoiceRow(plain.invoiceId)
+          const or = await invoiceRow(o.invoiceId)
+          check(`mode ${m.label}: override bills exactly ₹250 and records the mode's own computed price (₹${pr.subtotal})`,
+            or.subtotal === '250.00' && or.computed_session_charge === pr.subtotal && or.billed_session_charge === '250.00' && pr.computed_session_charge === null)
+          check(`mode ${m.label}: tax is on the overridden amount (18% of 250 = 45)`, Number(or.tax_total) === 45)
+        } else check(`mode ${m.label}: both bills raised (${!plain.ok ? plain.message : ''}${!o.ok ? o.message : ''})`, false)
+      }
+    }
+
+    // ── loyalty earns on the billed amount; refund + void take it back ───
+    await q(`insert into loyalty_settings (tenant_id,is_active,points_per_unit,unit_amount) values ($1,true,1,'10.00')
+             on conflict (tenant_id) do update set is_active=true, points_per_unit=1, unit_amount='10.00'`, [tenantId])
+    {
+      const cust = await mkCustomer()
+      await q(`insert into wallet_transactions (tenant_id,customer_id,amount,reason,source_type) values ($1,$2,'1000.00','test credit','wallet_topup')`, [tenantId, cust])
+      const bk = await makeBooking([{ hours: 2, rate: '200.00' }], { customerId: cust }) // app price 400 → 40 points
+      const r = await bill(bk, ovr(300))
+      if (r.ok) {
+        await withUser(userId, (tx) => recordWalletPaymentForInvoice(tx, actor, { invoiceId: r.invoiceId, amount: 100 }))
+        const last = await pay(r.invoiceId, 'cash', 200)
+        check('loyalty: settled in two tenders', last.settled)
+        const pts = await withUser(userId, (tx) => loyaltyPoints(tx, tenantId, cust))
+        check('loyalty: 30 points earned on the billed ₹300, not 40 on the app price', pts === 30 && (await invoiceRow(r.invoiceId)).loyalty_points_earned === 30)
+
+        // refund + void return exactly what was paid
+        const pays = await q(`select id, method::text m, amount::text a from payments where invoice_id=$1 and status='captured' order by amount`, [r.invoiceId])
+        for (const p of pays) await withUser(userId, (tx) => recordRefund(tx, actor, { paymentId: p.id, amount: Number(p.a), reason: 'M45 #5 refund' }))
+        const refunded = Number((await q(`select coalesce(sum(r.amount),0)::text s from refunds r join payments p on p.id=r.payment_id where p.invoice_id=$1`, [r.invoiceId]))[0].s)
+        check('refund: ₹300 comes back — what was actually paid, not the ₹400 app price', refunded === 300)
+        check('refund: the ₹100 wallet part goes back to the wallet (balance restored to ₹1000)', (await withUser(userId, (tx) => walletBalance(tx, tenantId, cust))) === 1000)
+        await withUser(userId, (tx) => voidInvoiceRecord(tx, actor, { invoiceId: r.invoiceId, reason: 'M45 #5 void' }))
+        const voided = await invoiceRow(r.invoiceId)
+        check('void: status void, override history intact', voided.status === 'void' && voided.computed_session_charge === '400.00' && voided.billed_session_charge === '300.00')
+        check('void: the earned points are taken back', (await withUser(userId, (tx) => loyaltyPoints(tx, tenantId, cust))) === 0)
+        const again = await bill(bk)
+        check('re-bill after the void starts from the app price ₹400', again.ok && (await invoiceRow(again.invoiceId)).subtotal === '400.00' && (await invoiceRow(again.invoiceId)).billed_session_charge === null)
+      } else check('loyalty: override bill raised', false)
+    }
+
+    // ── promo-code use counter ───────────────────────────────────────────
+    {
+      const promo = (await q(`insert into promo_codes (tenant_id,code,discount_type,discount_value,valid_from,valid_until,max_uses)
+        values ($1,'M455TEN','percentage','10.00', now() - interval '1 day', now() + interval '30 days', 5) returning id`, [tenantId]))[0].id as string
+      const uses = async () => Number((await q('select uses from promo_codes where id=$1', [promo]))[0].uses)
+      const withFood = await makeBooking([{ hours: 2, rate: '200.00' }])
+      await addFood(withFood, '100.00')
+      const r = await bill(withFood, { ...ovr(300), promoCode: 'M455TEN' })
+      if (r.ok) {
+        const row = await invoiceRow(r.invoiceId)
+        check('promo: on an overridden bill it takes 10% off the food only (₹10) and consumes exactly one use', Number(row.discount) === 10 && (await uses()) === 1 && row.promo_code_id === promo)
+        await withUser(userId, (tx) => voidInvoiceRecord(tx, actor, { invoiceId: r.invoiceId, reason: 'M45 #5 promo void' }))
+        check('promo: voiding the overridden bill releases that one use', (await uses()) === 0)
+      } else check('promo: bill raised', false)
+
+      const sessionOnly = await makeBooking([{ hours: 2, rate: '200.00' }])
+      const refused = await bill(sessionOnly, { ...ovr(300), promoCode: 'M455TEN' })
+      check('promo: a code that takes nothing off a session-only override bill is refused and burns no use',
+        !refused.ok && refused.billing && /takes nothing off/i.test(refused.message) && (await uses()) === 0 &&
+        (await q('select 1 from invoices where booking_id=$1', [sessionOnly])).length === 0)
+    }
+
+    // ── membership free hours are neither spent nor released ─────────────
+    {
+      const cust = await mkCustomer()
+      const plan = (await q(`insert into membership_plans (tenant_id,name,price,duration_months,discount_percent,free_hours,wallet_credit,is_active)
+        values ($1,'M455 Plan','1000.00',1,10,2,0,true) returning id`, [tenantId]))[0].id as string
+      await q(`insert into customer_memberships (tenant_id,customer_id,plan_id,plan_name,price_paid,duration_months,discount_percent,free_hours,expires_at,status)
+        values ($1,$2,$3,'M455 Plan','1000.00',1,10,2,now() + interval '1 month','active')`, [tenantId, cust, plan])
+      const hours = async () => (await q('select free_hours_used::text h from customer_memberships where customer_id=$1', [cust]))[0].h as string
+      const bk = await makeBooking([{ hours: 2, rate: '200.00' }], { customerId: cust })
+      await addFood(bk, '100.00')
+      const r = await bill(bk, ovr(300))
+      check('free hours: billing an overridden session spends none (free_hours_used stays 0)', r.ok && (await hours()) === '0.00')
+      if (r.ok) {
+        check('free hours: the 10% membership benefit is on the food only (₹10)', Number((await invoiceRow(r.invoiceId)).membership_discount) === 10)
+        await withUser(userId, (tx) => voidInvoiceRecord(tx, actor, { invoiceId: r.invoiceId, reason: 'M45 #5 free hours void' }))
+        check('free hours: voiding releases nothing it never took (still 0)', (await hours()) === '0.00')
+      }
+    }
+
+    await q('update tenants set industry=$2::tenant_industry where id=$1', [tenantId, industryBefore])
+  }
+
   // ── M45 #4: the owner report ──────────────────────────────────────────────
   {
     const { getSessionOverridesReport } = await import('../lib/reports/session-overrides')

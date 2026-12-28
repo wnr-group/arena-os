@@ -33,6 +33,7 @@ import {
 import { loyaltyTenderState, type LoyaltyRule } from './loyalty'
 import { getInvoiceSettlement, paise, type InvoiceSettlement } from './payments'
 import { walletTenderState } from './wallet-payments'
+import { advancePaidTotal, advanceUnappliedTotal } from '@/lib/booking/advance-ledger'
 import { summarizeOnlineAdvance } from '@/lib/payments/deposit-settlement'
 import { loadInvoiceReceipt, loadIssuedPricing, type InvoiceReceipt } from './receipt'
 import {
@@ -142,6 +143,9 @@ export type BillableBookingHeader = {
   /** M36 #6: the online (Razorpay) advance already paid for this booking, and the part of
    *  it that is NOT on the bill (refund due) once a bill exists. */
   onlineAdvance: { paid: number; unapplied: number }
+  /** M45 #5: the cash/card/UPI advance taken at the counter, and the part of it the bill could
+   *  not absorb (refund due) once a bill exists. */
+  cashAdvance: { paid: number; unapplied: number }
   branchId: string
   branchName: string
   customerId: string | null
@@ -547,6 +551,8 @@ export async function getBillableForBooking(
     const taxDrift = existingInvoice ? [] : await loadTaxRateDrift(tx, ctx.tenant.id, row.id)
 
     const onlineAdvance = await summarizeOnlineAdvance(tx, ctx.tenant.id, row.id)
+    const cashAdvancePaid = await advancePaidTotal(tx, ctx.tenant.id, row.id)
+    const cashAdvanceUnapplied = existingInvoice || splitChecks ? await advanceUnappliedTotal(tx, ctx.tenant.id, row.id) : 0
 
     // Wallet state for the payment panel, once a bill exists to spend against.
     const wallet = existingInvoice
@@ -578,6 +584,7 @@ export async function getBillableForBooking(
           // Before a bill exists nothing can be "unapplied" yet — the advance is simply waiting to be carried over.
           unapplied: existingInvoice ? onlineAdvance.unapplied : 0,
         },
+        cashAdvance: { paid: cashAdvancePaid, unapplied: cashAdvanceUnapplied },
         channel: row.channel,
         headCount: row.headCount,
         pricingMode: perHeadSlot ? 'per_head' : null,
