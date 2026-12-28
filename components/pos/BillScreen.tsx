@@ -1161,7 +1161,7 @@ function Notice({ tone, children }: { tone: 'warn' | 'error' | 'info'; children:
       : tone === 'info'
         ? 'border-border bg-muted/50 text-muted-foreground'
         : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-  return <p className={`mt-4 rounded-md border px-3 py-2 text-sm ${cls}`}>{children}</p>
+  return <div className={`mt-4 rounded-md border px-3 py-2 text-sm ${cls}`}>{children}</div>
 }
 
 /**

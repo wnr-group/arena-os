@@ -48,6 +48,7 @@ import {
 } from './pricing'
 import { loadServiceChargeConfig } from '@/lib/settings/business-profile'
 import { validatePromo, type PromoValidation } from './promo'
+import { resolveScopeDefaultTaxPercent } from '@/lib/tax-rates/resolve'
 
 /**
  * Food lines whose SNAPSHOTTED tax rate no longer matches the menu item's rate.
@@ -112,11 +113,19 @@ async function loadTaxRateDrift(
     )
     .orderBy(orderItems.id)
 
+  // An item with no tax_rate_id of its own is charged at the tenant's sole
+  // active food rate when ordered (lib/orders/service.ts), so that — not 0 — is
+  // its "current" rate. Without this an untagged item billed at the default
+  // reads as a false 5% → 0% drift.
+  const defaultFoodPercent = rows.some((r) => r.currentPercent === null)
+    ? await resolveScopeDefaultTaxPercent(tx, tenantId, 'food')
+    : null
+
   const drift: TaxRateDrift[] = []
   const seen = new Set<string>()
   for (const r of rows) {
     const charged = round2(Number(r.chargedPercent))
-    const current = round2(Number(r.currentPercent ?? 0))
+    const current = round2(Number(r.currentPercent ?? defaultFoodPercent ?? 0))
     if (charged === current) continue
     // One warning per item per bill, however many times it was ordered — the
     // cashier needs the fact, not a line for every cup of coffee.
