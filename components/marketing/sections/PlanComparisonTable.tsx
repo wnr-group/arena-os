@@ -39,7 +39,7 @@ const SUGGESTION_MS = 2600
 /** The plan's call to action: a solid, comfortably sized button. */
 function PlanCta({ label, href }: { label: string; href: string }) {
   const cls =
-    'flex h-12 w-full cursor-pointer items-center justify-center rounded-lg bg-primary px-4 text-[15px] font-semibold text-primary-foreground shadow-sm transition hover:bg-primary-hover hover:shadow-md'
+    'flex h-10 w-full cursor-pointer items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary-hover hover:shadow-md'
   return href.startsWith('/') ? (
     <Link href={href} className={cls}>
       {label}
@@ -66,6 +66,14 @@ export function PlanComparisonTable({
 }) {
   const uid = useId()
   const [annual, setAnnual] = useState(false)
+  // Height of the site navbar, so on a wide screen the plan header sticks just under it.
+  const [navHeight, setNavHeight] = useState(64)
+  useEffect(() => {
+    const measure = () => setNavHeight(document.querySelector('header')?.getBoundingClientRect().height ?? 64)
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [])
   const [query, setQuery] = useState('')
 
   // The example shown in the search box cycles through features this table really lists, so it
@@ -193,11 +201,12 @@ export function PlanComparisonTable({
   )
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border-strong bg-card shadow-sm">
+    <div className="overflow-clip rounded-2xl border border-border-strong bg-card shadow-sm">
       {/* Controls sit above the table on a narrow screen, and in its top-left cell from md up. */}
       <div className="border-b border-border-strong p-5 md:hidden">{controls}</div>
 
-      <div className="overflow-x-auto">
+      {/* Below xl the table scrolls sideways, so it scrolls inside this box and its header sticks to the box. From xl it fits, and the header sticks to the page under the navbar. */}
+      <div className="max-h-[85vh] overflow-auto xl:max-h-none xl:overflow-visible" style={{ '--sticky-top': navHeight + 'px' } as React.CSSProperties}>
         <table className="w-full border-collapse text-left" style={{ minWidth }}>
           <caption className="sr-only">Compare plans and the features each one includes</caption>
           <colgroup>
@@ -208,10 +217,10 @@ export function PlanComparisonTable({
           </colgroup>
           <thead>
             <tr className="align-top">
-              <th scope="col" className="sticky left-0 z-10 hidden border-r border-border bg-card p-8 align-top md:table-cell">
+              <th scope="col" className="sticky top-0 xl:top-[var(--sticky-top)] left-0 z-30 hidden border-r border-border bg-card p-8 align-top shadow-[0_2px_6px_-3px_rgba(0,0,0,0.18)] md:table-cell">
                 {controls}
               </th>
-              <th scope="col" className="sticky left-0 z-10 border-r border-border bg-card p-3 text-xs font-medium text-muted-foreground md:hidden">
+              <th scope="col" className="sticky top-0 xl:top-[var(--sticky-top)] left-0 z-30 border-r border-border bg-card p-3 text-xs font-medium text-muted-foreground shadow-[0_2px_6px_-3px_rgba(0,0,0,0.18)] md:hidden">
                 <span className="sr-only">Feature</span>
                 <span aria-hidden>Scroll sideways to compare →</span>
               </th>
@@ -222,7 +231,7 @@ export function PlanComparisonTable({
                 const popular = plan.id === popularId
                 const href = plan.ctaUrl ?? `/signup?plan=${plan.id}`
                 return (
-                  <th key={plan.id} scope="col" className={cn('border-l border-border px-5 py-7 text-center align-top font-normal sm:px-6', popular && 'bg-accent/40')}>
+                  <th key={plan.id} scope="col" className={cn('sticky top-0 xl:top-[var(--sticky-top)] z-20 border-l border-border bg-card px-5 py-7 text-center align-top font-normal shadow-[0_2px_6px_-3px_rgba(0,0,0,0.18)] sm:px-6', popular && 'bg-accent')}>
                     <p className="font-mono text-[13px] font-semibold uppercase tracking-[0.28em] text-primary">{plan.name}</p>
                     {popular && <p className="mt-2 inline-block rounded-full bg-[#e3b565] px-2.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider text-[#34122a]">Most popular</p>}
                     <p className="mt-3 whitespace-nowrap text-[2.1rem] font-medium leading-none tracking-tight text-foreground tabular-nums">{whole(shown, plan.currency)}</p>
@@ -233,7 +242,7 @@ export function PlanComparisonTable({
                       {annual ? (yearly > 0 ? `${whole(yearly, plan.currency)} billed yearly` : '') : yearly > 0 ? `or ${whole(yearly / 12, plan.currency)}/mo billed annually` : ''}
                     </p>
                     {plan.description?.trim() && <p className="mx-auto mt-4 line-clamp-4 max-w-[17.5rem] border-t border-border pt-4 text-[13px] leading-relaxed text-muted-foreground">{plan.description}</p>}
-                    <div className="mx-auto mt-5 max-w-[17.5rem]">
+                    <div className="mx-auto mt-4 max-w-[12rem]">
                       <PlanCta label={plan.ctaLabel ?? 'Start free trial'} href={href} />
                     </div>
                     {plan.trialDays > 0 && <p className="mt-3 text-sm text-foreground/80">{plan.trialDays}-day free trial</p>}
@@ -291,7 +300,7 @@ export function PlanComparisonTable({
                             const text = limitCell(plan.entitlements, row.key)
                             return (
                               <td key={plan.id} className={cn('border-l border-border px-3 py-3.5 text-center text-sm font-semibold tabular-nums', popular && 'bg-accent/20')}>
-                                {text ?? <Minus size={16} aria-hidden className="mx-auto text-muted-foreground/50" />}
+                                {text ?? <X size={16} aria-hidden className="mx-auto text-muted-foreground/60" />}
                               </td>
                             )
                           }
@@ -301,7 +310,7 @@ export function PlanComparisonTable({
                             const level = cellText(row, plan) ?? summaryText(row.key, plan.entitlements)
                             return (
                               <td key={plan.id} className={cn('border-l border-border px-3 py-3.5 text-center text-sm font-semibold', popular && 'bg-accent/20')}>
-                                {level ?? <Minus size={16} aria-hidden className="mx-auto text-muted-foreground/50" />}
+                                {level ?? <X size={16} aria-hidden className="mx-auto text-muted-foreground/60" />}
                                 {level === null && <span className="sr-only">Not included in {plan.name}</span>}
                               </td>
                             )
@@ -316,7 +325,7 @@ export function PlanComparisonTable({
                               ) : has ? (
                                 <Check size={18} aria-hidden className="mx-auto text-primary" />
                               ) : (
-                                <Minus size={16} aria-hidden className="mx-auto text-muted-foreground/50" />
+                                <X size={16} aria-hidden className="mx-auto text-muted-foreground/60" />
                               )}
                               <span className="sr-only">{has ? `Included in ${plan.name}${words ? `: ${words}` : ''}` : `Not included in ${plan.name}`}</span>
                             </td>
