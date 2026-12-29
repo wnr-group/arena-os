@@ -92,6 +92,10 @@ Enforcement, per report: the tab and sidebar entry are hidden (the Reports entry
 
 **Compatibility:** 0201 gives every plan (and the universal list) the matching new keys wherever it held `module.reports` (six reports), `module.events` (`reports.events`) or `module.expenses` (`module.other_income`), so nobody loses access. The legacy `module.reports` rows stay in place, unread (`RETIRED_FEATURE_KEYS`), so rolling the code back needs no data restore.
 
+### Pricing & Offers (migration 0203)
+
+Four independent features, each one tab of the Pricing & Offers section: `pricing.tax_rates`, `pricing.happy_hours`, `pricing.promo_codes`, `pricing.loyalty` (shown with Weekday / weekend pricing under the **Pricing** group in the plan editor). The sidebar entry appears while at least one is included and links to the first; the tab strip lists only the included ones; `/dashboard/settings/pricing` opens the first included page. Each page has its own segment gate and each write action its own `requireEntitlement`. Only configuration is gated: tax-rate lists still feed menu, resource and invoice forms, and existing happy hours, promo codes and loyalty settings keep applying at billing, exactly as before. 0203 copies the old `module.pricing_offers` grant (plans and universal list) onto all four keys, so nothing changes until a plan un-ticks one; the legacy rows stay, unread.
+
 ### Weekday / weekend pricing (`pricing.weekday_weekend`, migration 0202)
 
 Listed under a **Pricing** group in the plan editor next to Pricing & offers. With the feature: managers set a weekend rate per resource type (and an extra-player weekend rate) and choose the weekend days. Without it:

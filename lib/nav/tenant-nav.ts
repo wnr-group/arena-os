@@ -156,7 +156,8 @@ export const NAV_ITEMS: NavItem[] = [
     group: 'configuration',
     can: isManager,
     match: ['/dashboard/settings/pricing', '/dashboard/settings/tax-rates', '/dashboard/settings/happy-hours', '/dashboard/settings/promo-codes', '/dashboard/settings/loyalty'],
-    module: 'module.pricing_offers',
+    // Four independent features; the entry shows while any of them is included.
+    section: 'pricing',
   },
   { href: '/dashboard/settings/hours', label: 'Working Hours', icon: Clock, group: 'configuration', can: isManager, module: 'module.working_hours' },
   { href: '/dashboard/settings/business', label: 'Business Profile', icon: Building2, group: 'configuration', can: isOwner },
@@ -225,6 +226,11 @@ function visible(entry: Gated, { role, industry, enabledModules }: NavContext) {
 /** The visible tabs of one section, in order. */
 function visibleTabs(sectionId: string, ctx: NavContext): SectionTab[] {
   return (SECTION_TABS.find((s) => s.id === sectionId)?.tabs ?? []).filter((t) => visible(t, ctx))
+}
+
+/** The first tab of a section this member can reach, or null when none. */
+export function firstSectionTab(sectionId: string, ctx: NavContext): SectionTab | null {
+  return visibleTabs(sectionId, ctx)[0] ?? null
 }
 
 /** Sidebar sections for this member, in display order, empty sections dropped. */
@@ -310,10 +316,10 @@ export const SECTION_TABS: { id: string; label: string; tabs: SectionTab[] }[] =
     id: 'pricing',
     label: 'Pricing & Offers',
     tabs: [
-      { href: '/dashboard/settings/tax-rates', label: 'Tax rates' },
-      { href: '/dashboard/settings/happy-hours', label: 'Happy hours' },
-      { href: '/dashboard/settings/promo-codes', label: 'Promo codes' },
-      { href: '/dashboard/settings/loyalty', label: 'Loyalty' },
+      { href: '/dashboard/settings/tax-rates', label: 'Tax rates', module: 'pricing.tax_rates' },
+      { href: '/dashboard/settings/happy-hours', label: 'Happy hours', module: 'pricing.happy_hours' },
+      { href: '/dashboard/settings/promo-codes', label: 'Promo codes', module: 'pricing.promo_codes' },
+      { href: '/dashboard/settings/loyalty', label: 'Loyalty', module: 'pricing.loyalty' },
     ],
   },
   {

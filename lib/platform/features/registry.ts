@@ -146,7 +146,11 @@ export const FEATURES: readonly FeatureDef[] = [
   { key: 'module.google_reviews', label: 'Google Reviews', description: 'Connect the venue’s Google Business Profile and show its reviews on the website.', module: 'website', inPage: true },
 
   // ── Configuration ─────────────────────────────────────────────────────────
-  { key: 'module.pricing_offers', label: 'Pricing & offers', shortLabel: 'Pricing & offers', description: 'Tax rates, happy hours, promo codes and loyalty.', module: 'configuration', group: 'pricing' },
+  // Pricing & Offers is four separate features (migration 0203), each its own tab.
+  { key: 'pricing.tax_rates', label: 'Tax rates', description: 'Set up the tax rates charged on bookings, food and add-ons.', module: 'configuration', group: 'pricing' },
+  { key: 'pricing.happy_hours', label: 'Happy hours', description: 'Discount the hourly rate during chosen days and times.', module: 'configuration', group: 'pricing' },
+  { key: 'pricing.promo_codes', label: 'Promo codes', description: 'Create discount codes customers can apply to a booking.', module: 'configuration', group: 'pricing' },
+  { key: 'pricing.loyalty', label: 'Loyalty', description: 'Let customers earn and redeem points on what they spend.', module: 'configuration', group: 'pricing' },
   { key: WEEKDAY_WEEKEND_KEY, label: 'Weekday / weekend pricing', shortLabel: 'Weekday / weekend pricing', description: 'Charge a different hourly rate on weekends, on the days the business chooses.', module: 'configuration', group: 'pricing', inPage: true },
   { key: 'module.working_hours', label: 'Working hours', description: 'Opening hours and holidays.', module: 'configuration' },
   { key: 'module.memberships', label: 'Memberships', description: 'Sell membership plans with benefits to regular customers.', module: 'configuration' },
@@ -189,7 +193,7 @@ export const LIMITS: readonly LimitDef[] = [
  * left in the database on purpose (see migration 0201) and must not surface as
  * "unknown feature" rows in billing or pricing.
  */
-export const RETIRED_FEATURE_KEYS: ReadonlySet<string> = new Set(['module.reports'])
+export const RETIRED_FEATURE_KEYS: ReadonlySet<string> = new Set(['module.reports', 'module.pricing_offers'])
 
 /** Where a refused page sends the user: the "not in your plan" screen. */
 export const UPGRADE_PATH = '/dashboard/upgrade'

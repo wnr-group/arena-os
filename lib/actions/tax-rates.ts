@@ -39,7 +39,7 @@ function revalidateTaxRatePaths() {
 export async function upsertTaxRate(input: z.input<typeof taxRateInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
-      await requireEntitlement(ctx, 'module.pricing_offers')
+      await requireEntitlement(ctx, 'pricing.tax_rates')
     const v = taxRateInput.parse(input)
     await withUser(ctx.user.id, async (tx) => {
       const values = {
@@ -68,7 +68,7 @@ export async function upsertTaxRate(input: z.input<typeof taxRateInput>): Promis
 export async function deleteTaxRate(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
-      await requireEntitlement(ctx, 'module.pricing_offers')
+      await requireEntitlement(ctx, 'pricing.tax_rates')
     await withUser(ctx.user.id, (tx) =>
       tx.delete(taxRates).where(and(eq(taxRates.id, id), eq(taxRates.tenantId, ctx.tenant.id))),
     )

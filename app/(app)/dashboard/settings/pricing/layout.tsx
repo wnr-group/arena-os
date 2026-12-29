@@ -1,7 +1,7 @@
-import { gatePage } from '@/lib/platform/feature-gate'
-
-/** Plan gate for the whole segment (see lib/platform/feature-gate.ts). */
-export default async function Layout({ children }: { children: React.ReactNode }) {
-  await gatePage('module.pricing_offers')
+/**
+ * No plan gate of its own: the index page sends the visitor to the first
+ * Pricing & Offers page their plan includes, and each of those has its own gate.
+ */
+export default function Layout({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }

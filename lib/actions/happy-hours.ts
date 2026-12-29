@@ -62,7 +62,7 @@ function revalidateHappyHourPaths() {
 export async function upsertHappyHour(input: z.input<typeof happyHourInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
-      await requireEntitlement(ctx, 'module.pricing_offers')
+      await requireEntitlement(ctx, 'pricing.happy_hours')
     const v = happyHourInput.parse(input)
     if (v.endTime <= v.startTime) return { error: 'End time must be after start time.' }
     if (v.discountType === 'percentage' && v.discountValue > 100) {
@@ -109,7 +109,7 @@ export async function upsertHappyHour(input: z.input<typeof happyHourInput>): Pr
 export async function setHappyHourActive(id: string, isActive: boolean): Promise<Result> {
   try {
     const ctx = await requireManager()
-      await requireEntitlement(ctx, 'module.pricing_offers')
+      await requireEntitlement(ctx, 'pricing.happy_hours')
     const happyHourId = z.string().uuid('That happy hour reference is not valid.').parse(id)
 
     await withUser(ctx.user.id, (tx) =>
@@ -129,7 +129,7 @@ export async function setHappyHourActive(id: string, isActive: boolean): Promise
 export async function deleteHappyHour(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
-      await requireEntitlement(ctx, 'module.pricing_offers')
+      await requireEntitlement(ctx, 'pricing.happy_hours')
     await withUser(ctx.user.id, (tx) =>
       tx.delete(happyHours).where(and(eq(happyHours.id, id), eq(happyHours.tenantId, ctx.tenant.id))),
     )

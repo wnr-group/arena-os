@@ -87,7 +87,7 @@ const promoInput = z
 export async function upsertPromoCode(input: z.input<typeof promoInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
-      await requireEntitlement(ctx, 'module.pricing_offers')
+      await requireEntitlement(ctx, 'pricing.promo_codes')
     const v = promoInput.parse(input)
 
     const code = normalizePromoCode(v.code)
@@ -129,7 +129,7 @@ export async function upsertPromoCode(input: z.input<typeof promoInput>): Promis
 export async function setPromoCodeActive(id: string, isActive: boolean): Promise<Result> {
   try {
     const ctx = await requireManager()
-      await requireEntitlement(ctx, 'module.pricing_offers')
+      await requireEntitlement(ctx, 'pricing.promo_codes')
     const promoId = z.string().uuid('That promo reference is not valid.').parse(id)
 
     await withUser(ctx.user.id, (tx) =>

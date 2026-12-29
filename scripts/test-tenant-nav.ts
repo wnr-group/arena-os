@@ -187,4 +187,26 @@ assert.equal(breadcrumbsFor('/dashboard/reports/pnl').at(-1)?.href, undefined)
   console.log('tenant-nav: reports + ledgers gated independently')
 }
 
+// ── Pricing & Offers: four independent features, one sidebar entry ──────────
+{
+  const entry = (c: NavContext) => visibleNavGroups(c).flatMap((g) => g.items).find((i) => i.label === 'Pricing & Offers')
+  const tabsOf = (c: NavContext) => sectionTabsFor('/dashboard/settings/tax-rates', c)?.tabs.map((t) => t.label) ?? []
+  const PRICING = { 'pricing.tax_rates': '/dashboard/settings/tax-rates', 'pricing.happy_hours': '/dashboard/settings/happy-hours', 'pricing.promo_codes': '/dashboard/settings/promo-codes', 'pricing.loyalty': '/dashboard/settings/loyalty' }
+  assert.equal(entry(ctxOnly('owner', [])), undefined, 'no pricing feature → no entry')
+  // Each feature alone shows the entry, linked to its own page, and unlocks only that page.
+  for (const [key, href] of Object.entries(PRICING)) {
+    const only = ctxOnly('owner', [key])
+    assert.equal(entry(only)?.href, href, `${key} alone → ${href}`)
+    for (const other of Object.values(PRICING)) if (other !== href) assert.ok(!hrefs(only).includes(other))
+    assert.equal(resolveActiveItem(href, visibleNavGroups(only).flatMap((g) => g.items))?.label, 'Pricing & Offers')
+  }
+  // Any combination: the strip lists exactly the ones included, in order.
+  assert.deepEqual(tabsOf(ctxOnly('owner', ['pricing.loyalty', 'pricing.tax_rates'])), ['Tax rates', 'Loyalty'])
+  assert.deepEqual(tabsOf(ctxOnly('manager', Object.keys(PRICING))), ['Tax rates', 'Happy hours', 'Promo codes', 'Loyalty'])
+  assert.equal(entry(ctxOnly('owner', ['pricing.happy_hours', 'pricing.promo_codes']))?.href, '/dashboard/settings/happy-hours')
+  // The weekday/weekend feature is not a sidebar page and does not light the entry.
+  assert.equal(entry(ctxOnly('owner', ['pricing.weekday_weekend'])), undefined)
+  console.log('tenant-nav: pricing features gated independently')
+}
+
 console.log('tenant-nav: all assertions passed')

@@ -139,7 +139,11 @@ import { WEEKDAY_WEEKEND_KEY } from '../lib/platform/features/registry'
   assert.equal(WEEKDAY_WEEKEND_KEY, 'pricing.weekday_weekend')
   assert.ok(f && f.group === 'pricing' && f.inPage, 'listed under Pricing, as an in-page capability')
   assert.deepEqual(requiredKeys(WEEKDAY_WEEKEND_KEY), [], 'independent of every other feature')
-  assert.ok(featuresInGroup('pricing').some((x) => x.key === 'module.pricing_offers'), 'Pricing group holds both pricing features')
+  for (const k of ['pricing.tax_rates', 'pricing.happy_hours', 'pricing.promo_codes', 'pricing.loyalty']) {
+    assert.ok(featuresInGroup('pricing').some((x) => x.key === k), `${k} is in the Pricing group`)
+    assert.deepEqual(requiredKeys(k), [], `${k} is independent`)
+  }
+  assert.ok(!getFeature('module.pricing_offers'), 'the all-in-one switch is gone from the catalogue')
   // Independent per plan, and inherited like any module.
   const withIt = plan('p-w', 1, { [WEEKDAY_WEEKEND_KEY]: true })
   const without = plan('p-n', 2, { 'module.expenses': true })
