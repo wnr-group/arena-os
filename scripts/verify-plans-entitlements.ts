@@ -123,19 +123,19 @@ async function main() {
   const seeded = await owner.query<{ name: string; n: number }>(
     `select p.name, count(e.id)::int n
        from plans p left join plan_entitlements e on e.plan_id = p.id
-      where p.name in ('Starter','Pro','Enterprise')
+      where p.name in ('Lite','Starter','Growth','Pro')
       group by p.name order by p.name`,
   )
-  check('the three default plans are seeded', seeded.rows.length === 3)
+  check('the four default plans are seeded', seeded.rows.length === 4)
   check('every default plan carries entitlements', seeded.rows.every((r) => r.n > 0))
   const proUnlimited = await owner.query<{ value: unknown }>(
     `select e.value from plan_entitlements e join plans p on p.id = e.plan_id
-      where p.name = 'Enterprise' and e.key = 'max_branches'`,
+      where p.name = 'Pro' and e.key = 'max_branches'`,
   )
   check('"unlimited" is stored as jsonb null, not 0', proUnlimited.rows[0]?.value === null)
   const proModule = await owner.query<{ value: unknown }>(
     `select e.value from plan_entitlements e join plans p on p.id = e.plan_id
-      where p.name = 'Pro' and e.key = 'module.payroll'`,
+      where p.name = 'Growth' and e.key = 'module.payroll'`,
   )
   check('a module flag is stored as a real jsonb boolean', proModule.rows[0]?.value === true)
 

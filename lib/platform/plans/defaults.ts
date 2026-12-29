@@ -30,8 +30,6 @@
  * and the admin UI are exercised against a false-valued module from day one.
  */
 
-import { OVERVIEW_WIDGET_KEYS } from '../../dashboard/widgets'
-
 /** number → a limit · null → unlimited · boolean → a module switch. */
 export type EntitlementSeedValue = number | boolean | null
 
@@ -68,101 +66,78 @@ export const KNOWN_ENTITLEMENT_KEYS = [
 
 
 /**
- * Sidebar pages that became selectable per plan (migration 0191). The entry
- * plan carries them; higher tiers inherit them, so only Starter lists them.
+ * The four plans, cheapest first: Lite, Starter, Growth, Pro. Tiers are
+ * cumulative (a plan receives everything the plans below it grant), so each
+ * list below holds only what that plan ADDS. Every plan still carries the same
+ * key set (false where it does not add), so a missing key never means
+ * "unlimited by accident".
  */
-const ENTRY_SIDEBAR_MODULES = [
-  'customers.basic_list', 'customers.crm', 'customers.loyalty', 'module.bookings', 'module.sessions', 'module.resources',
-  'module.checkin_scan', 'module.staff', 'module.attendance', 'module.roster', 'module.tasks',
-  'module.performance', 'module.menu', 'module.kitchen', 'module.incoming_orders', 'module.take_order',
-  'module.void_requests', 'pricing.tax_rates', 'pricing.happy_hours', 'pricing.promo_codes', 'module.working_hours', 'module.payments_setup',
-  'module.website', 'module.messaging', 'module.memberships', 'module.google_reviews',
-  // One feature per report, and Other income apart from Expenses (migration 0201).
-  'reports.revenue_bookings', 'reports.food_memberships', 'reports.restaurant', 'reports.profit_loss',
-  'reports.employees', 'reports.payroll_cost',
-  // Weekday / weekend pricing (migration 0202): on wherever it was available before.
-  'pricing.weekday_weekend',
-  // Every dashboard widget (migration 0205).
-  ...OVERVIEW_WIDGET_KEYS,
+const LITE_MODULES = [
+  'module.bookings', 'module.sessions', 'module.resources', 'module.checkin_scan',
+  'customers.basic_list', 'module.working_hours', 'module.payments_setup', 'pricing.tax_rates',
+  'reports.revenue_bookings',
+  'dashboard.kpi_today', 'dashboard.attention', 'dashboard.right_now',
+  'dashboard.kpi_revenue', 'dashboard.kpi_bookings', 'dashboard.kpi_occupancy',
 ] as const
 
+const STARTER_MODULES = [
+  'customers.crm', 'customers.loyalty', 'module.staff', 'module.attendance', 'module.roster',
+  'module.tasks', 'module.performance', 'module.menu', 'module.kitchen', 'module.incoming_orders',
+  'module.take_order', 'module.void_requests', 'module.counter_orders',
+  'pricing.happy_hours', 'pricing.promo_codes', 'pricing.weekday_weekend',
+  'module.website', 'module.messaging', 'module.memberships', 'module.google_reviews',
+  'reports.food_memberships', 'reports.restaurant', 'reports.employees',
+  'dashboard.team_today',
+] as const
+
+const GROWTH_MODULES = [
+  'module.payroll', 'module.expenses', 'module.other_income', 'reports.profit_loss', 'reports.payroll_cost',
+  'module.kitchen_display', 'module.printing', 'module.table_reservations', 'module.floor_sections',
+  'module.waitlist', 'module.takeaway_delivery',
+  'dashboard.trend', 'dashboard.revenue_split', 'dashboard.kpi_net',
+] as const
+
+const PRO_MODULES = [
+  'module.events', 'reports.events', 'module.inventory', 'module.tips',
+  'dashboard.peak_hours', 'dashboard.top_resources',
+] as const
+
+const ALL_MODULES: readonly string[] = [...LITE_MODULES, ...STARTER_MODULES, ...GROWTH_MODULES, ...PRO_MODULES]
+
+type Limits = { max_branches: number | null; max_staff: number | null; max_resources: number | null }
+
+/** The modules a plan ADDS are true; every other module is false. */
+function entitlements(adds: readonly string[], limits: Limits): Record<string, EntitlementSeedValue> {
+  return {
+    ...limits,
+    ...Object.fromEntries(ALL_MODULES.map((k) => [k, adds.includes(k)])),
+  }
+}
+
 export const DEFAULT_PLANS: readonly PlanSeed[] = [
+  {
+    name: 'Lite',
+    monthlyPrice: '999.00',
+    annualPrice: '9990.00',
+    entitlements: entitlements(LITE_MODULES, { max_branches: 1, max_staff: 2, max_resources: 5 }),
+  },
   {
     name: 'Starter',
     monthlyPrice: '2999.00',
     annualPrice: '29990.00',
-    entitlements: {
-      max_branches: 1,
-      max_staff: 5,
-      max_resources: 10,
-      'module.payroll': false,
-      'module.expenses': false,
-      'module.other_income': false,
-      'module.events': false,
-      'reports.events': false,
-      'module.kitchen_display': false,
-      'module.printing': false,
-      'module.table_reservations': false,
-      'module.waitlist': false,
-      'module.floor_sections': false,
-      'module.inventory': false,
-      'module.tips': false,
-      'module.takeaway_delivery': false,
-      'module.counter_orders': true,
-      ...Object.fromEntries(ENTRY_SIDEBAR_MODULES.map((k) => [k, true])),
-    },
+    entitlements: entitlements(STARTER_MODULES, { max_branches: 1, max_staff: 5, max_resources: 10 }),
+  },
+  {
+    name: 'Growth',
+    monthlyPrice: '4999.00',
+    annualPrice: '49990.00',
+    entitlements: entitlements(GROWTH_MODULES, { max_branches: 3, max_staff: 25, max_resources: 40 }),
   },
   {
     name: 'Pro',
     monthlyPrice: '7999.00',
     annualPrice: '79990.00',
-    entitlements: {
-      // Pro is the tier we hand our first clients: every module on, every limit
-      // unlimited (null, not a sentinel — same convention as Enterprise below).
-      max_branches: null,
-      max_staff: null,
-      max_resources: null,
-      'module.payroll': true,
-      'module.expenses': true,
-      'module.other_income': true,
-      'module.events': true,
-      'reports.events': true,
-      'module.kitchen_display': true,
-      'module.printing': true,
-      'module.table_reservations': true,
-      'module.waitlist': true,
-      'module.floor_sections': true,
-      'module.inventory': true,
-      'module.tips': true,
-      'module.takeaway_delivery': true,
-      'module.counter_orders': true,
-    },
-  },
-  {
-    name: 'Enterprise',
-    monthlyPrice: '19999.00',
-    annualPrice: '199990.00',
-    entitlements: {
-      // null, not a large number: "unlimited" is a distinct fact and the reader
-      // hands it through as null rather than a sentinel a caller could compare
-      // against by mistake.
-      max_branches: null,
-      max_staff: null,
-      max_resources: null,
-      'module.payroll': true,
-      'module.expenses': true,
-      'module.other_income': true,
-      'module.events': true,
-      'reports.events': true,
-      'module.kitchen_display': true,
-      'module.printing': true,
-      'module.table_reservations': true,
-      'module.waitlist': true,
-      'module.floor_sections': true,
-      'module.inventory': true,
-      'module.tips': true,
-      'module.takeaway_delivery': true,
-      'module.counter_orders': true,
-    },
+    // null, not a large number: "unlimited" is a distinct fact.
+    entitlements: entitlements(PRO_MODULES, { max_branches: null, max_staff: null, max_resources: null }),
   },
 ] as const
