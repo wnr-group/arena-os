@@ -38,6 +38,12 @@ export function publicTenantUrl(slug: string, path: string): string {
   return `${protocol}://${slug}.${rootDomain()}${path}`
 }
 
+/** The absolute URL for a path on the root (platform / marketing) domain. */
+export function publicRootUrl(path: string): string {
+  const protocol = process.env.NODE_ENV === 'production' ? 'https' : 'http'
+  return `${protocol}://${rootDomain()}${path}`
+}
+
 /**
  * Extract the tenant slug from a request host header. Returns null when the
  * host is the root domain itself (the platform / marketing site) or a reserved

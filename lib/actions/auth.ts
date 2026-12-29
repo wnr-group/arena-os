@@ -10,6 +10,7 @@ import { createSession, destroySession } from '@/lib/auth/session'
 import { safeNext } from '@/lib/auth/next'
 import { ONBOARDING_PATHS } from '@/lib/onboarding/state'
 import { currentTenantSlug } from '@/lib/tenant/context'
+import { publicRootUrl } from '@/lib/tenant/subdomain'
 
 const credentials = z.object({
   email: z.string().email(),
@@ -78,5 +79,9 @@ export async function signOutToHome(): Promise<void> {
 
 export async function signOut(): Promise<void> {
   await destroySession()
+  // On a workspace the landing page (root domain) holds its own host-only session; end that one too, or the landing
+  // page keeps showing the visitor as signed in. The root domain sends them back to this workspace's login.
+  const slug = await currentTenantSlug()
+  if (slug) redirect(`${publicRootUrl('/auth/signout')}?from=${encodeURIComponent(slug)}`)
   redirect('/login')
 }
