@@ -69,7 +69,6 @@ type Plan = {
   monthlyAvailable: boolean
   annualAvailable: boolean
   entitlements: Record<string, number | boolean | string | null>
-  highlights: string[]
   isCurrent: boolean
 }
 type Subscription = {
@@ -651,10 +650,8 @@ function PlanCard({
         {limitKeys.map((k) => (
           <li key={k}>{limitSentence(k, plan.entitlements[k]) ?? featureLabel(k)}</li>
         ))}
-        {plan.highlights.length > 0
-          ? plan.highlights.map((h) => <li key={h}>{h}</li>)
-          : moduleKeys.slice(0, 6).map((k) => <li key={k}>{featureLabel(k)}</li>)}
-        {plan.highlights.length === 0 && moduleKeys.length > 6 && <li>+ {moduleKeys.length - 6} more included</li>}
+        {moduleKeys.slice(0, 6).map((k) => <li key={k}>{featureLabel(k)}</li>)}
+        {moduleKeys.length > 6 && <li>+ {moduleKeys.length - 6} more included</li>}
       </ul>
 
       <button

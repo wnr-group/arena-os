@@ -27,8 +27,6 @@ export type AdminPlan = {
   tier: number | null
   trialDays: number
   isPopular: boolean
-  highlights: string[]
-  highlightsHeading: string | null
   ctaLabel: string | null
   ctaUrl: string | null
   sortOrder: number
@@ -65,8 +63,6 @@ export async function listPlans(): Promise<AdminPlan[]> {
       tier: plans.tier,
       trialDays: plans.trialDays,
       isPopular: plans.isPopular,
-      highlights: plans.highlights,
-      highlightsHeading: plans.highlightsHeading,
       ctaLabel: plans.ctaLabel,
       ctaUrl: plans.ctaUrl,
       sortOrder: plans.sortOrder,

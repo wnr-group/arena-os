@@ -2885,10 +2885,8 @@ export const plans = pgTable(
     /** Human-readable card bullets (migration 0192). Descriptive only — never read to authorise. */
     /** Action button on the plan card (migration 0194). Navigational only. */
     /** Heading above the card points (migration 0195). Null = automatic "Everything in X, plus". */
-    highlightsHeading: text('highlights_heading'),
     ctaLabel: text('cta_label'),
     ctaUrl: text('cta_url'),
-    highlights: jsonb('highlights').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     /** Display order on pricing pages; independent of `tier`. */
     sortOrder: integer('sort_order').notNull().default(0),
     /**
@@ -2983,6 +2981,55 @@ export const planAddonInclusions = pgTable(
       .references(() => plans.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.addonId, t.planId] })],
+)
+
+/**
+ * How the public pricing comparison is organised (migration 0206): a category
+ * heading, and the feature rows under it. Display only — a row names an
+ * entitlement key but never creates, renames or alters one, and nothing reads
+ * these tables to authorise anything.
+ */
+export const planDisplayGroups = pgTable('plan_display_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: text('title').notNull(),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const planDisplayItems = pgTable('plan_display_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  groupId: uuid('group_id')
+    .notNull()
+    .references(() => planDisplayGroups.id, { onDelete: 'cascade' }),
+  /** The registry feature key shown. Not a foreign key: keys live in code. */
+  featureKey: text('feature_key').notNull(),
+  /** Null = the feature's own name. */
+  label: text('label'),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/**
+ * Custom text for a feature row under one plan in the pricing comparison
+ * (migration 0209). Display only, and only ever shown for a plan that really
+ * includes the feature.
+ */
+export const planDisplayItemTexts = pgTable(
+  'plan_display_item_texts',
+  {
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => planDisplayItems.id, { onDelete: 'cascade' }),
+    planId: uuid('plan_id')
+      .notNull()
+      .references(() => plans.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.planId] })],
 )
 
 export const tenantSubscriptions = pgTable(

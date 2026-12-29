@@ -86,8 +86,6 @@ export type ModuleUsage = {
 export type PortalPlan = SubscribablePlan & {
   /** What the plan EFFECTIVELY grants — universal + lower tiers + its own — for the comparison grid. */
   entitlements: Record<string, EntitlementValue>
-  /** Readable card points written by the Super Admin; empty falls back to the derived list. */
-  highlights: string[]
   isCurrent: boolean
 }
 
@@ -345,7 +343,6 @@ export async function getBillingPortal(ctx: ActiveContext): Promise<BillingPorta
         currency: plans.currency,
         active: plans.active,
         tier: plans.tier,
-        highlights: plans.highlights,
         gateway: plans.gateway,
         monthlyPlanId: plans.gatewayMonthlyPlanId,
         annualPlanId: plans.gatewayAnnualPlanId,
@@ -392,7 +389,6 @@ export async function getBillingPortal(ctx: ActiveContext): Promise<BillingPorta
         monthlyAvailable: p.gateway !== null && p.monthlyPlanId !== null,
         annualAvailable: p.gateway !== null && p.annualPlanId !== null,
         entitlements: effectiveOf(p),
-        highlights: p.highlights,
         isCurrent: subRow?.planId === p.id,
       }))
 

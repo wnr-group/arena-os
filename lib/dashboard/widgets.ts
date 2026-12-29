@@ -100,6 +100,26 @@ export const OVERVIEW_PRESETS: readonly OverviewPreset[] = [
   { id: 'executive', label: 'Executive', description: 'Everything, including month-to-date profit.', keys: OVERVIEW_WIDGETS.map((w) => w.key) },
 ]
 
+/**
+ * The dashboard version a plan offers, for display: the highest preset whose
+ * widgets the plan includes in full (`basic` … `executive`), `custom` when it has
+ * some widgets but not even all of Basic, null when it has none. Read from the
+ * plan's real, resolved widget features; it grants nothing and nothing reads it
+ * back.
+ */
+export function dashboardLevelId(has: (key: string) => boolean): string | null {
+  const full = OVERVIEW_PRESETS.filter((p) => p.keys.every(has))
+  if (full.length > 0) return full[full.length - 1].id
+  return OVERVIEW_WIDGETS.some((w) => has(w.key)) ? 'custom' : null
+}
+
+/** The version's default name — what it is called until an administrator words it differently. */
+export function dashboardLevel(has: (key: string) => boolean): string | null {
+  const id = dashboardLevelId(has)
+  if (id === null) return null
+  return id === 'custom' ? 'Custom' : (OVERVIEW_PRESETS.find((p) => p.id === id)?.label ?? null)
+}
+
 // ── layout ───────────────────────────────────────────────────────────────────
 
 export type LayoutCell = {

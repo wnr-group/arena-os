@@ -21,6 +21,8 @@ import { BentoGrid } from '@/components/marketing/sections/BentoGrid'
 import { WhyBand } from '@/components/marketing/sections/WhyBand'
 import { CustomerStories } from '@/components/marketing/sections/CustomerStories'
 import { HowItWorks } from '@/components/marketing/sections/HowItWorks'
+import { getPublicComparison } from '@/lib/platform/plans/comparison'
+import type { PublicGroup } from '@/lib/platform/plans/comparison-layout'
 import { PricingSection } from '@/components/marketing/sections/PricingSection'
 import { Faq } from '@/components/marketing/sections/Faq'
 import { FinalCta } from '@/components/marketing/sections/FinalCta'
@@ -73,11 +75,16 @@ async function PlatformHome() {
   // read, the page must still render (the section falls back to a sign-up prompt).
   let plans: PublicPlan[] = []
   let addons: PublicAddon[] = []
+  let groups: PublicGroup[] = []
   try {
-    ;[plans, addons] = await Promise.all([listPublicPlans(), listPublicAddons()])
+    const [p, a, comparison] = await Promise.all([listPublicPlans(), listPublicAddons(), getPublicComparison()])
+    plans = p
+    addons = a
+    groups = comparison.groups
   } catch {
     plans = []
     addons = []
+    groups = []
   }
 
   // Who is looking, for the Sign in / Admin panel buttons (real session lookup; degrades to signed out).
@@ -99,7 +106,7 @@ async function PlatformHome() {
         <WhyBand />
         <CustomerStories />
         <HowItWorks />
-        <PricingSection plans={plans} addons={addons} />
+        <PricingSection plans={plans} addons={addons} groups={groups} />
         <Faq />
         <FinalCta viewer={viewer} />
       </main>

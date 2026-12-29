@@ -188,6 +188,13 @@ import { CUSTOMER_FEATURES } from '../lib/customers/features'
   console.log('customer management features are independent')
 }
 
+// ── every feature and limit reads differently in a flat list ────────────────
+{
+  const labels = [...FEATURES, ...LIMITS].map((f) => f.label.trim().toLowerCase())
+  const dupes = labels.filter((l, i) => labels.indexOf(l) !== i)
+  assert.deepEqual(dupes, [], 'two features share a label, so lists keyed or read by label would collide')
+}
+
 // ── reports: one independent feature per report page ────────────────────────
 import { REPORT_PAGES, REPORT_KEYS } from '../lib/reports/catalogue'
 import { featuresInGroup, RETIRED_FEATURE_KEYS } from '../lib/platform/features/registry'
@@ -212,15 +219,3 @@ import { featuresInGroup, RETIRED_FEATURE_KEYS } from '../lib/platform/features/
   console.log('reports are independent features')
 }
 
-// ── card points: warn when a sentence promises something the plan lacks ─────
-import { featuresMentioned, highlightWarnings } from '../lib/platform/features/highlights'
-{
-  const has = new Set(['module.menu', 'module.kitchen'])
-  const inc = (k: string) => has.has(k)
-  assert.deepEqual(highlightWarnings(['Snack menu, KOT & counter orders'], inc).map((w) => w.missing.map((m) => m.key)), [['module.counter_orders']])
-  assert.deepEqual(highlightWarnings(['Menu & KOT'], inc), [], 'included features raise no warning')
-  assert.deepEqual(highlightWarnings(['Staff shifts & payroll'], inc)[0].missing.map((m) => m.key).sort(), ['module.payroll', 'module.roster'])
-  assert.deepEqual(highlightWarnings(['Friendly support'], inc), [], 'plain text never warns')
-  assert.ok(featuresMentioned('Events, Tournaments & Leagues').some((f) => f.key === 'module.events'))
-  console.log('card point warnings')
-}

@@ -83,7 +83,8 @@ import { resolveEffective, grantedModules } from '../lib/platform/features/resol
 assert.deepEqual(featuresInGroup('overview').map((f) => f.key), [...OVERVIEW_WIDGET_KEYS])
 for (const w of OVERVIEW_WIDGETS) {
   const f = getFeature(w.key)!
-  assert.equal(f.label, w.label)
+  assert.equal(f.label, `Overview: ${w.label}`)
+  assert.equal(f.shortLabel, w.label)
   assert.equal(f.module, 'dashboard')
   assert.deepEqual(requiredKeys(w.key), 'requires' in w ? [...w.requires] : [], `${w.key} dependencies come from the catalogue`)
   for (const r of 'requires' in w ? w.requires : []) assert.ok(getFeature(r), `${w.key} requires a registered feature`)

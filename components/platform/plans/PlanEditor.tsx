@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { AlertTriangle, ArrowDown, ArrowUp, Check, Infinity as InfinityIcon, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { Check, Infinity as InfinityIcon, Loader2 } from 'lucide-react'
 import { savePlan } from '@/lib/actions/plan-catalogue'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
 import { PageHeader, SectionCard } from '@/components/platform/ui/primitives'
@@ -24,8 +24,6 @@ import {
   type EntitlementValue,
   type LadderPlan,
 } from '@/lib/platform/features/resolve'
-import { PlanCardButton, PlanPricingCard } from '@/components/plans/PlanPricingCard'
-import { highlightWarnings } from '@/lib/platform/features/highlights'
 import { FeaturePicker, type RowState } from './FeaturePicker'
 
 /**
@@ -47,8 +45,6 @@ export type EditorPlan = {
   tier: number | null
   trialDays: number
   isPopular: boolean
-  highlights: string[]
-  highlightsHeading: string | null
   ctaLabel: string | null
   ctaUrl: string | null
   sortOrder: number
@@ -105,8 +101,6 @@ export function PlanEditor({
   const [sortOrder, setSortOrder] = useState(String(plan?.sortOrder ?? 0))
   const [isPopular, setIsPopular] = useState(plan?.isPopular ?? false)
   const [active, setActive] = useState(plan?.active ?? true)
-  const [highlights, setHighlights] = useState<string[]>(plan?.highlights ?? [])
-  const [heading, setHeading] = useState(plan?.highlightsHeading ?? '')
   const [ctaLabel, setCtaLabel] = useState(plan?.ctaLabel ?? '')
   const [ctaUrl, setCtaUrl] = useState(plan?.ctaUrl ?? '')
   const others = useMemo(() => allPlans.filter((p) => p.id !== plan?.id), [allPlans, plan?.id])
@@ -164,20 +158,6 @@ export function PlanEditor({
   )
 
   const effectiveCount = FEATURES.filter((f) => draft.entitlements[f.key] === true).length
-  const cleanHighlights = highlights.map((h) => h.trim()).filter(Boolean)
-  const warnings = useMemo(
-    () => highlightWarnings(cleanHighlights, (key) => draft.entitlements[key] === true),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [highlights, draft],
-  )
-  // The tier directly below, for "Everything in X, plus".
-  const inheritsFrom =
-    tier === null
-      ? null
-      : (others
-          .filter((p) => p.tier !== null && p.tier < tier)
-          .sort((a, b) => b.tier! - a.tier!)[0]?.name ?? null)
-
   const rowState = (f: FeatureDef): RowState => {
     if (universalSet.has(f.key)) {
       return { checked: true, locked: true, note: 'Included for every plan', tone: 'universal' }
@@ -287,17 +267,6 @@ export function PlanEditor({
     }
 
     start(async () => {
-      if (warnings.length > 0) {
-        const ok = await confirm({
-          title: 'Some card points mention things this plan doesn’t include',
-          description: warnings
-            .map((w) => `“${w.text}” mentions ${w.missing.map((m) => m.label).join(', ')}`)
-            .join('. ') + '. Customers may expect these. Save anyway?',
-          confirmText: 'Save anyway',
-          variant: 'default',
-        })
-        if (!ok) return
-      }
       if (plan) {
         const { lost, businesses } = impact()
         const retiring = plan.active && !active && plan.liveSubscriberCount > 0
@@ -329,8 +298,6 @@ export function PlanEditor({
         tier,
         sortOrder: Number(sortOrder) || 0,
         isPopular,
-        highlights: cleanHighlights,
-        highlightsHeading: heading.trim() || null,
         ctaLabel: ctaLabel.trim() || null,
         ctaUrl: ctaUrl.trim(),
         active,
@@ -460,70 +427,15 @@ export function PlanEditor({
           </SectionCard>
 
           <SectionCard
-            title="Plan card"
-            description="The plain-language points customers read on the pricing page. They describe the plan; the features you tick below decide what it can actually do."
+            title="Call to action"
+            description="The button under this plan in the pricing table. Leave the text empty for the default “Start free trial”."
           >
             <div className="space-y-3 p-5">
-              <div>
-                <label className={labelCls} htmlFor="pl-heading">Heading above the points</label>
-                <input id="pl-heading" className={input} value={heading} maxLength={60} onChange={(e) => setHeading(e.target.value)} placeholder={inheritsFrom ? `Everything in ${inheritsFrom}, plus` : 'e.g. What’s included'} />
-                <p className="mt-1 text-xs text-muted-foreground">Shown in capitals above the points. Leave empty to use the automatic one{inheritsFrom ? '' : ' (none for the entry plan)'}.</p>
-              </div>
-              {highlights.length === 0 && (
-                <p className="text-sm text-muted-foreground">No points yet. Add a few short lines, for example “Live session timers & calendar”.</p>
-              )}
-              {highlights.map((h, i) => {
-                const w = warnings.find((x) => x.text === h.trim())
-                return (
-                  <div key={i}>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        aria-label={`Card point ${i + 1}`}
-                        className={cn(input, w && 'border-warning ring-1 ring-warning/40')}
-                        value={h}
-                        maxLength={200}
-                        placeholder="e.g. Snack menu, KOT & counter orders"
-                        onChange={(e) => setHighlights((cur) => cur.map((x, j) => (j === i ? e.target.value : x)))}
-                      />
-                      <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => setHighlights((cur) => { const n = [...cur]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n })} className="rounded-md p-2 text-muted-foreground hover:bg-muted disabled:opacity-30"><ArrowUp size={15} /></button>
-                      <button type="button" aria-label="Move down" disabled={i === highlights.length - 1} onClick={() => setHighlights((cur) => { const n = [...cur]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; return n })} className="rounded-md p-2 text-muted-foreground hover:bg-muted disabled:opacity-30"><ArrowDown size={15} /></button>
-                      <button type="button" aria-label="Remove point" onClick={() => setHighlights((cur) => cur.filter((_, j) => j !== i))} className="rounded-md p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 size={15} /></button>
-                    </div>
-                    {w && (
-                      <p role="alert" className="mt-1 flex items-start gap-1.5 text-xs text-warning">
-                        <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden />
-                        This mentions {w.missing.map((m) => m.label).join(', ')}, which this plan does not include. Tick it below or reword the point.
-                      </p>
-                    )}
-                  </div>
-                )
-              })}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setHighlights((cur) => [...cur, ''])}
-                  className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-40"
-                >
-                  <Plus size={14} aria-hidden /> Add point
-                </button>
-                <button
-                  type="button"
-                  disabled={selected.size === 0}
-                  onClick={() => {
-                    const labels = FEATURES.filter((f) => selected.has(f.key) && !universalSet.has(f.key) && inheritedOnly.entitlements[f.key] !== true).map((f) => f.label)
-                    setHighlights((cur) => [...cur, ...labels.filter((l) => !cur.includes(l))])
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-40"
-                >
-                  <Sparkles size={14} aria-hidden /> Suggest from the features I ticked
-                </button>
-                <span className="ml-auto text-xs text-muted-foreground">{highlights.length} point{highlights.length === 1 ? '' : 's'}</span>
-              </div>
-              <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className={labelCls} htmlFor="pl-cta-label">Action button text</label>
                   <input id="pl-cta-label" className={input} value={ctaLabel} maxLength={40} onChange={(e) => setCtaLabel(e.target.value)} placeholder="Start 14-Day Free Trial" />
-                  <p className="mt-1 text-xs text-muted-foreground">Leave empty for no button.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Leave empty to use the default.</p>
                 </div>
                 <div>
                   <label className={labelCls} htmlFor="pl-cta-url">Button link</label>
@@ -621,15 +533,7 @@ export function PlanEditor({
 
         <PlanPreview
           name={name}
-          monthly={monthly}
-          annual={annual}
           trialDays={Number(trialDays) || 0}
-          isPopular={isPopular}
-          description={description}
-          highlights={cleanHighlights}
-          ctaLabel={ctaLabel.trim()}
-          heading={heading}
-          inheritsFrom={inheritsFrom}
           tier={tier}
           universal={universal}
           draft={draft}
@@ -658,31 +562,15 @@ function AnnualHint({ monthly, annual }: { monthly: string; annual: string }) {
 
 function PlanPreview({
   name,
-  monthly,
-  annual,
   trialDays,
-  isPopular,
-  description,
-  highlights,
-  ctaLabel,
-  heading,
-  inheritsFrom,
   tier,
   universal,
   draft,
   nameOf,
   draftId,
 }: {
-  description: string
-  highlights: string[]
-  ctaLabel: string
-  heading: string
-  inheritsFrom: string | null
   name: string
-  monthly: string
-  annual: string
   trialDays: number
-  isPopular: boolean
   tier: number | null
   universal: string[]
   draft: ReturnType<typeof resolveEffective>
@@ -706,19 +594,6 @@ function PlanPreview({
 
   return (
     <aside aria-label="Plan preview" className="space-y-3 lg:sticky lg:top-4">
-      <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">How the plan card looks</p>
-      <PlanPricingCard
-        name={name}
-        description={description}
-        monthlyPrice={monthly || 0}
-        annualPrice={annual || 0}
-        popular={isPopular}
-        inheritsFrom={inheritsFrom}
-        heading={heading}
-        bullets={highlights}
-        footer={ctaLabel ? <PlanCardButton label={ctaLabel} popular={isPopular} /> : undefined}
-        emptyText="Add points in “Plan card” to describe what this plan includes."
-      />
       <details className="overflow-hidden rounded-2xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
         <summary className="cursor-pointer px-5 py-3 text-sm font-semibold">
           What access this plan grants
@@ -807,9 +682,9 @@ function PreviewGroup({
         <p className="mt-1 text-sm text-muted-foreground">{empty}</p>
       ) : (
         <ul className="mt-1.5 space-y-1">
-          {items.map((label) => (
+          {items.map((label, i) => (
             <li
-              key={label}
+              key={`${i}-${label}`}
               className={cn(
                 'flex items-start gap-2 text-sm',
                 tone === 'own' ? 'font-medium text-foreground' : 'text-muted-foreground',

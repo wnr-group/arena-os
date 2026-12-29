@@ -1,13 +1,12 @@
 import Link from 'next/link'
-import { Check, CheckCircle2 } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { formatMoney } from '@/lib/format'
 
 /**
- * The plan card: name, one-line pitch, price, "Everything in X, plus", and
- * plain-language bullet points. One component for the admin editor preview, the
- * admin plans list and the public pricing section, so a plan looks the same
- * everywhere it is shown. Presentational only — it decides nothing about access.
+ * A plan's summary card — name, one-line pitch and price, with a footer slot —
+ * used in the admin plans list. (The public pricing page is the comparison table,
+ * components/marketing/sections/PlanComparisonTable.tsx.) Presentational only: it
+ * decides nothing about access.
  */
 const whole = (n: number, currency: string) => formatMoney(Math.round(n), currency).replace(/\.00$/, '')
 
@@ -19,14 +18,8 @@ export function PlanPricingCard({
   currency = 'INR',
   billing = 'monthly',
   popular = false,
-  inheritsFrom,
-  heading,
-  bullets,
-  emptyText = 'Add card points to describe what this plan includes.',
   badge = 'Most Popular',
-  maxBullets,
   clampDescription = false,
-  more,
   footer,
   className,
   cardRef,
@@ -38,19 +31,9 @@ export function PlanPricingCard({
   currency?: string
   billing?: 'monthly' | 'annual'
   popular?: boolean
-  /** Name of the tier below; renders "Everything in X, plus". */
-  inheritsFrom?: string | null
-  /** Custom heading above the points; overrides the automatic "Everything in X, plus". */
-  heading?: string | null
-  bullets: string[]
-  emptyText?: string
   badge?: string
-  /** Show only the first N points; the rest belong in `more` (a "view full details" control). */
-  maxBullets?: number
-  /** Cut the description to two lines; the full text belongs in `more`. */
+  /** Cut the description to two lines. */
   clampDescription?: boolean
-  /** Rendered under the points, e.g. the button that opens the full-details dialog. */
-  more?: React.ReactNode
   footer?: React.ReactNode
   className?: string
   cardRef?: string
@@ -58,7 +41,6 @@ export function PlanPricingCard({
   const monthly = Number(monthlyPrice) || 0
   const yearly = Number(annualPrice) || 0
   const shown = billing === 'annual' && yearly > 0 ? yearly / 12 : monthly
-  const visible = maxBullets ? bullets.slice(0, maxBullets) : bullets
 
   return (
     <div
@@ -105,30 +87,7 @@ export function PlanPricingCard({
         </p>
       </div>
 
-      <div className="mt-5 flex-1">
-        {(heading?.trim() || inheritsFrom) && (
-          <p className={cn('mb-2.5 text-[11px] font-extrabold uppercase tracking-wider', popular ? 'text-[#e3b565]' : 'text-primary')}>
-            {heading?.trim() || `Everything in ${inheritsFrom}, plus`}
-          </p>
-        )}
-        {bullets.length === 0 ? (
-          <p className={cn('text-xs', popular ? 'text-white/60' : 'text-muted-foreground')}>{emptyText}</p>
-        ) : (
-          <ul className={cn('space-y-2.5 text-[12px] leading-snug', popular ? 'text-white/95' : 'text-foreground')}>
-            {visible.map((b, i) => (
-              <li key={`${i}-${b}`} className="flex items-start gap-2">
-                {popular ? (
-                  <CheckCircle2 size={14} aria-hidden className="mt-0.5 shrink-0 text-[#e3b565]" />
-                ) : (
-                  <Check size={14} aria-hidden className="mt-0.5 shrink-0 text-primary" />
-                )}
-                <span>{b}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {more && <div className="mt-3">{more}</div>}
-      </div>
+      <div className="flex-1" />
 
       {footer && <div className="mt-5">{footer}</div>}
     </div>

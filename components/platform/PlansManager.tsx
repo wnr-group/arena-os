@@ -15,6 +15,7 @@ import {
   Plus,
   Power,
   Puzzle,
+  Table2,
   Trash2,
   X,
 } from 'lucide-react'
@@ -53,8 +54,6 @@ type Plan = {
   description: string | null
   tier: number | null
   isPopular: boolean
-  highlights: string[]
-  highlightsHeading: string | null
   trialDays: number
   sortOrder: number
   monthlyPrice: string
@@ -181,6 +180,12 @@ export function PlansManager({ plans, universal }: { plans: Plan[]; universal: s
             <span className="rounded-full bg-muted px-1.5 text-[11px] tabular-nums text-muted-foreground">{universal.length}</span>
           </Link>
           <Link
+            href="/admin/plans/comparison"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-muted"
+          >
+            <Table2 size={15} aria-hidden /> Pricing comparison
+          </Link>
+          <Link
             href="/admin/plans/addons"
             className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-muted"
           >
@@ -221,11 +226,6 @@ export function PlansManager({ plans, universal }: { plans: Plan[]; universal: s
                 plan={plan}
                 pending={pending}
                 featureCount={featureCount(plan)}
-                inheritsFrom={
-                  plan.tier === null
-                    ? null
-                    : (plans.filter((p) => p.tier !== null && p.tier < plan.tier!).sort((a, b) => b.tier! - a.tier!)[0]?.name ?? null)
-                }
                 canMoveUp={idx > 0}
                 canMoveDown={idx >= 0 && idx < onLadder.length - 1}
                 onMove={(d) => move(plan, d)}
@@ -252,7 +252,6 @@ function PlanCard({
   plan,
   pending,
   featureCount,
-  inheritsFrom,
   canMoveUp,
   canMoveDown,
   onMove,
@@ -263,7 +262,6 @@ function PlanCard({
   plan: Plan
   pending: boolean
   featureCount: number
-  inheritsFrom: string | null
   canMoveUp: boolean
   canMoveDown: boolean
   onMove: (dir: -1 | 1) => void
@@ -288,10 +286,6 @@ function PlanCard({
       annualPrice={plan.annualPrice}
       currency={plan.currency}
       popular={plan.isPopular}
-      inheritsFrom={inheritsFrom}
-      heading={plan.highlightsHeading}
-      bullets={plan.highlights}
-      emptyText="No card points yet. Open Edit to add the plain-language points customers read."
       className={cn(!plan.active && 'border-dashed opacity-90')}
       footer={
         <div className={cn('space-y-3 border-t pt-4 text-sm', plan.isPopular ? 'border-white/15' : 'border-border-strong')}>

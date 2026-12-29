@@ -87,13 +87,7 @@ const savePlanInput = z.object({
   tier: z.number().int().min(1).max(99).nullable(),
   sortOrder: z.number().int().min(0).max(999).default(0),
   isPopular: z.boolean().default(false),
-  /** Card bullet points: plain sentences, descriptive only. */
-  highlights: z
-    .array(z.string().trim().min(1, 'A card point cannot be empty').max(200, 'Keep each card point under 200 characters'))
-    .default([]),
-  /** Heading above the card points. Empty = the automatic "Everything in X, plus". */
-  highlightsHeading: z.string().trim().max(60, 'Keep the heading under 60 characters').nullable().default(null).transform((v) => (v ? v : null)),
-  /** Action button on the plan card. No label = no button; no link = the signup page for this plan. */
+  /** Action button under the plan in the pricing table. No label = no button; no link = the signup page for this plan. */
   ctaLabel: z.string().trim().max(40, 'Keep the button text under 40 characters').nullable().default(null).transform((v) => (v ? v : null)),
   ctaUrl: z
     .string()
@@ -191,8 +185,6 @@ export async function savePlan(input: SavePlanInput): Promise<Result & { id?: st
         tier: v.tier,
         sortOrder: v.sortOrder,
         isPopular: v.isPopular,
-        highlights: v.highlights,
-        highlightsHeading: v.highlightsHeading,
         ctaLabel: v.ctaLabel,
         ctaUrl: v.ctaUrl,
         active: v.active,

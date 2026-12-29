@@ -108,7 +108,10 @@ export const FEATURES: readonly FeatureDef[] = [
   ...OVERVIEW_WIDGETS.map(
     (w): FeatureDef => ({
       key: w.key,
-      label: w.label,
+      // Prefixed so it reads on its own in flat lists (billing, comparison, plan preview), where
+      // "Bookings" would otherwise be two different features; the editor group shows the short name.
+      label: `Overview: ${w.label}`,
+      shortLabel: w.label,
       description: w.description,
       module: 'dashboard',
       group: 'overview',

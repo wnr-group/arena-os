@@ -49,12 +49,8 @@ export type PublicPlan = {
   description: string | null
   trialDays: number
   isPopular: boolean
-  highlights: string[]
-  highlightsHeading: string | null
   ctaLabel: string | null
   ctaUrl: string | null
-  /** Name of the next tier down, for "Everything in X, plus". Null for the entry tier or a standalone plan. */
-  inheritsFrom: string | null
 }
 
 export async function listPublicPlans(): Promise<PublicPlan[]> {
@@ -70,8 +66,6 @@ export async function listPublicPlans(): Promise<PublicPlan[]> {
         description: plans.description,
         trialDays: plans.trialDays,
         isPopular: plans.isPopular,
-        highlights: plans.highlights,
-        highlightsHeading: plans.highlightsHeading,
         ctaLabel: plans.ctaLabel,
         ctaUrl: plans.ctaUrl,
       })
@@ -99,14 +93,8 @@ export async function listPublicPlans(): Promise<PublicPlan[]> {
     // comes from the shared catalogue snapshot; only the plan's own rows are
     // read here.
     const snapshot = await loadCatalogueSnapshot()
-    const below = (tier: number | null): string | null => {
-      if (tier === null) return null
-      const lower = rows.filter((r) => r.tier !== null && r.tier < tier).sort((a, b) => b.tier! - a.tier!)
-      return lower[0]?.name ?? null
-    }
     return rows.map(({ tier, ...p }) => ({
       ...p,
-      inheritsFrom: below(tier),
       entitlements: resolveEffective({
         current: {
           id: p.id,
