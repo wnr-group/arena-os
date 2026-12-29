@@ -13,6 +13,7 @@
  */
 import { FEATURES, FEATURE_MODULES, RETIRED_FEATURE_KEYS, featureLabel, getFeature, type FeatureDef } from '@/lib/platform/features/registry'
 import { OVERVIEW_PRESETS, dashboardLevelId } from '@/lib/dashboard/widgets'
+import { customerLevelFor } from '@/lib/customers/features'
 
 export type LayoutItem = {
   id: string
@@ -56,23 +57,44 @@ const DASHBOARD_LEVEL_FEATURE: FeatureDef = {
   module: 'dashboard',
 }
 
-/** Widgets are summarised by the level row, so they are never listed one by one. */
-const isOverviewWidget = (f: FeatureDef) => f.group === 'overview'
+/**
+ * Customer Management is likewise ONE row ("Customer management: Basic list / Full
+ * CRM / Full CRM + Loyalty") instead of its three features. Display only, like the
+ * dashboard row: no plan grants this key.
+ */
+export const CUSTOMER_LEVEL_KEY = 'customers.management_level'
+
+const CUSTOMER_LEVEL_FEATURE: FeatureDef = {
+  key: CUSTOMER_LEVEL_KEY,
+  label: 'Customer management',
+  description: 'What the plan offers for customers: a basic list, a full CRM, or a full CRM with loyalty.',
+  module: 'dashboard',
+}
+
+/** Rows that stand for several features, so those features are never listed one by one. */
+const SUMMARY_KEYS: ReadonlySet<string> = new Set([DASHBOARD_LEVEL_KEY, CUSTOMER_LEVEL_KEY])
+export const isSummaryKey = (key: string): boolean => SUMMARY_KEYS.has(key)
+
+/** The dashboard's widgets and the customer features are summarised by their rows above. */
+const isSummarised = (f: FeatureDef) => f.group === 'overview' || f.group === 'customers'
 
 /** What a row may point at: a catalogue feature (not retired, not an individual dashboard widget) or the dashboard level row. */
 export const getDisplayFeature = (key: string): FeatureDef | undefined => {
   if (key === DASHBOARD_LEVEL_KEY) return DASHBOARD_LEVEL_FEATURE
+  if (key === CUSTOMER_LEVEL_KEY) return CUSTOMER_LEVEL_FEATURE
   const f = getFeature(key)
-  return f && !RETIRED_FEATURE_KEYS.has(key) && !isOverviewWidget(f) ? f : undefined
+  return f && !RETIRED_FEATURE_KEYS.has(key) && !isSummarised(f) ? f : undefined
 }
 
 /** The feature's own name, for any row key. */
-export const displayName = (key: string): string => (key === DASHBOARD_LEVEL_KEY ? DASHBOARD_LEVEL_FEATURE.label : featureLabel(key))
+export const displayName = (key: string): string =>
+  key === DASHBOARD_LEVEL_KEY ? DASHBOARD_LEVEL_FEATURE.label : key === CUSTOMER_LEVEL_KEY ? CUSTOMER_LEVEL_FEATURE.label : featureLabel(key)
 
 /** Features that can be put on the page: the catalogue except retired keys and the dashboard's individual widgets, plus the dashboard level row. */
 export const displayableFeatures = (): FeatureDef[] => [
-  ...FEATURES.filter((f) => !RETIRED_FEATURE_KEYS.has(f.key) && !isOverviewWidget(f)),
+  ...FEATURES.filter((f) => !RETIRED_FEATURE_KEYS.has(f.key) && !isSummarised(f)),
   DASHBOARD_LEVEL_FEATURE,
+  CUSTOMER_LEVEL_FEATURE,
 ]
 
 /**
@@ -178,7 +200,7 @@ export function publicGroups(layout: ComparisonLayout): PublicGroup[] {
       rows: g.items
         .filter((i) => i.active && getDisplayFeature(i.featureKey))
         .map((i): PublicRow => {
-          const level = i.featureKey === DASHBOARD_LEVEL_KEY
+          const level = isSummaryKey(i.featureKey)
           const texts = Object.fromEntries(Object.entries(i.texts ?? {}).flatMap(([plan, t]) => (t.trim() ? [[plan, t.trim()]] : [])))
           return { key: i.featureKey, label: rowLabel(i), kind: level ? 'level' : 'tick', ...(Object.keys(texts).length > 0 ? { texts } : {}) }
         }),
@@ -199,9 +221,15 @@ export function cellText(
   plan: { id: string; entitlements: Readonly<Record<string, unknown>> },
 ): string | null {
   // The dashboard row has no tick: a plan "has" it when it has a dashboard version at all.
-  const has = row.key === DASHBOARD_LEVEL_KEY ? levelIdFor(plan.entitlements) !== null : planHas(plan.entitlements, row.key)
+  const has = isSummaryKey(row.key) ? summaryText(row.key, plan.entitlements) !== null : planHas(plan.entitlements, row.key)
   if (!has) return null
   return row.texts?.[plan.id]?.trim() || null
+}
+
+/** The words a summary row shows for a plan (before any custom text), or null when the plan has none of what it summarises. */
+export function summaryText(key: string, entitlements: Readonly<Record<string, unknown>>): string | null {
+  if (key === CUSTOMER_LEVEL_KEY) return customerLevelFor((k) => planHas(entitlements, k))
+  return levelFor(entitlements)
 }
 
 /** The version id a plan has (`basic` … `executive`, `custom`, or null), from its real widget features. */
@@ -216,39 +244,21 @@ export function levelFor(entitlements: Readonly<Record<string, unknown>>): strin
   return OVERVIEW_PRESETS.find((p) => p.id === id)?.label ?? null
 }
 
-/** Every plan has it (or, for the dashboard row, every plan has the same version): a row that tells a visitor nothing when they are comparing. Needs two plans to mean anything. */
-export function isCommonRow(
-  plans: readonly { id?: string; entitlements: Readonly<Record<string, unknown>> }[],
-  key: string,
-  texts?: Record<string, string>,
-): boolean {
-  if (plans.length < 2) return false
-  const words = () => plans.map((p) => (p.id ? texts?.[p.id]?.trim() : undefined) ?? '')
-  if (key === DASHBOARD_LEVEL_KEY) {
-    return plans.every((p) => levelIdFor(p.entitlements) === levelIdFor(plans[0].entitlements)) && words().every((w, _, all) => w === all[0])
-  }
-  if (!plans.every((p) => planHas(p.entitlements, key))) return false
-  // Every plan has it, but with different words it still tells a visitor something.
-  return words().every((w, _, all) => w === all[0])
-}
-
-export type TableFilter = { query: string; hideCommon: boolean }
+export type TableFilter = { query: string }
 
 /**
- * What to show for a search and the "hide common features" switch. A search that
+ * What to show for a search. A search that
  * matches a category's NAME keeps all of its rows; otherwise only matching rows.
  */
 export function filterGroups(
   groups: readonly PublicGroup[],
-  plans: readonly { id?: string; entitlements: Readonly<Record<string, unknown>> }[],
-  { query, hideCommon }: TableFilter,
+  { query }: TableFilter,
 ): PublicGroup[] {
   const q = query.trim().toLowerCase()
   return groups
     .map((g) => {
       const titleHit = q !== '' && g.title.toLowerCase().includes(q)
       const rows = g.rows.filter((r) => {
-        if (hideCommon && isCommonRow(plans, r.key, r.texts)) return false
         return q === '' || titleHit || r.label.toLowerCase().includes(q) || Object.values(r.texts ?? {}).some((t) => t.toLowerCase().includes(q))
       })
       return { ...g, rows }

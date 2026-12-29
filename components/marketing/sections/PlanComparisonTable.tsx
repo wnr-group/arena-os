@@ -1,13 +1,13 @@
 'use client'
 
-import { useId, useMemo, useState } from 'react'
-import { Check, ChevronDown, Minus, Search, X } from 'lucide-react'
+import { useEffect, useId, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { Check, Minus, Plus, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { formatMoney } from '@/lib/format'
 import { LIMITS } from '@/lib/platform/features/registry'
-import { cellText, filterGroups, levelFor, planHas, type PublicGroup, type PublicRow } from '@/lib/platform/plans/comparison-layout'
+import { cellText, filterGroups, planHas, summaryText, type PublicGroup, type PublicRow } from '@/lib/platform/plans/comparison-layout'
 import type { PublicPlan } from '@/lib/platform/plans/public'
-import { PlanCardButton } from '@/components/plans/PlanPricingCard'
 
 /**
  * The pricing page: ONE comparison table. Plans run across the top with their
@@ -33,6 +33,24 @@ function limitCell(entitlements: PublicPlan['entitlements'], key: string): strin
 
 const LIMIT_GROUP_ID = '__limits'
 
+/** How often the example in the search box changes. */
+const SUGGESTION_MS = 2600
+
+/** The plan's call to action: a solid, comfortably sized button. */
+function PlanCta({ label, href }: { label: string; href: string }) {
+  const cls =
+    'flex h-12 w-full cursor-pointer items-center justify-center rounded-lg bg-primary px-4 text-[15px] font-semibold text-primary-foreground shadow-sm transition hover:bg-primary-hover hover:shadow-md'
+  return href.startsWith('/') ? (
+    <Link href={href} className={cls}>
+      {label}
+    </Link>
+  ) : (
+    <a href={href} className={cls} rel="noopener">
+      {label}
+    </a>
+  )
+}
+
 type SectionRow = Pick<PublicRow, 'key' | 'label' | 'texts'> & { kind: 'tick' | 'level' | 'limit' }
 
 export function PlanComparisonTable({
@@ -49,7 +67,21 @@ export function PlanComparisonTable({
   const uid = useId()
   const [annual, setAnnual] = useState(false)
   const [query, setQuery] = useState('')
-  const [hideCommon, setHideCommon] = useState(false)
+
+  // The example shown in the search box cycles through features this table really lists, so it
+  // always suggests something a visitor can find. A spread of at most eight short names.
+  const suggestions = useMemo(() => {
+    const names = [...new Set(groups.flatMap((g) => g.rows.map((r) => r.label.trim())))].filter((n) => n.length > 0 && n.length <= 30)
+    const step = Math.max(1, Math.floor(names.length / 8))
+    return names.filter((_, i) => i % step === 0).slice(0, 8)
+  }, [groups])
+  const [suggestion, setSuggestion] = useState(0)
+  useEffect(() => {
+    if (suggestions.length < 2) return
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const id = window.setInterval(() => setSuggestion((i) => (i + 1) % suggestions.length), SUGGESTION_MS)
+    return () => window.clearInterval(id)
+  }, [suggestions.length])
 
   // Usage limits (branches, staff, resources) are values, not ticks: their own category, last.
   const limitRows = useMemo(
@@ -62,10 +94,9 @@ export function PlanComparisonTable({
     [plans],
   )
 
-  const shownGroups = useMemo(() => filterGroups(groups, plans, { query, hideCommon }), [groups, plans, query, hideCommon])
+  const shownGroups = useMemo(() => filterGroups(groups, { query }), [groups, query])
   const q = query.trim().toLowerCase()
   const shownLimits = limitRows.filter((r) => {
-    if (hideCommon && plans.length > 1 && r.cells.every((c) => c === r.cells[0])) return false
     return q === '' || 'usage limits'.includes(q) || r.label.toLowerCase().includes(q)
   })
   const sections = [
@@ -79,7 +110,6 @@ export function PlanComparisonTable({
   const [open, setOpen] = useState<Set<string>>(() => new Set(groups.slice(0, 1).map((g) => g.id)))
   const searching = q !== ''
   const isOpen = (id: string) => searching || open.has(id)
-  const allOpen = sections.length > 0 && sections.every((s) => isOpen(s.id))
   const toggle = (id: string) =>
     setOpen((cur) => {
       const next = new Set(cur)
@@ -90,15 +120,16 @@ export function PlanComparisonTable({
   const setAll = (on: boolean) => setOpen(on ? new Set([...groups.map((g) => g.id), LIMIT_GROUP_ID]) : new Set())
 
   const columns = plans.length
-  const minWidth = 200 + columns * 160
+  const minWidth = 240 + columns * 200
 
   const controls = (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-6">
+      {/* Billing period: label, the switch, and the saving as a small note beneath. */}
       <div>
         <p id={`${uid}-billing`} className="text-base font-semibold text-foreground">
           Billing period
         </p>
-        <div className="mt-2 flex items-center gap-3 text-sm">
+        <div className="mt-3 flex items-center gap-3 text-sm">
           <span className={cn('font-medium', !annual ? 'text-foreground' : 'text-muted-foreground')}>Monthly</span>
           <button
             type="button"
@@ -113,39 +144,50 @@ export function PlanComparisonTable({
           >
             <span className={cn('inline-block size-5 rounded-full bg-white shadow transition-transform', annual ? 'translate-x-6' : 'translate-x-1')} />
           </button>
-          <span className={cn('font-medium', annual ? 'text-primary' : 'text-muted-foreground')}>
-            Yearly
-            {maxSaving > 0 && <span className="ml-1.5 rounded-full bg-mint-bg px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-mint">Save {maxSaving}%</span>}
-          </span>
+          <span className={cn('font-medium', annual ? 'text-primary' : 'text-muted-foreground')}>Yearly</span>
         </div>
-      </div>
-
-      <div className="relative">
-        <Search size={15} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder='Search features like "invoicing"'
-          aria-label="Search features"
-          className="w-full rounded-lg border border-border-strong bg-background py-2.5 pl-9 pr-8 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring"
-        />
-        {query && (
-          <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground">
-            <X size={14} />
-          </button>
+        {maxSaving > 0 && (
+          <p className="mt-2.5 inline-flex items-center rounded-full bg-mint-bg px-2.5 py-1 text-[11px] font-bold text-mint">Save up to {maxSaving}% with yearly billing</p>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
-        <label className="inline-flex cursor-pointer items-center gap-2">
-          <input type="checkbox" checked={allOpen} onChange={(e) => setAll(e.target.checked)} className="size-4 accent-[var(--primary)]" />
-          Expand all
-        </label>
-        <label className="inline-flex cursor-pointer items-center gap-2">
-          <input type="checkbox" checked={hideCommon} onChange={(e) => setHideCommon(e.target.checked)} className="size-4 accent-[var(--primary)]" />
-          Hide common features
-        </label>
+      {/* Search, then the two expand controls as one tidy pair. */}
+      <div className="space-y-3">
+        <div className="relative">
+          <Search size={15} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search features"
+            placeholder={suggestions.length === 0 ? 'Search features' : undefined}
+            className="w-full rounded-lg border border-border-strong bg-background py-2.5 pl-9 pr-8 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring"
+          />
+          {/* The changing example. Decorative (the input has its own label) and gone once the visitor types. */}
+          {query === '' && suggestions.length > 0 && (
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 left-9 right-8 flex items-center overflow-hidden text-sm text-muted-foreground">
+              <span className="truncate">
+                Search features like{' '}
+                <span key={suggestion} className="mk-suggestion-swap inline-block font-medium text-foreground/70">
+                  “{suggestions[suggestion % suggestions.length]}”
+                </span>
+              </span>
+            </span>
+          )}
+          {query && (
+            <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground">
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setAll(true)} className="rounded-lg border border-border-strong bg-background px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-accent">
+            Expand all
+          </button>
+          <button type="button" onClick={() => setAll(false)} className="rounded-lg border border-border-strong bg-background px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-accent">
+            Collapse all
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -159,14 +201,14 @@ export function PlanComparisonTable({
         <table className="w-full border-collapse text-left" style={{ minWidth }}>
           <caption className="sr-only">Compare plans and the features each one includes</caption>
           <colgroup>
-            <col style={{ width: '28%' }} />
+            <col style={{ width: '30%' }} />
             {plans.map((p) => (
               <col key={p.id} />
             ))}
           </colgroup>
           <thead>
             <tr className="align-top">
-              <th scope="col" className="sticky left-0 z-10 hidden border-r border-border bg-card p-6 align-top md:table-cell">
+              <th scope="col" className="sticky left-0 z-10 hidden border-r border-border bg-card p-8 align-top md:table-cell">
                 {controls}
               </th>
               <th scope="col" className="sticky left-0 z-10 border-r border-border bg-card p-3 text-xs font-medium text-muted-foreground md:hidden">
@@ -180,19 +222,21 @@ export function PlanComparisonTable({
                 const popular = plan.id === popularId
                 const href = plan.ctaUrl ?? `/signup?plan=${plan.id}`
                 return (
-                  <th key={plan.id} scope="col" className={cn('border-l border-border px-4 py-6 text-center align-top font-normal sm:px-5', popular && 'bg-accent/40')}>
-                    <p className="text-xs font-bold uppercase tracking-[0.28em] text-primary">{plan.name}</p>
-                    {popular && <p className="mt-1.5 inline-block rounded-full bg-[#e3b565] px-2.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider text-[#34122a]">Most popular</p>}
-                    <p className="mt-3 text-3xl font-extrabold tracking-tight text-foreground tabular-nums sm:text-4xl">{whole(shown, plan.currency)}</p>
-                    <p className="mt-1 text-sm font-semibold text-foreground">per month{annual && yearly > 0 ? <span className="font-normal text-muted-foreground"> billed annually</span> : null}</p>
-                    <p className="mt-0.5 min-h-4 text-xs text-muted-foreground">
-                      {annual ? (yearly > 0 ? `${whole(yearly, plan.currency)} billed yearly` : '') : yearly > 0 ? `${whole(yearly / 12, plan.currency)}/mo billed annually` : ''}
+                  <th key={plan.id} scope="col" className={cn('border-l border-border px-5 py-7 text-center align-top font-normal sm:px-6', popular && 'bg-accent/40')}>
+                    <p className="font-mono text-[13px] font-semibold uppercase tracking-[0.28em] text-primary">{plan.name}</p>
+                    {popular && <p className="mt-2 inline-block rounded-full bg-[#e3b565] px-2.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider text-[#34122a]">Most popular</p>}
+                    <p className="mt-3 whitespace-nowrap text-[2.1rem] font-medium leading-none tracking-tight text-foreground tabular-nums">{whole(shown, plan.currency)}</p>
+                    <p className="mt-2.5 text-[15px] font-semibold text-foreground">
+                      per month<span className="font-normal text-muted-foreground"> billed {annual && yearly > 0 ? 'annually' : 'monthly'}</span>
                     </p>
-                    {plan.description?.trim() && <p className="mx-auto mt-3 line-clamp-4 max-w-[17rem] border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">{plan.description}</p>}
-                    <div className="mx-auto mt-4 max-w-[15rem]">
-                      <PlanCardButton label={plan.ctaLabel ?? 'Start free trial'} href={href} popular={popular} />
+                    <p className="mt-0.5 min-h-[1.25rem] text-[13px] text-muted-foreground">
+                      {annual ? (yearly > 0 ? `${whole(yearly, plan.currency)} billed yearly` : '') : yearly > 0 ? `or ${whole(yearly / 12, plan.currency)}/mo billed annually` : ''}
+                    </p>
+                    {plan.description?.trim() && <p className="mx-auto mt-4 line-clamp-4 max-w-[17.5rem] border-t border-border pt-4 text-[13px] leading-relaxed text-muted-foreground">{plan.description}</p>}
+                    <div className="mx-auto mt-5 max-w-[17.5rem]">
+                      <PlanCta label={plan.ctaLabel ?? 'Start free trial'} href={href} />
                     </div>
-                    {plan.trialDays > 0 && <p className="mt-2 text-xs text-muted-foreground">{plan.trialDays}-day free trial</p>}
+                    {plan.trialDays > 0 && <p className="mt-3 text-sm text-foreground/80">{plan.trialDays}-day free trial</p>}
                   </th>
                 )
               })}
@@ -228,18 +272,17 @@ export function PlanComparisonTable({
                         onClick={() => toggle(section.id)}
                         aria-expanded={expanded}
                         disabled={searching}
-                        className="flex w-full min-w-0 items-center gap-2.5 px-4 py-4 text-left text-base font-bold text-primary transition-colors hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent"
+                        className="flex w-full min-w-0 items-center gap-3 px-6 py-4 text-left text-base font-bold text-primary transition-colors hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent"
                       >
-                        <ChevronDown size={16} aria-hidden className={cn('shrink-0 transition-transform', !expanded && '-rotate-90')} />
+                        {expanded ? <Minus size={16} aria-hidden className="shrink-0" /> : <Plus size={16} aria-hidden className="shrink-0" />}
                         <span className="truncate">{section.title}</span>
-                        <span className="ml-1 shrink-0 rounded-full bg-background/70 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">{section.rows.length}</span>
                       </button>
                     </th>
                   </tr>
                   {expanded &&
                     section.rows.map((row) => (
                       <tr key={row.key} className="border-t border-border">
-                        <th scope="row" className="sticky left-0 z-[1] border-r border-border bg-card px-4 py-3.5 text-sm font-medium text-foreground">
+                        <th scope="row" className="sticky left-0 z-[1] border-r border-border bg-card px-6 py-4 text-sm font-medium text-foreground sm:text-[15px]">
                           {row.label}
                         </th>
                         {plans.map((plan) => {
@@ -253,9 +296,9 @@ export function PlanComparisonTable({
                             )
                           }
                           if (row.kind === 'level') {
-                            // The dashboard version (Basic … Executive) from the plan's real widget features,
-                            // or the administrator's own words for it on this plan.
-                            const level = cellText(row, plan) ?? levelFor(plan.entitlements)
+                            // A summary row (dashboard version, customer management level) from the plan's
+                            // real features, or the administrator's own words for it on this plan.
+                            const level = cellText(row, plan) ?? summaryText(row.key, plan.entitlements)
                             return (
                               <td key={plan.id} className={cn('border-l border-border px-3 py-3.5 text-center text-sm font-semibold', popular && 'bg-accent/20')}>
                                 {level ?? <Minus size={16} aria-hidden className="mx-auto text-muted-foreground/50" />}

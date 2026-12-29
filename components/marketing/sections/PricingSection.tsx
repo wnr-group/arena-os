@@ -34,7 +34,7 @@ export function PricingSection({ plans, addons = [], groups = [] }: { plans: Pub
 
   return (
     <section id="pricing" className="relative scroll-mt-16 overflow-hidden border-t border-border-strong bg-muted py-16 sm:py-20">
-      <div className="mx-auto max-w-[1160px] px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-8 max-w-5xl text-center">
           <Reveal>
             <span className="inline-flex items-center rounded-full border border-primary/30 bg-accent px-4 py-1.5 text-[11px] font-extrabold uppercase tracking-widest text-primary shadow-xs">

@@ -11,7 +11,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { saveComparisonLayout } from '@/lib/actions/plan-comparison'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
 import { cn } from '@/lib/utils/cn'
-import { DASHBOARD_LEVEL_KEY, LIMITS_OF_LAYOUT, displayName, getDisplayFeature, layoutProblem, type ComparisonLayout, type LayoutGroup, type LayoutItem } from '@/lib/platform/plans/comparison-layout'
+import { LIMITS_OF_LAYOUT, isSummaryKey, displayName, getDisplayFeature, layoutProblem, type ComparisonLayout, type LayoutGroup, type LayoutItem } from '@/lib/platform/plans/comparison-layout'
 import type { AdminComparison } from '@/lib/platform/plans/comparison'
 
 /**
@@ -326,8 +326,8 @@ function ItemRow({
             <p className="mt-0.5 text-xs text-muted-foreground">{getDisplayFeature(item.featureKey)!.description}</p>
           )}
           <p className="mt-1.5 text-xs text-muted-foreground">
-            {item.featureKey === DASHBOARD_LEVEL_KEY
-              ? 'Type what each plan should read here instead of its version name. Blank keeps the version name.'
+            {isSummaryKey(item.featureKey)
+              ? 'Type what each plan should read here instead of the automatic wording. Blank keeps it.'
               : 'Type what each plan gets from this feature, in place of the tick. Only plans that include it show the words; the others still show “not included”. Blank keeps the tick.'}
           </p>
           <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -338,7 +338,7 @@ function ItemRow({
                   className={cn(input, 'mt-0.5 py-1.5')}
                   maxLength={LIMITS_OF_LAYOUT.textMax}
                   value={item.texts?.[p.id] ?? ''}
-                  placeholder={item.featureKey === DASHBOARD_LEVEL_KEY ? 'Version name' : 'Tick'}
+                  placeholder={isSummaryKey(item.featureKey) ? 'Automatic' : 'Tick'}
                   onChange={(e) => onTexts({ ...(item.texts ?? {}), [p.id]: e.target.value })}
                 />
               </label>

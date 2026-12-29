@@ -312,6 +312,24 @@ body {
   }
 }
 
+/* Pricing search: the example in the box ("kitchen management", "payroll" …) swaps
+ * with a short rise-and-fade. Decorative, so it is off for reduced-motion users. */
+@media (prefers-reduced-motion: no-preference) {
+  .mk-suggestion-swap {
+    animation: mkSuggestionSwap 0.45s ease-out both;
+  }
+}
+@keyframes mkSuggestionSwap {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* Page entrance — content fades up a few pixels when a route (or its
  * skeleton) mounts, so tab switches feel continuous instead of a hard swap. */
 @media (prefers-reduced-motion: no-preference) {

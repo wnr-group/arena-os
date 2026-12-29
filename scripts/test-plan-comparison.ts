@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict'
 import {
+  CUSTOMER_LEVEL_KEY,
   DASHBOARD_LEVEL_KEY,
   cellText,
   LIMITS_OF_LAYOUT,
   defaultLayout,
   displayableFeatures,
   filterGroups,
-  isCommonRow,
   levelFor,
   levelIdFor,
   layoutProblem,
   placeUnassigned,
   planHas,
+  summaryText,
   publicGroups,
   rowLabel,
   unassignedFeatures,
@@ -19,11 +20,12 @@ import {
 } from '../lib/platform/plans/comparison-layout'
 import { FEATURES, RETIRED_FEATURE_KEYS } from '../lib/platform/features/registry'
 import { OVERVIEW_PRESETS } from '../lib/dashboard/widgets'
+import { customerLevelFor } from '../lib/customers/features'
 
 /**
  * The pricing comparison's layout is presentation. These tests pin both halves of
  * that: the layout rules work (categories, labels, order, visibility, search,
- * "hide common"), and nothing a layout can say changes who gets a tick.
+ * search), and nothing a layout can say changes who gets a tick.
  */
 
 const ent = (...keys: string[]) => Object.fromEntries(keys.map((k) => [k, true]))
@@ -117,12 +119,7 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
   assert.equal(cellText(levelRow, p3), null, 'a plan with no text shows its version name')
   assert.equal(cellText(levelRow, { id: P1, entitlements: {} }), null, 'a plan with no dashboard shows nothing, whatever text is stored')
   assert.equal(levelIdFor(p1.entitlements), 'basic', 'the text did not change the version')
-  // "Hide common features" treats it as common only when every plan has the same version.
   const biz = Object.fromEntries(presets[1].keys.map((k) => [k, true]))
-  const adv = Object.fromEntries(presets[2].keys.map((k) => [k, true]))
-  assert.equal(isCommonRow([{ entitlements: biz }, { entitlements: biz }], DASHBOARD_LEVEL_KEY), true)
-  assert.equal(isCommonRow([{ id: P1, entitlements: biz }, { id: P2, entitlements: biz }], DASHBOARD_LEVEL_KEY, { [P1]: 'A' }), false, 'same version but different words is not common')
-  assert.equal(isCommonRow([{ entitlements: biz }, { entitlements: adv }], DASHBOARD_LEVEL_KEY), false)
   // A new feature of the dashboard module is still placed for review, including the level row.
   const missingLevel = clone(base)
   for (const g of missingLevel) g.items = g.items.filter((i) => i.featureKey !== DASHBOARD_LEVEL_KEY)
@@ -153,16 +150,8 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
   assert.equal(planHas(withoutFeature.entitlements, a.key), false, 'and the text did not grant anything')
   assert.equal(planHas(withFeature.entitlements, a.key), true)
 
-  // Words make a row informative even when every plan has the feature.
-  const both = [{ id: P1, entitlements: ent(a.key) }, { id: P2, entitlements: ent(a.key) }]
-  assert.equal(isCommonRow(both, a.key), true, 'plain ticks everywhere are common')
-  assert.equal(isCommonRow(both, a.key, rows[0].texts), false, 'different words are not')
-  assert.equal(isCommonRow(both, a.key, { [P1]: 'Same', [P2]: 'Same' }), true, 'identical words are')
-  const bothWithPlain = both.map((p) => ({ ...p, entitlements: ent(a.key, b.key) }))
-  const hidden = filterGroups(publicGroups(layout), bothWithPlain, { query: '', hideCommon: true }).flatMap((g) => g.rows.map((r) => r.label))
-  assert.deepEqual(hidden, ['Sales summary'], 'the plain ticked row is hidden, the one with different words stays')
   // Search finds the words too.
-  assert.deepEqual(filterGroups(publicGroups(layout), both, { query: 'weekly', hideCommon: false }).flatMap((g) => g.rows.map((r) => r.label)), ['Sales summary'])
+  assert.deepEqual(filterGroups(publicGroups(layout), { query: 'weekly' }).flatMap((g) => g.rows.map((r) => r.label)), ['Sales summary'])
   // The dashboard row takes custom text too (it replaces the version name).
   const lvl = publicGroups([{ id: 'x', title: 'D', active: true, items: [{ id: 'l', featureKey: DASHBOARD_LEVEL_KEY, label: null, active: true, texts: { [P1]: 'nope' } }] }])[0].rows[0]
   assert.deepEqual(lvl.texts, { [P1]: 'nope' })
@@ -171,6 +160,49 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
   long[0].items[0].texts = { [P1]: 'z'.repeat(LIMITS_OF_LAYOUT.textMax + 1) }
   assert.match(layoutProblem(long)!, /cell text/)
   assert.equal(layoutProblem(layout), null)
+}
+
+// ── Customer Management is one row: Basic list / Full CRM / Full CRM + Loyalty ──
+{
+  const d = defaultLayout()
+  const keys = d.flatMap((g) => g.items.map((i) => i.featureKey))
+  assert.equal(keys.filter((k) => k === CUSTOMER_LEVEL_KEY).length, 1, 'exactly one customer row')
+  assert.ok(!keys.some((k) => k.startsWith('customers.') && k !== CUSTOMER_LEVEL_KEY), 'the three customer features are not listed one by one')
+  assert.ok(FEATURES.filter((f) => f.key.startsWith('customers.')).length === 3, 'they still exist as plan features')
+  for (const k of ['customers.basic_list', 'customers.crm', 'customers.loyalty']) {
+    const l = clone(d)
+    l[0].items.push({ id: 'w', featureKey: k, label: null, active: true })
+    assert.match(layoutProblem(l)!, /no longer in the catalogue/, `${k} cannot be put on the page by hand`)
+  }
+  assert.equal(publicGroups(d).flatMap((g) => g.rows).find((r) => r.key === CUSTOMER_LEVEL_KEY)!.kind, 'level')
+
+  // Every combination of the three features reads as one phrase.
+  const expected: Record<string, string | null> = {
+    '': null,
+    list: 'Basic list',
+    crm: 'Full CRM', // CRM needs the list in a real plan, but the wording does not depend on it
+    'list+crm': 'Full CRM',
+    loyalty: 'Loyalty only',
+    'list+loyalty': 'Basic list + Loyalty',
+    'crm+loyalty': 'Full CRM + Loyalty',
+    'list+crm+loyalty': 'Full CRM + Loyalty',
+  }
+  const keyOf: Record<string, string> = { list: 'customers.basic_list', crm: 'customers.crm', loyalty: 'customers.loyalty' }
+  for (const [combo, text] of Object.entries(expected)) {
+    const granted = combo === '' ? [] : combo.split('+').map((c) => keyOf[c])
+    const e = ent(...granted)
+    assert.equal(customerLevelFor((k) => planHas(e, k)), text, `combination “${combo || 'none'}”`)
+    assert.equal(summaryText(CUSTOMER_LEVEL_KEY, e), text)
+  }
+  // Custom words replace it only where the plan has something to describe.
+  const P1 = '11111111-1111-4111-8111-111111111111'
+  const row = { key: CUSTOMER_LEVEL_KEY, texts: { [P1]: 'Customer book' } }
+  assert.equal(cellText(row, { id: P1, entitlements: ent('customers.basic_list') }), 'Customer book')
+  assert.equal(cellText(row, { id: P1, entitlements: {} }), null)
+  // A new feature of this module still gets placed for review, including this row.
+  const without = clone(d)
+  for (const g of without) g.items = g.items.filter((i) => i.featureKey !== CUSTOMER_LEVEL_KEY)
+  assert.deepEqual(placeUnassigned(without).added, [CUSTOMER_LEVEL_KEY])
 }
 
 // ── renaming is display only ─────────────────────────────────────────────────
@@ -267,7 +299,7 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
   assert.deepEqual(base, frozen)
 }
 
-// ── "hide common features" and search ────────────────────────────────────────
+// ── search ───────────────────────────────────────────────────────────────────
 {
   const [a, b, c] = displayableFeatures()
   const layout: ComparisonLayout = [
@@ -279,22 +311,14 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
     { id: '2', title: 'Invoicing suite', active: true, items: [{ id: 'i4', featureKey: displayableFeatures()[3].key, label: 'Eway bills', active: true }] },
   ]
   const groups = publicGroups(layout)
-  const plans = [{ entitlements: ent(a.key) }, { entitlements: ent(a.key, b.key) }]
-  assert.equal(isCommonRow(plans, a.key), true)
-  assert.equal(isCommonRow(plans, b.key), false)
-  assert.equal(isCommonRow(plans, c.key), false, 'a feature NO plan has is not "common"')
-  assert.equal(isCommonRow([plans[0]], a.key), false, 'one plan has nothing to compare with')
-
-  const rows = (q: string, hide: boolean) => filterGroups(groups, plans, { query: q, hideCommon: hide }).flatMap((g) => g.rows.map((r) => r.label))
-  assert.deepEqual(rows('', false), ['Everyone gets this', 'Only premium', 'Nobody gets this', 'Eway bills'])
-  assert.deepEqual(rows('', true), ['Only premium', 'Nobody gets this', 'Eway bills'], 'rows every plan has are hidden')
-  assert.deepEqual(rows('premium', false), ['Only premium'])
-  assert.deepEqual(rows('PREMIUM', false), ['Only premium'], 'search ignores case')
-  assert.deepEqual(rows('invoicing', false), ['Eway bills'], 'a category-name match keeps all its rows')
-  assert.deepEqual(rows('operations', false), ['Everyone gets this', 'Only premium', 'Nobody gets this'])
-  assert.deepEqual(rows('everyone', true), [], 'search and hide-common combine')
-  assert.deepEqual(filterGroups(groups, plans, { query: 'zzz', hideCommon: false }), [])
-  assert.deepEqual(filterGroups(groups, plans, { query: '  ', hideCommon: false }).map((g) => g.title), ['Operations', 'Invoicing suite'], 'a blank search shows everything')
+  const rows = (q: string) => filterGroups(groups, { query: q }).flatMap((g) => g.rows.map((r) => r.label))
+  assert.deepEqual(rows(''), ['Everyone gets this', 'Only premium', 'Nobody gets this', 'Eway bills'])
+  assert.deepEqual(rows('premium'), ['Only premium'])
+  assert.deepEqual(rows('PREMIUM'), ['Only premium'], 'search ignores case')
+  assert.deepEqual(rows('invoicing'), ['Eway bills'], 'a category-name match keeps all its rows')
+  assert.deepEqual(rows('operations'), ['Everyone gets this', 'Only premium', 'Nobody gets this'])
+  assert.deepEqual(filterGroups(groups, { query: 'zzz' }), [])
+  assert.deepEqual(filterGroups(groups, { query: '  ' }).map((g) => g.title), ['Operations', 'Invoicing suite'], 'a blank search shows everything')
 }
 
 console.log('pricing comparison layout is presentation only')
