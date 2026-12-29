@@ -12,7 +12,7 @@ import { dayRangeError, horizonMessage, horizonNow, isDateWithinHorizon } from '
 import { maxAdvanceDaysOrDefault, slotStepOrDefault } from '@/lib/booking/settings-server'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { resolveDayRate } from '@/lib/booking/rate'
-import { loadWeekendDays } from '@/lib/settings/business-profile'
+import { loadWeekendDays } from '@/lib/settings/weekend-days'
 
 const input = z.object({
   branchId: z.string().uuid(),

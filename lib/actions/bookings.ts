@@ -49,7 +49,7 @@ import {
 import { BillingError } from '@/lib/billing/invoice'
 import { ReservationConflictError, assertCanOverride } from '@/lib/reservations/guard'
 import { seatReservationCore } from '@/lib/reservations/service'
-import { loadWeekendDays } from '@/lib/settings/business-profile'
+import { loadWeekendDays } from '@/lib/settings/weekend-days'
 import { cancelOpenOrdersForBooking } from '@/lib/orders/service'
 import { isValidPhone } from '@/lib/customers/phone'
 import { findCustomerByRawPhone } from '@/lib/customers/service'
