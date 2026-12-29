@@ -12,6 +12,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { z } from 'zod'
 import type * as schema from '@/db/schema'
 import { branches, businessProfiles, taxRates, tenants } from '@/db/schema'
+import { WEEKDAY_WEEKEND_KEY } from '@/lib/platform/features/registry'
 import type { ServiceChargeConfig } from '@/lib/billing/pricing'
 import {
   normalizeWhatsappGroupUrl,
@@ -183,6 +184,24 @@ export const DEFAULT_WEEKEND_DAYS = [0, 6]
  * loadInvoicePrefix below.
  */
 export async function loadWeekendDays(tx: Db, tenantId: string): Promise<number[]> {
+  // Plan feature `pricing.weekday_weekend`. This is the ONE place every pricing
+  // path (public availability, booking, walk-ins, reschedule, the wizards) learns
+  // which days are weekend, so a plan without the feature prices every day at the
+  // weekday rate — exactly as before weekend pricing existed — and an empty list
+  // is already how "no weekend days" is expressed. Stored rates and days are left
+  // untouched, so they apply again as soon as the plan includes the feature.
+  // Read on the owner connection: a public booking page has no staff session
+  // that RLS would let see the subscription. `tenantId` is always the resolved
+  // tenant of the request, never client input.
+  // Imported lazily: this module is also reachable from client bundles, and the
+  // guard is server-only.
+  const { hasPublicEntitlement } = await import('@/lib/platform/entitlement-guard')
+  if (!(await hasPublicEntitlement(tenantId, WEEKDAY_WEEKEND_KEY))) return []
+  return loadStoredWeekendDays(tx, tenantId)
+}
+
+/** The configured weekend days regardless of plan — for the settings screen only. */
+export async function loadStoredWeekendDays(tx: Db, tenantId: string): Promise<number[]> {
   const [row] = await tx
     .select({ weekendDays: businessProfiles.weekendDays })
     .from(businessProfiles)

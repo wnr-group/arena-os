@@ -92,6 +92,16 @@ Enforcement, per report: the tab and sidebar entry are hidden (the Reports entry
 
 **Compatibility:** 0201 gives every plan (and the universal list) the matching new keys wherever it held `module.reports` (six reports), `module.events` (`reports.events`) or `module.expenses` (`module.other_income`), so nobody loses access. The legacy `module.reports` rows stay in place, unread (`RETIRED_FEATURE_KEYS`), so rolling the code back needs no data restore.
 
+### Weekday / weekend pricing (`pricing.weekday_weekend`, migration 0202)
+
+Listed under a **Pricing** group in the plan editor next to Pricing & offers. With the feature: managers set a weekend rate per resource type (and an extra-player weekend rate) and choose the weekend days. Without it:
+
+* the weekend-days form and the weekend-rate inputs are hidden (a note links to the plans page), and `upsertResourceType` / `saveWeekendDays` refuse with an `EntitlementError`;
+* pricing falls back to the weekday rate on every day. This is enforced once, in `loadWeekendDays` (`lib/settings/business-profile.ts`), which every pricing path (public availability, bookings, walk-ins, the wizards) calls; it returns no weekend days when the plan lacks the feature, so there is no per-call-site check to forget;
+* nothing is deleted or overwritten: editing a type on such a plan leaves its stored weekend rates alone, and they apply again once the plan includes the feature.
+
+0202 writes the key onto the entry tier and off-ladder plans, so every plan that had weekend pricing keeps it; existing bookings keep the rate frozen on their slots.
+
 ## 5. Super Admin
 
 * `/admin/plans` — tier ladder (reorder with arrows), live subscriber count, effective feature count, comparison matrix of what each plan really includes, Razorpay linking.

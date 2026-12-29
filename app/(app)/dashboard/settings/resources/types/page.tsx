@@ -11,6 +11,9 @@ import { findScopeDefaultTaxRate } from '@/lib/tax-rates/resolve'
 import { getBusinessProfile } from '@/lib/settings/business'
 import { DEFAULT_WEEKEND_DAYS } from '@/lib/settings/business-profile'
 import { ResourceTypesManager } from '@/components/settings/ResourceTypesManager'
+import Link from 'next/link'
+import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { upgradeHref, WEEKDAY_WEEKEND_KEY } from '@/lib/platform/features/registry'
 import { WeekendDaysForm } from '@/components/settings/WeekendDaysForm'
 import type { HolidayRateRow } from '@/components/settings/HolidayRatesModal'
 import type { ResourceAddonRow } from '@/components/settings/ResourceAddonsModal'
@@ -71,6 +74,7 @@ export default async function ResourceTypesPage() {
   // already hides every rate field for one), so the tenant-wide days
   // selector is hidden right alongside them.
   const isRestaurant = ctx.tenant.industry === 'restaurant'
+  const weekendPricing = await hasEntitlement(ctx, WEEKDAY_WEEKEND_KEY)
 
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
@@ -79,10 +83,20 @@ export default async function ResourceTypesPage() {
       />
       {!isRestaurant && (
         <div className="mt-5">
-          <WeekendDaysForm initialDays={businessProfile?.weekendDays ?? DEFAULT_WEEKEND_DAYS} />
+          {weekendPricing ? (
+            <WeekendDaysForm initialDays={businessProfile?.weekendDays ?? DEFAULT_WEEKEND_DAYS} />
+          ) : (
+            <p className="rounded-xl border border-dashed bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+              Weekday / weekend pricing is not included in your plan, so every day is charged the same rate.{' '}
+              <Link href={upgradeHref(WEEKDAY_WEEKEND_KEY)} className="font-medium text-primary underline">
+                See plans
+              </Link>
+            </p>
+          )}
         </div>
       )}
       <ResourceTypesManager
+        weekendPricing={weekendPricing}
         currency={ctx.tenant.currency}
         industry={ctx.tenant.industry}
         taxRates={taxRates.map((t) => ({ id: t.id, name: t.name, percent: t.percent, appliesTo: t.appliesTo }))}

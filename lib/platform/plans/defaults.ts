@@ -78,6 +78,8 @@ const ENTRY_SIDEBAR_MODULES = [
   // One feature per report, and Other income apart from Expenses (migration 0201).
   'reports.revenue_bookings', 'reports.food_memberships', 'reports.restaurant', 'reports.profit_loss',
   'reports.employees', 'reports.payroll_cost',
+  // Weekday / weekend pricing (migration 0202): on wherever it was available before.
+  'pricing.weekday_weekend',
 ] as const
 
 export const DEFAULT_PLANS: readonly PlanSeed[] = [

@@ -54,7 +54,10 @@ export const FEATURE_MODULES: readonly FeatureModule[] = [
   { id: 'configuration', label: 'Configuration', description: 'Pricing, hours, memberships, events, payments and messaging.' },
 ]
 
-export type FeatureGroupId = 'reports'
+/** Weekday / weekend pricing: the feature the weekend rate and weekend-day settings need. */
+export const WEEKDAY_WEEKEND_KEY = 'pricing.weekday_weekend'
+
+export type FeatureGroupId = 'reports' | 'pricing'
 
 /**
  * A parent heading for related features. It is NOT an entitlement: it grants
@@ -62,6 +65,7 @@ export type FeatureGroupId = 'reports'
  * step with its children. Add a feature to a group with `group: '<id>'`.
  */
 export const FEATURE_GROUPS: readonly { id: FeatureGroupId; label: string; description: string }[] = [
+  { id: 'pricing', label: 'Pricing', description: 'What the business can set up to price its bookings.' },
   { id: 'reports', label: 'Reports', description: 'Each report is its own feature; include any combination.' },
 ]
 
@@ -142,7 +146,8 @@ export const FEATURES: readonly FeatureDef[] = [
   { key: 'module.google_reviews', label: 'Google Reviews', description: 'Connect the venue’s Google Business Profile and show its reviews on the website.', module: 'website', inPage: true },
 
   // ── Configuration ─────────────────────────────────────────────────────────
-  { key: 'module.pricing_offers', label: 'Pricing & offers', description: 'Tax rates, happy hours, promo codes and loyalty.', module: 'configuration' },
+  { key: 'module.pricing_offers', label: 'Pricing & offers', shortLabel: 'Pricing & offers', description: 'Tax rates, happy hours, promo codes and loyalty.', module: 'configuration', group: 'pricing' },
+  { key: WEEKDAY_WEEKEND_KEY, label: 'Weekday / weekend pricing', shortLabel: 'Weekday / weekend pricing', description: 'Charge a different hourly rate on weekends, on the days the business chooses.', module: 'configuration', group: 'pricing', inPage: true },
   { key: 'module.working_hours', label: 'Working hours', description: 'Opening hours and holidays.', module: 'configuration' },
   { key: 'module.memberships', label: 'Memberships', description: 'Sell membership plans with benefits to regular customers.', module: 'configuration' },
   { key: 'module.events', label: 'Events', description: 'Create events, take registrations and run brackets.', module: 'configuration' },

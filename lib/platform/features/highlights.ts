@@ -48,6 +48,7 @@ const ALIASES: Record<string, string[]> = {
   'module.inventory': ['inventory', 'stock'],
   'module.website': ['website'],
   'module.google_reviews': ['google review'],
+  'pricing.weekday_weekend': ['weekend pricing', 'weekend rate', 'weekday pricing', 'weekday / weekend'],
   'module.pricing_offers': ['happy hour', 'promo', 'loyalty', 'weekend pricing', 'tax rate', 'offers'],
   'module.working_hours': ['working hours', 'opening hours'],
   'module.memberships': ['membership', 'prepaid'],

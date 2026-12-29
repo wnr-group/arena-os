@@ -47,6 +47,7 @@ export async function entitleTenant(db: Queryable, tenantId: string): Promise<vo
     ['reports.payroll_cost', 'true'],
     ['reports.events', 'true'],
     ['module.other_income', 'true'],
+    ['pricing.weekday_weekend', 'true'],
     ['module.events', 'true'],
     ['module.kitchen_display', 'true'],
     ['module.printing', 'true'],

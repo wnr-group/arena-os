@@ -132,6 +132,23 @@ import { FEATURE_MODULES, getFeature } from '../lib/platform/features/registry'
   console.log('registry mirrors the sidebar')
 }
 
+// ── pricing: weekday/weekend pricing is its own selectable feature ─────────
+import { WEEKDAY_WEEKEND_KEY } from '../lib/platform/features/registry'
+{
+  const f = getFeature(WEEKDAY_WEEKEND_KEY)
+  assert.equal(WEEKDAY_WEEKEND_KEY, 'pricing.weekday_weekend')
+  assert.ok(f && f.group === 'pricing' && f.inPage, 'listed under Pricing, as an in-page capability')
+  assert.deepEqual(requiredKeys(WEEKDAY_WEEKEND_KEY), [], 'independent of every other feature')
+  assert.ok(featuresInGroup('pricing').some((x) => x.key === 'module.pricing_offers'), 'Pricing group holds both pricing features')
+  // Independent per plan, and inherited like any module.
+  const withIt = plan('p-w', 1, { [WEEKDAY_WEEKEND_KEY]: true })
+  const without = plan('p-n', 2, { 'module.expenses': true })
+  assert.ok(grantedModules(eff(withIt).entitlements).has(WEEKDAY_WEEKEND_KEY))
+  assert.ok(!grantedModules(eff(plan('p-x', 1, {})).entitlements).has(WEEKDAY_WEEKEND_KEY))
+  assert.ok(grantedModules(eff(without, [], [withIt]).entitlements).has(WEEKDAY_WEEKEND_KEY), 'a higher tier inherits it')
+  console.log('weekday/weekend pricing is a standalone feature')
+}
+
 // ── reports: one independent feature per report page ────────────────────────
 import { REPORT_PAGES, REPORT_KEYS } from '../lib/reports/catalogue'
 import { featuresInGroup, RETIRED_FEATURE_KEYS } from '../lib/platform/features/registry'

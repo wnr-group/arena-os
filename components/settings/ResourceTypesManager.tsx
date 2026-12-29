@@ -110,7 +110,10 @@ export function ResourceTypesManager({
   ratesByType,
   branches,
   addonsByType,
+  weekendPricing,
 }: {
+  /** Plan feature pricing.weekday_weekend. Off: the weekend-rate inputs are not shown and nothing weekend is sent. */
+  weekendPricing: boolean
   currency: string
   types: TypeRow[]
   taxRates: TaxRateRow[]
@@ -241,7 +244,7 @@ export function ResourceTypesManager({
                   {!isRestaurant && (
                     <td className="px-4 py-3 text-muted-foreground">
                       {formatMoney(row.hourlyRate, currency)}/{row.pricingMode === 'per_head' ? 'player/hr' : 'hr'}
-                      {row.weekendRate && (
+                      {weekendPricing && row.weekendRate && (
                         <p className="text-xs">
                           {formatMoney(row.weekendRate, currency)}/{row.pricingMode === 'per_head' ? 'player/hr' : 'hr'}{' '}
                           weekend
@@ -313,6 +316,7 @@ export function ResourceTypesManager({
 
       {modal && (
         <TypeModal
+          weekendPricing={weekendPricing}
           row={modal.mode === 'edit' ? modal.row : undefined}
           currency={currency}
           industry={industry}
@@ -414,6 +418,7 @@ function TypeCardBody({
 }
 
 function TypeModal({
+  weekendPricing,
   row,
   currency,
   industry,
@@ -423,6 +428,7 @@ function TypeModal({
   run,
   onClose,
 }: {
+  weekendPricing: boolean
   row?: TypeRow
   currency: string
   industry: string
@@ -442,7 +448,7 @@ function TypeModal({
   const [name, setName] = useState(row?.name ?? '')
   const [description, setDescription] = useState(row?.description ?? '')
   const [rate, setRate] = useState(row?.hourlyRate ?? '')
-  const [weekendRate, setWeekendRate] = useState(row?.weekendRate ?? '')
+  const [weekendRate, setWeekendRate] = useState(weekendPricing ? (row?.weekendRate ?? '') : '')
   const [buffer, setBuffer] = useState(String(row?.bufferMinutes ?? 0))
   const [capacity, setCapacity] = useState(row?.capacity ? String(row.capacity) : '')
   const [color, setColor] = useState(row?.color ?? '')
@@ -457,7 +463,7 @@ function TypeModal({
   const [minPlayers, setMinPlayers] = useState(String(row?.minPlayers ?? 1))
   const [includedPlayers, setIncludedPlayers] = useState(String(row?.includedPlayers ?? 1))
   const [extraPlayerRate, setExtraPlayerRate] = useState(row?.extraPlayerRate ?? '')
-  const [extraPlayerWeekendRate, setExtraPlayerWeekendRate] = useState(row?.extraPlayerWeekendRate ?? '')
+  const [extraPlayerWeekendRate, setExtraPlayerWeekendRate] = useState(weekendPricing ? (row?.extraPlayerWeekendRate ?? '') : '')
   // Board extra-player pricing: gaming_cafe + per-station types only. Hiding
   // is a convenience — upsertResourceType re-validates both.
   const showSurcharge = industry === 'gaming_cafe' && pricingMode === 'per_resource'
@@ -791,6 +797,7 @@ function TypeModal({
                       />
                       {submitted && errors.rate && <p className={errorText}>{errors.rate}</p>}
                     </div>
+                    {weekendPricing && (
                     <div>
                       <label className={fieldLabel}>Weekend rate (optional)</label>
                       <MoneyInput
@@ -802,12 +809,19 @@ function TypeModal({
                       />
                       {submitted && errors.weekendRate && <p className={errorText}>{errors.weekendRate}</p>}
                     </div>
+                    )}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Weekend rate applies on the days set under{' '}
-                    <span className="font-medium text-foreground">Weekend days</span> above, tenant-wide. A
-                    station&apos;s own rate override (Resources page) only changes the weekday rate.
-                  </p>
+                  {weekendPricing ? (
+                    <p className="text-xs text-muted-foreground">
+                      Weekend rate applies on the days set under{' '}
+                      <span className="font-medium text-foreground">Weekend days</span> above, tenant-wide. A
+                      station&apos;s own rate override (Resources page) only changes the weekday rate.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Weekday / weekend pricing is not included in your plan, so every day is charged this rate.
+                    </p>
+                  )}
 
                   {showSurcharge && (
                     <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/[0.03] p-3.5">
@@ -843,6 +857,7 @@ function TypeModal({
                           />
                           {submitted && errors.extraPlayerRate && <p className={errorText}>{errors.extraPlayerRate}</p>}
                         </div>
+                        {weekendPricing && (
                         <div>
                           <label className={fieldLabel}>Extra player / hr (weekend)</label>
                           <MoneyInput
@@ -856,6 +871,7 @@ function TypeModal({
                             <p className={errorText}>{errors.extraPlayerWeekendRate}</p>
                           )}
                         </div>
+                        )}
                       </div>
                       <p className="text-xs text-muted-foreground">
                         Only affects new bookings — bookings already made keep what they were charged.

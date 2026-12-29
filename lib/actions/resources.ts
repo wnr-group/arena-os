@@ -17,7 +17,8 @@ import {
   businessProfiles,
 } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
-import { EntitlementError, checkLimitIn, requireEntitlement } from '@/lib/platform/entitlement-guard'
+import { WEEKDAY_WEEKEND_KEY } from '@/lib/platform/features/registry'
+import { EntitlementError, checkLimitIn, hasEntitlement, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { countResources, lockTenantUsage } from '@/lib/platform/usage'
 import { uploadImage, deleteImage, validateUpload, sniffImageMime, IMAGE_POLICY } from '@/lib/storage/s3'
 import { MAX_SETUP_IMAGES } from '@/lib/booking/setup-images'
@@ -129,6 +130,13 @@ export async function upsertResourceType(input: z.input<typeof resourceTypeInput
     const ctx = await requireManager()
       await requireEntitlement(ctx, 'module.resources')
     const v = resourceTypeInput.parse(input)
+    // Weekday / weekend pricing is a plan feature. Without it the weekend rates
+    // cannot be set or changed; the stored ones are left exactly as they are.
+    const weekendPricing = await hasEntitlement(ctx, WEEKDAY_WEEKEND_KEY)
+    const weekendIncoming = (v.weekendRate ?? null) !== null || (v.extraPlayerWeekendRate ?? null) !== null
+    if (!weekendPricing && weekendIncoming) {
+      throw new EntitlementError('Weekday / weekend pricing is not included in your plan. Upgrade your plan to enable it.', WEEKDAY_WEEKEND_KEY)
+    }
     const newImageUrl = v.imageUrl || null
     let oldImageUrl: string | null = null
     await withUser(ctx.user.id, async (tx) => {
@@ -186,6 +194,11 @@ export async function upsertResourceType(input: z.input<typeof resourceTypeInput
             ? v.extraPlayerWeekendRate.toFixed(2)
             : null,
       }
+      // Not entitled: never write the weekend columns (an edit must not wipe
+      // rates the business configured while its plan included the feature).
+      const { weekendRate: _wr, extraPlayerWeekendRate: _ew, ...withoutWeekend } = values
+      void _wr
+      void _ew
       if (v.id) {
         const [existing] = await tx
           .select({ imageUrl: resourceTypes.imageUrl })
@@ -195,7 +208,7 @@ export async function upsertResourceType(input: z.input<typeof resourceTypeInput
         if (existing && existing.imageUrl !== newImageUrl) oldImageUrl = existing.imageUrl
         await tx
           .update(resourceTypes)
-          .set(values)
+          .set(weekendPricing ? values : withoutWeekend)
           .where(and(eq(resourceTypes.id, v.id), eq(resourceTypes.tenantId, ctx.tenant.id)))
       } else {
         await tx.insert(resourceTypes).values(values)
@@ -883,6 +896,7 @@ export async function saveWeekendDays(input: number[]): Promise<Result> {
   try {
     const ctx = await requireManager()
       await requireEntitlement(ctx, 'module.resources')
+    await requireEntitlement(ctx, WEEKDAY_WEEKEND_KEY)
     const days = [...new Set(weekendDaysInput.parse(input))].sort((a, b) => a - b)
     await withUser(ctx.user.id, (tx) =>
       tx
