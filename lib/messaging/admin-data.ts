@@ -1,5 +1,5 @@
 import 'server-only'
-import { desc, eq, sql } from 'drizzle-orm'
+import { count, desc, eq, sql } from 'drizzle-orm'
 import { ownerDb } from '@/db'
 import { messagingCreditLedger, messagingSettings, tenants } from '@/db/schema'
 import { requirePlatformAdmin } from '@/lib/platform/guard'
@@ -43,7 +43,13 @@ export function resolveUsageRange(from?: string, to?: string): UsageRange {
   return start <= end ? { from: start, to: end } : { from: end, to: start }
 }
 
-export async function getTenantMessaging(tenantId: string, range: UsageRange) {
+export const LEDGER_PAGE_SIZE = 10
+
+export async function getTenantMessaging(
+  tenantId: string,
+  range: UsageRange,
+  ledgerPaging: { page: number; pageSize: number } = { page: 1, pageSize: LEDGER_PAGE_SIZE },
+) {
   await requirePlatformAdmin()
 
   const [tenant] = await ownerDb
@@ -60,12 +66,18 @@ export async function getTenantMessaging(tenantId: string, range: UsageRange) {
     .limit(1)
   if (!settings) return null
 
+  const [{ n: ledgerTotal }] = await ownerDb
+    .select({ n: count() })
+    .from(messagingCreditLedger)
+    .where(eq(messagingCreditLedger.tenantId, tenantId))
+  const ledgerPage = Math.min(ledgerPaging.page, Math.max(1, Math.ceil(ledgerTotal / ledgerPaging.pageSize)))
   const ledger = await ownerDb
     .select()
     .from(messagingCreditLedger)
     .where(eq(messagingCreditLedger.tenantId, tenantId))
-    .orderBy(desc(messagingCreditLedger.createdAt))
-    .limit(100)
+    .orderBy(desc(messagingCreditLedger.createdAt), desc(messagingCreditLedger.id))
+    .limit(ledgerPaging.pageSize)
+    .offset((ledgerPage - 1) * ledgerPaging.pageSize)
 
   // Calendar days in the business's own timezone, both ends inclusive.
   const usage = await ownerDb.execute<{ status: string; n: number; credits: number }>(sql`
@@ -79,6 +91,8 @@ export async function getTenantMessaging(tenantId: string, range: UsageRange) {
   return {
     settings,
     ledger,
+    ledgerTotal,
+    ledgerPage,
     usage: {
       sent: by('sent', 'delivered'),
       failed: by('failed'),

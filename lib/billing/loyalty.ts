@@ -96,7 +96,28 @@ export const DEFAULT_LOYALTY_RULE: LoyaltyRule = {
 }
 
 /** The tenant's earn/redeem rule, or the defaults above. */
+/**
+ * The rule BILLING acts on: earning at settlement, redeeming at issue and the
+ * till's redeem control all read it here. A plan without the Loyalty feature
+ * (`customers.loyalty`) gets the programme switched OFF, so nothing is earned or
+ * redeemed and the redeem control is absent — one check for every billing path,
+ * with nothing deleted: balances, history and the stored rule are untouched and
+ * apply again with the feature. Voiding an invoice still returns redeemed points
+ * (it does not consult the rule), so a bill can always be unwound.
+ */
 export async function loadLoyaltyRule(tx: Db, tenantId: string): Promise<LoyaltyRule> {
+  // Lazy: this module is reachable from client bundles' type imports, and the
+  // guard is server-only. Owner connection: a customer or public session cannot
+  // read tenant_subscriptions; `tenantId` is the resolved tenant, never input.
+  const { hasPublicEntitlement } = await import('@/lib/platform/entitlement-guard')
+  if (!(await hasPublicEntitlement(tenantId, 'customers.loyalty'))) {
+    return { ...DEFAULT_LOYALTY_RULE, isActive: false }
+  }
+  return readLoyaltyRule(tx, tenantId)
+}
+
+/** The stored rule, whatever the plan — for the settings screen only. */
+export async function readLoyaltyRule(tx: Db, tenantId: string): Promise<LoyaltyRule> {
   const [row] = await tx
     .select()
     .from(loyaltySettings)

@@ -1,3 +1,4 @@
+import { localTime12 } from '@/lib/format'
 import { Bike, ShoppingBag } from 'lucide-react'
 
 /**
@@ -33,7 +34,7 @@ export function OrderTypeBadge({
       {pickupAt ? (
         <span className="normal-case tracking-normal" suppressHydrationWarning>
           {' '}
-          · {new Date(pickupAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
+          · {localTime12(pickupAt)}
         </span>
       ) : null}
     </span>

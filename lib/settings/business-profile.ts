@@ -175,14 +175,8 @@ export async function loadPrimaryBranchCity(tx: Db, tenantId: string): Promise<s
  *  mirrors business_profiles.weekend_days' own DB default. */
 export const DEFAULT_WEEKEND_DAYS = [0, 6]
 
-/**
- * The weekday numbers (0=Sun...6=Sat) this tenant treats as weekend for
- * pricing (M22 #2) — read once per pricing call by priceBookingSlots
- * (lib/booking/service.ts) and startWalkinCore (lib/booking/walkin.ts), same
- * "read inside the billing/booking transaction" discipline as
- * loadInvoicePrefix below.
- */
-export async function loadWeekendDays(tx: Db, tenantId: string): Promise<number[]> {
+/** The configured weekend days regardless of plan — for the settings screen only. */
+export async function loadStoredWeekendDays(tx: Db, tenantId: string): Promise<number[]> {
   const [row] = await tx
     .select({ weekendDays: businessProfiles.weekendDays })
     .from(businessProfiles)

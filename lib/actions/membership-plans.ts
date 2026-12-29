@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { membershipPlans } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 
 type Result = { error?: string }
 
@@ -31,6 +32,7 @@ function pgError(e: unknown): { code?: string; constraint?: string } {
 
 function fail(e: unknown): Result {
   if (e instanceof AuthError) return { error: e.message }
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: e.issues[0]?.message ?? 'Check the values entered.' }
 
   const { code } = pgError(e)
@@ -108,13 +110,14 @@ function toValues(v: z.output<typeof planInput>) {
 export async function createMembershipPlan(input: z.input<typeof planInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.memberships')
     const v = planInput.parse(input)
 
     await withUser(ctx.user.id, (tx) =>
       tx.insert(membershipPlans).values({ tenantId: ctx.tenant.id, ...toValues(v) }),
     )
 
-    revalidatePath('/settings/memberships')
+    revalidatePath('/dashboard/settings/memberships')
     return {}
   } catch (e) {
     return fail(e)
@@ -138,6 +141,7 @@ export async function updateMembershipPlan(
 ): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.memberships')
     const target = planId.parse(id)
     const v = planInput.parse(input)
 
@@ -148,7 +152,7 @@ export async function updateMembershipPlan(
         .where(and(eq(membershipPlans.id, target), eq(membershipPlans.tenantId, ctx.tenant.id))),
     )
 
-    revalidatePath('/settings/memberships')
+    revalidatePath('/dashboard/settings/memberships')
     return {}
   } catch (e) {
     return fail(e)
@@ -165,6 +169,7 @@ export async function updateMembershipPlan(
 export async function setMembershipPlanActive(id: string, isActive: boolean): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.memberships')
     const target = planId.parse(id)
     z.boolean().parse(isActive)
 
@@ -175,7 +180,7 @@ export async function setMembershipPlanActive(id: string, isActive: boolean): Pr
         .where(and(eq(membershipPlans.id, target), eq(membershipPlans.tenantId, ctx.tenant.id))),
     )
 
-    revalidatePath('/settings/memberships')
+    revalidatePath('/dashboard/settings/memberships')
     return {}
   } catch (e) {
     return fail(e)

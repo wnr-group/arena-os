@@ -3,6 +3,8 @@ import { and, asc, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm'
 import { withUser } from '@/db'
 import { customers } from '@/db/schema'
 import type { ActiveContext } from '@/lib/tenant/context'
+import { hasEntitlement, requireEntitlement } from '@/lib/platform/entitlement-guard'
+import { CUSTOMER_FEATURES } from './features'
 
 export const PAGE_SIZE = 20
 
@@ -17,6 +19,8 @@ export type CustomerListItem = {
 }
 
 export type CustomerPage = {
+  /** Tags are CRM data: shown (and returned) only when the plan includes Full CRM. */
+  showTags: boolean
   rows: CustomerListItem[]
   total: number
   totalUnfiltered: number
@@ -47,6 +51,10 @@ export async function listCustomers(
   ctx: ActiveContext,
   opts: { q?: string; page?: number; pageSize?: number } = {},
 ): Promise<CustomerPage> {
+  // The directory is the Basic list feature; tags need the CRM feature on top.
+  await requireEntitlement(ctx, CUSTOMER_FEATURES.basicList)
+  const showTags = await hasEntitlement(ctx, CUSTOMER_FEATURES.crm)
+
   const pageSize = opts.pageSize ?? PAGE_SIZE
   const q = opts.q?.trim() ?? ''
 
@@ -85,6 +93,13 @@ export async function listCustomers(
       .limit(pageSize)
       .offset((page - 1) * pageSize)
 
-    return { rows, total, totalUnfiltered, page, pageCount }
+    return {
+      showTags,
+      rows: showTags ? rows : rows.map((r) => ({ ...r, tags: [] })),
+      total,
+      totalUnfiltered,
+      page,
+      pageCount,
+    }
   })
 }

@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { requireContext, AuthError } from '@/lib/auth/guard'
 import { canBill } from '@/lib/auth/roles'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
+import { CUSTOMER_FEATURES } from '@/lib/customers/features'
 import { and, eq } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type * as schema from '@/db/schema'
@@ -98,13 +100,13 @@ export async function recordPayment(
 
     // The POS screen is keyed by booking, so revalidate the invoice's own
     // booking page. bookingId is read server-side from the invoice, never sent.
-    if (result.bookingId) revalidatePath(`/pos/${result.bookingId}`)
-    revalidatePath('/bookings')
+    if (result.bookingId) revalidatePath(`/dashboard/pos/${result.bookingId}`)
+    revalidatePath('/dashboard/bookings')
     // A settling tender can complete the booking (or, for a restaurant, flip a
     // table to "needs cleaning") — refresh the floor map and kitchen too, same
     // as the old manual completion did.
-    revalidatePath('/floor')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/floor')
+    revalidatePath('/dashboard/kitchen')
 
     return {
       paymentId: result.paymentId,
@@ -207,7 +209,7 @@ export async function createDepositOrder(
       actor: { tenantId: ctx.tenant.id, membershipId: ctx.membershipId },
     })
 
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return { checkout }
   } catch (e) {
     return failDeposit(e)
@@ -233,7 +235,7 @@ type WalletResult = {
 }
 
 function failWallet(e: unknown, op: string): WalletResult {
-  if (e instanceof AuthError || e instanceof WalletError || e instanceof PaymentError) {
+  if (e instanceof AuthError || e instanceof WalletError || e instanceof PaymentError || e instanceof EntitlementError) {
     return { error: e.message }
   }
   if (e instanceof BillingError) return { error: e.message }
@@ -259,6 +261,8 @@ export async function topUpCustomerWallet(
     if (!canBill(ctx.role)) {
       throw new AuthError('You do not have permission to take payments.')
     }
+    // The wallet lives on the CRM profile, so staff top-ups need that feature.
+    await requireEntitlement(ctx, CUSTOMER_FEATURES.crm)
     const v = topUpWalletInputSchema.parse(input)
 
     const result = await withUser(ctx.user.id, async (tx) => {
@@ -280,8 +284,8 @@ export async function topUpCustomerWallet(
       )
     })
 
-    revalidatePath(`/customers/${v.customerId}`)
-    revalidatePath('/customers')
+    revalidatePath(`/dashboard/customers/${v.customerId}`)
+    revalidatePath('/dashboard/customers')
     return { balance: result.balance, invoiceNumber: result.invoiceNumber }
   } catch (e) {
     return failWallet(e, 'top-up')
@@ -317,10 +321,10 @@ export async function payInvoiceFromWallet(
       return { ...r, bookingCompleted }
     })
 
-    if (result.bookingId) revalidatePath(`/pos/${result.bookingId}`)
-    revalidatePath('/bookings')
-    revalidatePath('/floor')
-    revalidatePath('/kitchen')
+    if (result.bookingId) revalidatePath(`/dashboard/pos/${result.bookingId}`)
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/floor')
+    revalidatePath('/dashboard/kitchen')
     return { balance: result.balance, settled: result.settled, bookingCompleted: result.bookingCompleted }
   } catch (e) {
     return failWallet(e, 'payment')

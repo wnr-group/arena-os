@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { auditLog, messagingSettings } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { zodErrorMessage } from '@/lib/utils/errors'
 
 /**
@@ -23,6 +24,7 @@ type Result = { error?: string; success?: true }
 
 function fail(e: unknown, op: string): Result {
   if (e instanceof AuthError) return { error: e.message }
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
   console.error(`[messaging] ${op} failed:`, e instanceof Error ? e.name : 'unknown error')
   return { error: 'Something went wrong. Please try again.' }
@@ -31,6 +33,7 @@ function fail(e: unknown, op: string): Result {
 export async function setMessagingEnabled(enabled: boolean): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.messaging')
     const on = z.boolean().parse(enabled)
 
     const err = await withUser(ctx.user.id, async (tx) => {
@@ -62,7 +65,7 @@ export async function setMessagingEnabled(enabled: boolean): Promise<Result> {
     })
     if (err) return { error: err }
 
-    revalidatePath('/settings/messaging')
+    revalidatePath('/dashboard/settings/messaging')
     return { success: true }
   } catch (e) {
     return fail(e, 'setEnabled')
@@ -74,6 +77,7 @@ const thresholdSchema = z.coerce.number().int().min(0).max(1_000_000)
 export async function setLowBalanceThreshold(value: number): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.messaging')
     const threshold = thresholdSchema.parse(value)
 
     await withUser(ctx.user.id, async (tx) => {
@@ -83,7 +87,7 @@ export async function setLowBalanceThreshold(value: number): Promise<Result> {
         .where(eq(messagingSettings.tenantId, ctx.tenant.id))
     })
 
-    revalidatePath('/settings/messaging')
+    revalidatePath('/dashboard/settings/messaging')
     return { success: true }
   } catch (e) {
     return fail(e, 'setThreshold')

@@ -46,8 +46,8 @@ function whereFor(tenantId: string, f: IncomeFilters): SQL | undefined {
 }
 
 export async function listIncome(ctx: ActiveContext, f: IncomeFilters = {}): Promise<IncomeList> {
-  // Same plan toggle as Expenses — no separate income entitlement.
-  await requireEntitlement(ctx, 'module.expenses')
+  // Its own plan feature, separate from Expenses.
+  await requireEntitlement(ctx, 'module.other_income')
 
   const where = whereFor(ctx.tenant.id, f)
 

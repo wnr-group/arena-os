@@ -88,7 +88,7 @@ export async function upsertSalaryStructure(input: z.input<typeof salaryStructur
         })
       }
     })
-    revalidatePath('/settings/payroll/salary-structures')
+    revalidatePath('/dashboard/settings/payroll/salary-structures')
     return {}
   } catch (e) {
     return fail(e)
@@ -104,7 +104,7 @@ export async function deleteSalaryStructure(id: string): Promise<Result> {
         .delete(salaryStructures)
         .where(and(eq(salaryStructures.id, id), eq(salaryStructures.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/settings/payroll/salary-structures')
+    revalidatePath('/dashboard/settings/payroll/salary-structures')
     return {}
   } catch (e) {
     return fail(e)
@@ -145,7 +145,7 @@ export async function recordAdvance(input: z.input<typeof advanceInput>): Promis
         createdBy: ctx.membershipId,
       }),
     )
-    revalidatePath('/settings/payroll/advances')
+    revalidatePath('/dashboard/settings/payroll/advances')
     return {}
   } catch (e) {
     return fail(e)
@@ -165,7 +165,7 @@ export async function deleteAdvance(id: string): Promise<Result> {
         .delete(employeeAdvances)
         .where(and(eq(employeeAdvances.id, id), eq(employeeAdvances.tenantId, ctx.tenant.id)))
     })
-    revalidatePath('/settings/payroll/advances')
+    revalidatePath('/dashboard/settings/payroll/advances')
     return {}
   } catch (e) {
     return fail(e)
@@ -185,7 +185,7 @@ export async function runPayrollForPeriod(period: string): Promise<RunPayrollRes
     const ctx = await requireOwner()
     await requireEntitlement(ctx, 'module.payroll')
     const result = await withUser(ctx.user.id, (tx) => runPayroll(tx, ctx.tenant.id, period, ctx.membershipId))
-    revalidatePath('/settings/payroll/runs')
+    revalidatePath('/dashboard/settings/payroll/runs')
     return { result }
   } catch (e) {
     return fail(e)

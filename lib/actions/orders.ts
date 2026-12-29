@@ -82,8 +82,8 @@ export async function createOrder(input: z.input<typeof createInput>): Promise<C
       ),
     )
 
-    revalidatePath('/bookings')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/kitchen')
     return { orderId: result.id, orderNumber: result.orderNumber }
   } catch (e) {
     // Idempotency race: two requests with the same key both passed
@@ -100,8 +100,8 @@ export async function createOrder(input: z.input<typeof createInput>): Promise<C
           findOrderByIdempotencyKey(tx, ctx.tenant.id, v.idempotencyKey),
         )
         if (existing) {
-          revalidatePath('/bookings')
-          revalidatePath('/kitchen')
+          revalidatePath('/dashboard/bookings')
+          revalidatePath('/dashboard/kitchen')
           return { orderId: existing.id, orderNumber: existing.orderNumber }
         }
       } catch {
@@ -120,8 +120,8 @@ export async function cancelOrder(orderId: string): Promise<Result> {
   try {
     const ctx = await requireContext()
     await withUser(ctx.user.id, (tx) => cancelOrderCore(tx, { tenantId: ctx.tenant.id }, orderId))
-    revalidatePath('/bookings')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/kitchen')
     return {}
   } catch (e) {
     return fail(e)
@@ -174,8 +174,8 @@ export async function editOrderItemQuantity(
       editOrderItemQuantityCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
     await notifyKotReady(ctx.user.id, ctx.tenant.id, result.kotReady)
-    revalidatePath('/bookings')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/kitchen')
     return { removed: result.removed }
   } catch (e) {
     return fail(e)
@@ -190,8 +190,8 @@ export async function removeOrderItem(orderItemId: string): Promise<Result> {
       removeOrderItemCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, { orderItemId }),
     )
     await notifyKotReady(ctx.user.id, ctx.tenant.id, result.kotReady)
-    revalidatePath('/bookings')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/kitchen')
     return {}
   } catch (e) {
     return fail(e)
@@ -210,8 +210,8 @@ export async function acceptOnlineOrder(orderId: string): Promise<Result> {
       throw new AuthError('Only front-of-house staff, managers and owners can accept online orders.')
     }
     await withUser(ctx.user.id, (tx) => acceptOrderCore(tx, { tenantId: ctx.tenant.id }, orderId))
-    revalidatePath('/orders/incoming')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/orders/incoming')
+    revalidatePath('/dashboard/kitchen')
     return {}
   } catch (e) {
     return fail(e)
@@ -231,8 +231,8 @@ export async function rejectOnlineOrder(orderId: string, reason: string): Promis
     const trimmed = reason.trim()
     if (!trimmed) throw new OrderError('A reason is required to reject an order.')
     await withUser(ctx.user.id, (tx) => rejectOrderCore(tx, { tenantId: ctx.tenant.id }, orderId, trimmed))
-    revalidatePath('/orders/incoming')
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/orders/incoming')
+    revalidatePath('/dashboard/kitchen')
     return {}
   } catch (e) {
     return fail(e)
@@ -273,10 +273,10 @@ export async function requestVoidOrderItem(
       requestVoidOrderItemCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId, role: ctx.role }, v),
     )
     await notifyKotReady(ctx.user.id, ctx.tenant.id, result.kotReady)
-    revalidatePath('/bookings')
-    revalidatePath('/floor')
-    if (result.status === 'approved') revalidatePath('/kitchen')
-    else revalidatePath('/orders/void-requests')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/floor')
+    if (result.status === 'approved') revalidatePath('/dashboard/kitchen')
+    else revalidatePath('/dashboard/orders/void-requests')
     return { status: result.status }
   } catch (e) {
     return fail(e)
@@ -308,10 +308,10 @@ export async function decideVoidRequest(input: z.input<typeof decideVoidRequestI
       decideVoidRequestCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
     await notifyKotReady(ctx.user.id, ctx.tenant.id, result.kotReady)
-    revalidatePath('/bookings')
-    revalidatePath('/floor')
-    revalidatePath('/kitchen')
-    revalidatePath('/orders/void-requests')
+    revalidatePath('/dashboard/bookings')
+    revalidatePath('/dashboard/floor')
+    revalidatePath('/dashboard/kitchen')
+    revalidatePath('/dashboard/orders/void-requests')
     return {}
   } catch (e) {
     return fail(e)

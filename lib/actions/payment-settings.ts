@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { withUser } from '@/db'
 import { requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { EncryptionConfigError } from '@/lib/security/encryption'
 import {
   clearPaymentSecret,
@@ -32,6 +33,7 @@ type SaveResult = { error?: string; success?: true; notice?: string }
 
 /** Only safe text reaches the UI — no exception message is ever passed through. */
 function fail(e: unknown, op: string): SaveResult {
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof AuthError || e instanceof PaymentModeError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: e.issues[0]?.message ?? 'Check the values entered.' }
   if (e instanceof EncryptionConfigError) {
@@ -71,6 +73,7 @@ export async function savePaymentSettings(
 ): Promise<SaveResult> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.payments_setup')
     const v = paymentSettingsSchema.parse(input)
 
     await withUser(ctx.user.id, async (tx) => {
@@ -91,7 +94,7 @@ export async function savePaymentSettings(
       await upsertPaymentSettings(tx, ctx.tenant.id, v)
     })
 
-    revalidatePath('/settings/payments')
+    revalidatePath('/dashboard/settings/payments')
     return { success: true }
   } catch (e) {
     return fail(e, 'save')
@@ -108,10 +111,11 @@ export async function savePaymentSettings(
 export async function clearRazorpaySecret(): Promise<SaveResult> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.payments_setup')
     const { revertedToVenue } = await withUser(ctx.user.id, (tx) =>
       clearPaymentSecret(tx, ctx.tenant.id, ctx.membershipId),
     )
-    revalidatePath('/settings/payments')
+    revalidatePath('/dashboard/settings/payments')
     return revertedToVenue
       ? {
           success: true,
@@ -135,10 +139,11 @@ export async function clearRazorpaySecret(): Promise<SaveResult> {
 export async function clearRazorpayWebhookSecret(): Promise<SaveResult> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.payments_setup')
     const { revertedToVenue } = await withUser(ctx.user.id, (tx) =>
       clearWebhookSecret(tx, ctx.tenant.id, ctx.membershipId),
     )
-    revalidatePath('/settings/payments')
+    revalidatePath('/dashboard/settings/payments')
     return revertedToVenue
       ? {
           success: true,
@@ -164,10 +169,11 @@ export async function saveBookingPaymentSettings(
 ): Promise<SaveResult> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.payments_setup')
     await withUser(ctx.user.id, (tx) =>
       saveBookingPaymentMode(tx, ctx.tenant.id, ctx.membershipId, input),
     )
-    revalidatePath('/settings/payments')
+    revalidatePath('/dashboard/settings/payments')
     return { success: true }
   } catch (e) {
     return fail(e, 'save booking mode')

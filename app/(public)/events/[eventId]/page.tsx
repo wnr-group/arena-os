@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, Building2, CalendarDays, Clock, MapPin, Trophy, Users } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Clock, MapPin, Trophy, Users } from 'lucide-react'
 import { currentTenantSlug } from '@/lib/tenant/context'
 import { getPublicTenantBySlug, type PublicTenant } from '@/lib/tenant/public'
 import { getPublicBranch } from '@/lib/booking/public-availability'
@@ -19,9 +19,9 @@ import { publicEventHasBracket } from '@/lib/events/public-live'
 import { formatEventDate, formatEventTime } from '@/lib/events/format'
 import { formatMoney } from '@/lib/format'
 import { publicTenantUrl } from '@/lib/tenant/subdomain'
-import { INDUSTRY_ICONS, INDUSTRY_LABELS } from '@/components/public-booking/TenantHome'
 import { SitePageShell } from '@/components/public-booking/SitePageShell'
 import { PublicFooter } from '@/components/public-booking/PublicFooter'
+import { industryIcon, industryLabel as labelForIndustry } from '@/lib/industries/config'
 
 /**
  * The public event detail page (M15 #2).
@@ -111,8 +111,8 @@ export default async function PublicEventDetailPage({
     publicEventHasBracket(tenant.id, event.id),
   ])
 
-  const industryLabel = INDUSTRY_LABELS[tenant.industry] ?? 'Business'
-  const Icon = INDUSTRY_ICONS[tenant.industry] ?? Building2
+  const industryLabel = labelForIndustry(tenant.industry)
+  const Icon = industryIcon(tenant.industry)
   const hasMenu = menu.some((c) => c.items.length > 0)
 
   const free = Number(event.entryFee) === 0

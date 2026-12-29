@@ -296,8 +296,9 @@ async function main() {
   }
   const gg = await attempt(() => rep.getRestaurantReport(ctxOf(G, 'owner'), { range }))
   check('a non-restaurant tenant is refused server-side', !gg.ok && gg.err instanceof ReportAccessError)
+  // The restaurant report is its own plan feature (reports.restaurant): a plan without it is refused.
   const nn = await attempt(() => rep.getRestaurantReport(ctxOf(N, 'owner'), { range }))
-  check('a tenant whose plan lacks module.reports is refused', !nn.ok)
+  check('a tenant whose plan lacks reports.restaurant is refused', !nn.ok)
 
   for (const tbl of ['payments', 'invoice_items', 'invoices', 'audit_log', 'bookings']) {
     await q(`delete from ${tbl} where tenant_id = any($1)`, [ids])

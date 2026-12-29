@@ -6,6 +6,13 @@ import { planEntitlements, plans, tenantSubscriptions } from '@/db/schema'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { accessHasEnded } from './billing/dunning-policy'
 import { requirePlatformAdmin } from './guard'
+import { readDemoState } from '@/lib/demo/state'
+import { loadCatalogueSnapshot } from './features/catalogue'
+import {
+  resolveEffective,
+  type EntitlementSource,
+  type EntitlementValue as ResolvedValue,
+} from './features/resolve'
 
 /**
  * "What is this tenant entitled to?" — the single reader for the plan a
@@ -27,16 +34,21 @@ import { requirePlatformAdmin } from './guard'
  */
 
 /** A JSON scalar. The check constraint in 0079 is what keeps it flat. */
-export type EntitlementValue = number | boolean | string | null
+export type EntitlementValue = ResolvedValue
 
 export type TenantEntitlements = {
   /** Null when the tenant has no live subscription at all. */
-  plan: { id: string; name: string } | null
+  plan: { id: string; name: string; tier: number | null } | null
   billingPeriod: 'monthly' | 'annual' | null
   status: 'trialing' | 'active' | 'past_due' | 'cancelled' | 'expired' | null
   currentPeriodEnd: Date | null
-  /** Empty when there is no live subscription. Never null. */
+  /**
+   * Universal + inherited + own (features/resolve.ts). Empty when there is no
+   * live subscription. Never null.
+   */
   entitlements: Record<string, EntitlementValue>
+  /** Where each effective entitlement came from. Presentation only. */
+  sources: Record<string, EntitlementSource>
 }
 
 /** The empty answer, used for every "not entitled" case so they are identical. */
@@ -46,6 +58,7 @@ const NO_SUBSCRIPTION: TenantEntitlements = {
   status: null,
   currentPeriodEnd: null,
   entitlements: {},
+  sources: {},
 }
 
 /**
@@ -110,6 +123,7 @@ export async function readEntitlements(tx: DB, tenantId: string): Promise<Tenant
     .select({
       planId: plans.id,
       planName: plans.name,
+      planTier: plans.tier,
       billingPeriod: tenantSubscriptions.billingPeriod,
       status: tenantSubscriptions.status,
       currentPeriodEnd: tenantSubscriptions.currentPeriodEnd,
@@ -132,7 +146,8 @@ export async function readEntitlements(tx: DB, tenantId: string): Promise<Tenant
 
   // No live subscription, or none this caller may see. Both give the same
   // empty answer — a tenant asking about another tenant learns nothing.
-  if (!row) return NO_SUBSCRIPTION
+  // The one exception is a workspace inside its free demo window (see demoEntitlements).
+  if (!row) return demoEntitlements(tx, tenantId)
 
   // ── expired on the clock even though the status has not caught up ─────────
   //
@@ -141,25 +156,59 @@ export async function readEntitlements(tx: DB, tenantId: string): Promise<Tenant
   // exactly the same verdict about exactly the same row. It did not always:
   // see ./billing/dunning-policy.ts for the divergence that made this reader's
   // grace term unreachable in production.
-  if (accessHasEnded(row, new Date())) return NO_SUBSCRIPTION
+  if (accessHasEnded(row, new Date())) return demoEntitlements(tx, tenantId)
 
+  // The plan's own rows come through the caller's connection (RLS lets a
+  // subscriber read its own plan). The lower tiers and the universal list are
+  // platform catalogue data and come from the shared snapshot instead.
   const rows = await tx
     .select({ key: planEntitlements.key, value: planEntitlements.value })
     .from(planEntitlements)
     .where(eq(planEntitlements.planId, row.planId))
 
-  const entitlements: Record<string, EntitlementValue> = {}
+  const own: Record<string, EntitlementValue> = {}
   for (const e of rows) {
-    entitlements[e.key] = e.value as EntitlementValue
+    own[e.key] = e.value as EntitlementValue
   }
 
+  const { ladder, universal } = await loadCatalogueSnapshot()
+  const { entitlements, sources } = resolveEffective({
+    current: { id: row.planId, tier: row.planTier, entitlements: own },
+    ladder,
+    universal,
+  })
+
   return {
-    plan: { id: row.planId, name: row.planName },
+    plan: { id: row.planId, name: row.planName, tier: row.planTier },
     billingPeriod: row.billingPeriod,
     status: row.status,
     currentPeriodEnd: row.currentPeriodEnd,
     entitlements,
+    sources,
   }
+}
+
+/**
+ * A workspace inside its free 10-minute demo has no plan, yet must be able to explore the whole product.
+ * It is granted the entitlements of the highest on-ladder plan — "everything" as the catalogue defines it,
+ * so a module added to the top plan tomorrow is in the demo with no code change. `plan` stays null: it is not
+ * on a plan, and every "choose a plan" surface (billing portal, upgrade page) must keep saying so.
+ *
+ * The moment the demo clock runs out this returns the ordinary empty answer again — the fail-closed
+ * default — so the lock holds at the entitlement layer too, independently of the layout and guards.
+ * A tenant that is not a demo workspace never reaches the grant: readDemoState() finds no row.
+ */
+async function demoEntitlements(tx: DB, tenantId: string): Promise<TenantEntitlements> {
+  const demo = await readDemoState(tx, tenantId)
+  if (demo.kind !== 'active') return NO_SUBSCRIPTION
+
+  const { ladder, universal } = await loadCatalogueSnapshot()
+  const onLadder = ladder.filter((p) => p.tier !== null)
+  if (onLadder.length === 0) return NO_SUBSCRIPTION
+  const top = onLadder.reduce((a, b) => ((b.tier ?? 0) > (a.tier ?? 0) ? b : a))
+
+  const { entitlements, sources } = resolveEffective({ current: top, ladder, universal })
+  return { ...NO_SUBSCRIPTION, entitlements, sources }
 }
 
 /**

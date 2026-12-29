@@ -1,13 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, Menu, X } from 'lucide-react'
+import { LayoutDashboard, LogOut, Menu, X } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { ArenaLogo } from '@/components/ui/ArenaLogo'
 import { ArenaWordmark } from './ui/ArenaWordmark'
 import type { MarketingViewer } from './viewer'
+import { BookDemoButton } from './BookDemo'
+import { signOutToHome } from '@/lib/actions/auth'
 
 // Absolute `/#id` hrefs so the same bar works from /signup as well as the homepage.
 const NAV_LINKS = [
@@ -20,7 +22,8 @@ const NAV_LINKS = [
 ]
 
 /** Sticky top nav for the platform's root marketing pages. Transparent at the top of the page, frosted glass once
- * scrolled. Sign in is shown on larger screens unless the visitor is signed in (a platform admin then gets an Admin panel button); links collapse behind a hamburger below `md`. */
+ * scrolled. Signed out: a Sign in link. Signed in: a profile menu (name, email, sign out) instead — there is deliberately no
+ * link to /admin here; platform admins open it by address. Links collapse behind a hamburger below `md`. */
 export function MarketingNavbar({ viewer = null }: { viewer?: MarketingViewer } = {}) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
@@ -65,6 +68,9 @@ export function MarketingNavbar({ viewer = null }: { viewer?: MarketingViewer } 
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
+          <BookDemoButton className="hidden items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/25 transition hover:bg-primary-hover sm:inline-flex">
+            Book a Demo
+          </BookDemoButton>
           {!viewer && (
             <Link
               href="/login"
@@ -73,15 +79,7 @@ export function MarketingNavbar({ viewer = null }: { viewer?: MarketingViewer } 
               Sign in
             </Link>
           )}
-          {viewer?.isPlatformAdmin && (
-            <Link
-              href="/admin"
-              className="mk-shine inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground shadow-md shadow-primary/25 transition hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-lg hover:shadow-primary/30"
-            >
-              <LayoutDashboard size={15} />
-              Admin panel
-            </Link>
-          )}
+          {viewer && <ProfileMenu viewer={viewer} />}
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
@@ -120,9 +118,103 @@ export function MarketingNavbar({ viewer = null }: { viewer?: MarketingViewer } 
                 Sign in
               </Link>
             )}
+            {viewer && (
+              <div className="mt-2 border-t border-border pt-3">
+                <div className="flex items-center gap-3 px-3 pb-2">
+                  <Avatar viewer={viewer} />
+                  <ProfileName viewer={viewer} />
+                </div>
+                {/* A plain <a>, not <Link>: /onboarding/continue mints a one-time token, which a prefetch must never do. */}
+                <a href="/onboarding/continue" className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground">
+                  <LayoutDashboard size={16} aria-hidden /> Open my workspace
+                </a>
+                <form action={signOutToHome}>
+                  <button type="submit" className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground">
+                    <LogOut size={16} aria-hidden /> Sign out
+                  </button>
+                </form>
+              </div>
+            )}
           </div>
         </nav>
       )}
     </header>
+  )
+}
+
+function initials(viewer: NonNullable<MarketingViewer>): string {
+  const source = viewer.name?.trim() || viewer.email
+  const parts = source.split(/[\s@.]+/).filter(Boolean)
+  return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[1][0] : '')).toUpperCase()
+}
+
+function Avatar({ viewer }: { viewer: NonNullable<MarketingViewer> }) {
+  return (
+    <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+      {initials(viewer)}
+    </span>
+  )
+}
+
+function ProfileName({ viewer }: { viewer: NonNullable<MarketingViewer> }) {
+  return (
+    <span className="min-w-0 text-left leading-tight">
+      <span className="block truncate text-sm font-semibold text-foreground">{viewer.name?.trim() || viewer.email}</span>
+      {viewer.name?.trim() && <span className="block truncate text-xs text-muted-foreground">{viewer.email}</span>}
+    </span>
+  )
+}
+
+/** Avatar button + dropdown for a signed-in visitor. Closes on outside click and Escape. */
+function ProfileMenu({ viewer }: { viewer: NonNullable<MarketingViewer> }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <div ref={ref} className="relative hidden md:block">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Account menu for ${viewer.name?.trim() || viewer.email}`}
+        className="flex items-center gap-2 rounded-full border border-border-strong bg-card py-1 pl-1 pr-3 transition hover:bg-accent"
+      >
+        <Avatar viewer={viewer} />
+        <span className="max-w-[9rem] truncate text-sm font-semibold">{viewer.name?.trim().split(/\s+/)[0] || viewer.email}</span>
+      </button>
+
+      {open && (
+        <div role="menu" className="absolute right-0 top-full mt-2 w-64 overflow-hidden rounded-2xl border border-border-strong bg-card p-2 shadow-xl shadow-black/10">
+          <div className="flex items-center gap-3 px-3 py-3">
+            <Avatar viewer={viewer} />
+            <ProfileName viewer={viewer} />
+          </div>
+          <div className="my-1 h-px bg-border" />
+          <a href="/onboarding/continue" role="menuitem" className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground">
+            <LayoutDashboard size={16} aria-hidden /> Open my workspace
+          </a>
+          <form action={signOutToHome}>
+            <button type="submit" role="menuitem" className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground">
+              <LogOut size={16} aria-hidden /> Sign out
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
   )
 }

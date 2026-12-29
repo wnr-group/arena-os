@@ -117,8 +117,13 @@ export type SignupInput = {
   timezone: string
   ownerName: string
   ownerEmail: string
+  ownerPhone?: string
   ownerPassword: string
-  planId: string
+  /**
+   * Optional. A plain signup creates the workspace with NO plan — the owner chooses one inside it
+   * (Settings → Subscription). A plan is only attached when the visitor arrived from a pricing card.
+   */
+  planId?: string
   billingPeriod: 'monthly' | 'annual'
   intent: SignupIntent
 }
@@ -227,12 +232,14 @@ export async function selfServeSignup(input: SignupInput): Promise<SignupResult>
   // ── 2. the plan, from the DATABASE, and only if it is active ──────────────
   // getPublicPlan() reads through `plans_select_active`, so a retired plan is
   // simply not found. Nothing the browser sent about price is looked at.
-  const plan = await getPublicPlan(input.planId)
-  if (!plan) {
+  // No plan at all is a valid signup: the workspace is created plan-less and the
+  // owner picks one from inside it.
+  const plan = input.planId ? await getPublicPlan(input.planId) : null
+  if (input.planId && !plan) {
     throw new SignupError('That plan is not available. Please choose another.', 'planId')
   }
 
-  if (input.intent === 'paid') {
+  if (plan && input.intent === 'paid') {
     const price = Number(input.billingPeriod === 'monthly' ? plan.monthlyPrice : plan.annualPrice)
     if (!Number.isFinite(price) || price <= 0) {
       // A zero-priced plan has nothing for a gateway to collect. Offer it as a
@@ -255,6 +262,7 @@ export async function selfServeSignup(input: SignupInput): Promise<SignupResult>
       timezone: input.timezone,
       ownerEmail: input.ownerEmail,
       ownerName: input.ownerName,
+      ownerPhone: input.ownerPhone,
       ownerPassword: input.ownerPassword,
       // Nobody has paid yet, in either flow. The webhook promotes the account.
       status: 'trial',
@@ -273,6 +281,10 @@ export async function selfServeSignup(input: SignupInput): Promise<SignupResult>
   }
 
   // ── 4. attach the plan ────────────────────────────────────────────────────
+  if (!plan) {
+    return { tenantId: provisioned.tenantId, slug: provisioned.slug, provisioned: true, intent: input.intent }
+  }
+
   // Past this point the workspace EXISTS. A failure here is reported as a
   // planError rather than thrown, so the caller can still send the owner to
   // sign in — see the module header for why this is not rolled back.

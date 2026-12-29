@@ -79,13 +79,19 @@ export async function getRevenueDashboard(
   ctx: ActiveContext,
   options: { range: DateRange; branchId?: string | null; channel?: 'walkin' | 'reserved' | null },
 ): Promise<RevenueDashboard> {
-  // Module gate (M16 #2). Stated here as well as in the two readers below,
-  // which both enforce it themselves: this function is its own entry point
-  // (the /reports page and the CSV export action call it directly), and a gate
-  // that holds only because of what a delegate happens to do today is one
-  // refactor away from not holding at all.
-  await requireEntitlement(ctx, 'module.reports')
+  await requireEntitlement(ctx, 'reports.revenue_bookings')
+  return loadRevenueDashboard(ctx, options)
+}
 
+/**
+ * The same data WITHOUT the plan check, for the dashboard Overview, which is
+ * always on and applies its own entitlement before calling (lib/dashboard/overview.ts).
+ * Never call this from a report page or an endpoint: use getRevenueDashboard().
+ */
+export async function loadRevenueDashboard(
+  ctx: ActiveContext,
+  options: { range: DateRange; branchId?: string | null; channel?: 'walkin' | 'reserved' | null },
+): Promise<RevenueDashboard> {
   const { range, branchId, channel } = options
 
   // Sequential, not Promise.all: each opens its own withUser() transaction on

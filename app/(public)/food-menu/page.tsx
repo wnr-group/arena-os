@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { Building2, Gamepad2, Glasses, Music4, Mic2, Radio, UtensilsCrossed, type LucideIcon, Sparkles, ChefHat } from 'lucide-react'
+import { UtensilsCrossed, Sparkles, ChefHat } from 'lucide-react'
 import { currentTenantSlug } from '@/lib/tenant/context'
 import { getPublicTenantBySlug } from '@/lib/tenant/public'
 import { getPublicBranch } from '@/lib/booking/public-availability'
@@ -13,24 +13,7 @@ import { PublicFooter } from '@/components/public-booking/PublicFooter'
 import { OrderMenuClient, type OrderableMenuCategory } from '@/components/public-booking/OrderMenuClient'
 import { OrderCartProvider } from '@/components/public-booking/OrderCartProvider'
 import { OrderNavbar } from '@/components/public-booking/OrderNavbar'
-
-const INDUSTRY_LABELS: Record<string, string> = {
-  gaming_cafe: 'Gaming Cafe',
-  recording_studio: 'Recording Studio',
-  podcast_studio: 'Podcast Studio',
-  dance_studio: 'Dance Studio',
-  vr_centre: 'VR Centre',
-  other: 'Business',
-}
-
-const INDUSTRY_ICONS: Record<string, LucideIcon> = {
-  gaming_cafe: Gamepad2,
-  recording_studio: Mic2,
-  podcast_studio: Radio,
-  dance_studio: Music4,
-  vr_centre: Glasses,
-  other: Building2,
-}
+import { industryIcon, industryLabel as labelForIndustry } from '@/lib/industries/config'
 
 /**
  * The tenant's public, no-login food & drinks menu — every active category
@@ -79,8 +62,8 @@ export default async function MenuPage({
     }),
   }))
 
-  const industryLabel = INDUSTRY_LABELS[tenant.industry] ?? 'Business'
-  const Icon = INDUSTRY_ICONS[tenant.industry] ?? Building2
+  const industryLabel = labelForIndustry(tenant.industry)
+  const Icon = industryIcon(tenant.industry)
 
   const totalItems = categories.reduce((sum, cat) => sum + cat.items.length, 0)
 

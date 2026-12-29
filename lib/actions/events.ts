@@ -68,7 +68,7 @@ function fail(e: unknown): Result {
 function revalidateEventPaths() {
   // The manager screen, plus every public surface an event appears on: the
   // listing, the detail page and the homepage promotion.
-  revalidatePath('/settings/events')
+  revalidatePath('/dashboard/settings/events')
   revalidatePath('/events')
   revalidatePath('/events/[eventId]', 'page')
   revalidatePath('/')

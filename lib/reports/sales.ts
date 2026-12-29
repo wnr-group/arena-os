@@ -2,8 +2,8 @@ import 'server-only'
 import { sql } from 'drizzle-orm'
 import { withUser } from '@/db'
 import type { ActiveContext } from '@/lib/tenant/context'
-import { requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
+import { requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { ReportAccessError } from './daily-revenue'
 import { cashMovements, lineOwed } from './revenue-basis'
 import type { CsvColumn } from './csv'
@@ -133,9 +133,8 @@ export async function getSalesReport(
   if (!isManager(ctx.role)) {
     throw new ReportAccessError('Only owners and managers can view reports.')
   }
-  // Module gate (M16 #2): the plan must include Reports. Authoritative —
-  // the pages redirect for presentation, this is what actually refuses.
-  await requireEntitlement(ctx, 'module.reports')
+
+  await requireEntitlement(ctx, 'reports.food_memberships')
 
   const { range, branchId, channel } = options
   const tenantId = ctx.tenant.id

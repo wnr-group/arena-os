@@ -124,6 +124,19 @@ async function main() {
     )
   ).rows[0].id
 
+  // ── plan independence ──
+  // These tenants have no subscription, and entitlement enforcement is
+  // fail-closed, so module.events is NOT granted to them. Public events are
+  // not plan-gated: everything below must work regardless.
+  console.log('\n── public events do not depend on module.events ──')
+  const { hasPublicEntitlement } = await import('../lib/platform/entitlement-guard')
+  check('fixture tenant A does NOT have module.events', !(await hasPublicEntitlement(A.tenantId, 'module.events')))
+  check('…yet its published events are listed', (await getPublicEvents(A.tenantId)).length > 0)
+  check(
+    '…and its published event detail resolves',
+    (await getPublicEventById(A.tenantId, idsByStatus.published)) !== null,
+  )
+
   // ── listing visibility ────────────────────────────────────────────────────
   console.log('\n── listing visibility ──')
   const listed = await getPublicEvents(A.tenantId)

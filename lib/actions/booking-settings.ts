@@ -26,8 +26,8 @@ export async function saveBookingSettings(maxAdvanceDays: number): Promise<Resul
     const prev = await withUser(ctx.user.id, (tx) =>
       applyBookingWindow(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, maxAdvanceDays),
     )
-    revalidatePath('/settings/hours')
-    revalidatePath('/bookings/new')
+    revalidatePath('/dashboard/settings/hours')
+    revalidatePath('/dashboard/bookings/new')
     revalidatePath('/book', 'layout')
     revalidatePath('/book-type', 'layout')
     return { success: true, reduced: maxAdvanceDays < prev }
@@ -45,8 +45,8 @@ export async function saveSlotStep(minutes: number): Promise<Result> {
     await withUser(ctx.user.id, (tx) =>
       applySlotStep(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, minutes),
     )
-    revalidatePath('/settings/hours')
-    revalidatePath('/bookings/new')
+    revalidatePath('/dashboard/settings/hours')
+    revalidatePath('/dashboard/bookings/new')
     revalidatePath('/book', 'layout')
     revalidatePath('/book-type', 'layout')
     return { success: true }
@@ -65,7 +65,7 @@ export async function saveWalkinAutoClose(value: { minutes: number | null; atClo
       applyWalkinAutoClose(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, value),
     )
     resetWalkinSweepThrottle(ctx.tenant.id)
-    revalidatePath('/settings/hours')
+    revalidatePath('/dashboard/settings/hours')
     return { success: true }
   } catch (e) {
     if (e instanceof AuthError || e instanceof WalkinAutoCloseError) return { error: e.message }

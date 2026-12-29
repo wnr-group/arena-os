@@ -115,8 +115,8 @@ export async function upsertResourceTypeAddon(input: z.input<typeof addonInput>)
         })
       }
     })
-    revalidatePath('/settings/resources/types')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources/types')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -143,8 +143,8 @@ export async function deleteResourceTypeAddon(id: string): Promise<Result> {
         .delete(resourceTypeAddons)
         .where(and(eq(resourceTypeAddons.id, addonId), eq(resourceTypeAddons.tenantId, ctx.tenant.id)))
     })
-    revalidatePath('/settings/resources/types')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources/types')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -223,8 +223,8 @@ export async function setBookingSlotAddons(input: z.input<typeof setAddonsInput>
     await withUser(ctx.user.id, (tx) =>
       setSlotAddonsCore(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, v),
     )
-    revalidatePath('/bookings')
-    revalidatePath(`/pos/${v.bookingId}`)
+    revalidatePath('/dashboard/bookings')
+    revalidatePath(`/dashboard/pos/${v.bookingId}`)
     return {}
   } catch (e) {
     return fail(e)

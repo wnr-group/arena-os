@@ -1,6 +1,10 @@
 'use client'
 
+import { formatTime12 } from '@/lib/format'
+import { TimeInput } from '@/components/ui/TimeInput'
 import { useEffect, useMemo, useState, useTransition, type ComponentType } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Pencil, Trash2, X, Clock, CheckCircle2, XCircle, Percent, Loader2, PauseCircle, PlayCircle } from 'lucide-react'
@@ -8,7 +12,7 @@ import { upsertHappyHour, deleteHappyHour, setHappyHourActive } from '@/lib/acti
 import { activeHappyHours } from '@/lib/happy-hours/apply'
 import { formatMoney } from '@/lib/format'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
+
 import { DISPLAY_NAME_ERROR, DISPLAY_NAME_PATTERN } from '@/lib/utils/display-name'
 
 type DiscountType = 'percentage' | 'fixed'
@@ -33,15 +37,6 @@ const input =
 const inputInvalid = 'border-destructive focus:border-destructive focus:ring-destructive/30'
 const label = 'text-sm font-medium text-muted-foreground'
 const errorText = 'mt-1 text-sm text-destructive'
-const btn =
-  'rounded-lg px-3.5 py-2.5 text-base font-medium uppercase tracking-wide transition disabled:cursor-not-allowed disabled:opacity-50'
-
-function formatTime(t: string) {
-  const [h, m] = t.split(':').map(Number)
-  const period = h >= 12 ? 'PM' : 'AM'
-  const h12 = h % 12 === 0 ? 12 : h % 12
-  return `${h12}:${String(m).padStart(2, '0')} ${period}`
-}
 
 function formatDiscount(type: DiscountType, value: string, currency: string) {
   return type === 'percentage' ? `${Number(value)}% off` : `${formatMoney(value, currency)} off`
@@ -161,7 +156,7 @@ export function HappyHoursManager({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">All happy hours</h2>
+        <h2 className="text-base font-semibold text-muted-foreground">All happy hours</h2>
         <button
           className={`${btn} inline-flex items-center gap-1.5 bg-primary text-primary-foreground shadow-sm hover:shadow-md`}
           onClick={() => setModal({ mode: 'add' })}
@@ -173,7 +168,7 @@ export function HappyHoursManager({
       <div className="overflow-hidden rounded-xl border border-border">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-left text-base">
-            <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-sm text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Name</th>
                 <th className="px-4 py-3 font-medium">Days</th>
@@ -187,7 +182,7 @@ export function HappyHoursManager({
               {happyHours.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-10 text-center text-base text-muted-foreground">
-                    No happy hours yet. Add one to get started.
+                    No happy hours yet. Add one — for example 20% off drinks from 4 to 6 pm — and it applies automatically at billing.
                   </td>
                 </tr>
               )}
@@ -202,7 +197,7 @@ export function HappyHoursManager({
                       <DaySummary days={row.daysOfWeek} />
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
-                      {formatTime(row.startTime)} – {formatTime(row.endTime)}
+                      {formatTime12(row.startTime)} – {formatTime12(row.endTime)}
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {formatDiscount(row.discountType, row.discountValue, currency)}
@@ -267,29 +262,6 @@ export function HappyHoursManager({
           onClose={() => setModal(null)}
         />
       )}
-    </div>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}>
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
     </div>
   )
 }
@@ -432,22 +404,22 @@ function HappyHourModal({
               <label className={label}>
                 Start time <span className="text-destructive">*</span>
               </label>
-              <input
+              <TimeInput
                 className={`${input} ${submitted && errors.time ? inputInvalid : ''}`}
-                type="time"
                 value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
+                onChange={setStartTime}
+                aria-label="Start time"
               />
             </div>
             <div>
               <label className={label}>
                 End time <span className="text-destructive">*</span>
               </label>
-              <input
+              <TimeInput
                 className={`${input} ${submitted && errors.time ? inputInvalid : ''}`}
-                type="time"
                 value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
+                onChange={setEndTime}
+                aria-label="End time"
               />
             </div>
           </div>

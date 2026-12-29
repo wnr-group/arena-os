@@ -25,9 +25,8 @@
  * A field beginning `=`, `+`, `-` or `@` may be executed as a formula by Excel
  * and Sheets. This helper does NOT mangle such values, because silently
  * rewriting exported data is its own bug (a negative amount starts with `-`).
- * If a future export includes free text an outsider can set — a customer's own
- * note, say — prefix it at the column level there, where the trade-off is
- * visible.
+ * Free text a person typed — a name, a note — is wrapped in
+ * neutralizeFormula() at the column level, where the trade-off is visible.
  */
 
 /** How one column is named and how a row yields its value. */
@@ -58,6 +57,22 @@ const DEFAULTS = { delimiter: ',', eol: '\r\n', header: true, bom: false } as co
 
 /** U+FEFF, written as an escape so no editor or transcode can eat it. */
 export const UTF8_BOM = '﻿'
+
+/**
+ * Defuse a free-text value a spreadsheet would run as a formula.
+ *
+ * Excel and Sheets evaluate a cell that starts with `=`, `+`, `-` or `@` (and
+ * with a tab or carriage return, which some versions skip before looking), even
+ * after leading spaces. A leading apostrophe makes the cell text; it is the
+ * mitigation OWASP recommends and the apostrophe itself is not displayed.
+ *
+ * Only for text people type. Never for a numeric column — a negative amount
+ * starts with `-` and must stay a number.
+ */
+export function neutralizeFormula(value: string | null | undefined): string | null | undefined {
+  if (typeof value !== 'string') return value
+  return /^\s*[=+\-@]|^[\t\r]/.test(value) ? `'${value}` : value
+}
 
 /** One field, escaped and quoted only when it has to be. */
 export function escapeCsvValue(value: CsvValue, delimiter: string = DEFAULTS.delimiter): string {
@@ -186,14 +201,26 @@ export function csvStream<T>(
   })
 }
 
-/** Response headers that make a browser save the body as `filename`. */
+/**
+ * Response headers that make a browser save the body as `filename`.
+ *
+ * A header value must be ISO-8859-1 / ASCII: a branch named in Devanagari or
+ * Chinese would make `new Response()` throw on a non-Latin1 character. So the
+ * plain `filename` is an ASCII fallback (anything else becomes `_`, and quotes,
+ * backslashes, semicolons and control characters are dropped so the name cannot
+ * break out of the header), and a non-ASCII name is also sent as RFC 5987
+ * `filename*=UTF-8''…`, which browsers prefer and which keeps the real name.
+ */
 export function csvDownloadHeaders(filename: string): Record<string, string> {
-  // Quotes + doubled quotes, same rule as a CSV field, so a filename with a
-  // quote or a space cannot break out of the header.
-  const safe = filename.replaceAll('"', '')
+  // eslint-disable-next-line no-control-regex
+  const cleaned = filename.replace(/[\u0000-\u001f\u007f"\\;]/g, '')
+  const ascii = cleaned.replace(/[^ -~]/g, '_')
+  const encoded = encodeURIComponent(cleaned).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+  const disposition =
+    ascii === cleaned ? `attachment; filename="${ascii}"` : `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`
   return {
     'Content-Type': 'text/csv; charset=utf-8',
-    'Content-Disposition': `attachment; filename="${safe}"`,
+    'Content-Disposition': disposition,
     // An export is a snapshot of live data; never let a proxy serve a stale one.
     'Cache-Control': 'no-store',
   }

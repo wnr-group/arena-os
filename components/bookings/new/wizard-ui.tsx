@@ -29,13 +29,13 @@ export function WizardFooter({
   pending?: boolean
 }) {
   return (
-    <div className="mt-8 flex items-center justify-between gap-3 border-t border-border pt-6">
+    <div className="mt-8 flex items-center justify-between gap-3">
       {onBack ? (
         <button
           type="button"
           onClick={onBack}
           disabled={pending}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border-strong bg-card px-4 text-sm font-medium text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
         >
           <ArrowLeft size={15} /> {backLabel}
         </button>
@@ -46,7 +46,7 @@ export function WizardFooter({
         type="button"
         onClick={onNext}
         disabled={nextDisabled || pending}
-        className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? <Loader2 size={15} className="animate-spin" /> : null}
         {nextLabel}
@@ -80,16 +80,16 @@ export function SelectableTile({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`group relative flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-all duration-150 motion-safe:hover:-translate-y-0.5 ${
+      className={`group relative flex flex-col items-start gap-2 rounded-lg border p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         selected
-          ? 'border-primary bg-accent/60 shadow-[0_4px_16px_-6px_rgba(139,34,66,0.35)] ring-1 ring-primary/30'
-          : 'border-border bg-card hover:border-primary/40 hover:shadow-sm'
+          ? 'border-primary bg-accent/40 ring-1 ring-primary'
+          : 'border-border bg-card hover:border-border-strong hover:bg-muted/60'
       } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
     >
       {icon && (
         <span
-          className={`flex size-9 items-center justify-center rounded-lg transition-colors ${
-            selected ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground'
+          className={`flex size-9 items-center justify-center rounded-md border transition-colors ${
+            selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-muted text-muted-foreground'
           }`}
         >
           {icon}
@@ -118,8 +118,8 @@ export function SelectableTile({
  *  real tiles arrive. */
 export function SelectableTileSkeleton() {
   return (
-    <div className="animate-pulse rounded-xl border border-border bg-card p-4">
-      <div className="size-9 rounded-lg bg-muted" />
+    <div className="animate-pulse rounded-lg border border-border bg-card p-4">
+      <div className="size-9 rounded-md bg-muted" />
       <div className="mt-3 h-3.5 w-3/4 rounded bg-muted" />
       <div className="mt-2 h-3 w-1/2 rounded bg-muted" />
     </div>
@@ -142,11 +142,11 @@ export function WizardStepHeader({
 }) {
   return (
     <div className="flex items-start gap-3">
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-sm">
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border-strong bg-muted text-xs font-semibold tabular-nums text-foreground">
         {step}
       </span>
-      <div className="min-w-0 pt-0.5">
-        <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+      <div className="min-w-0">
+        <span className="flex items-center gap-1.5 text-sm font-semibold leading-6 text-foreground">
           {icon}
           {title}
         </span>
@@ -160,7 +160,7 @@ export function WizardStepHeader({
  *  decision reads as its own block rather than blending into the next. */
 export function WizardStepPanel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-border/70 bg-gradient-to-br from-card to-muted/10 p-5 shadow-sm">
+    <div className="rounded-xl border border-border bg-muted/30 p-5">
       {children}
     </div>
   )
@@ -184,10 +184,10 @@ export function ChipRow({
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
-          className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${
+          className={`h-9 rounded-md border px-3.5 text-sm font-medium tabular-nums transition-colors ${
             value === o.value
-              ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-              : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-accent/40'
+              ? 'border-primary bg-primary text-primary-foreground'
+              : 'border-border-strong bg-card text-foreground hover:bg-muted'
           }`}
         >
           {o.label}
@@ -198,8 +198,8 @@ export function ChipRow({
 }
 
 export const wizardInput =
-  'w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-base outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/40'
-export const wizardLabel = 'text-sm font-medium text-foreground'
+  'w-full rounded-lg border border-border-strong bg-background px-3 py-2 text-base outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-ring sm:text-sm'
+export const wizardLabel = 'text-[13px] font-medium text-foreground'
 export const wizardHint = 'mt-1 text-xs text-muted-foreground'
 export const wizardError = 'mt-1 text-sm text-destructive'
 
@@ -229,12 +229,12 @@ export function SetupOptionTile({
     <button
       type="button"
       onClick={onClick}
-      className={`group relative flex flex-col gap-3 rounded-xl border p-4 text-left transition-all duration-150 motion-safe:hover:-translate-y-0.5 ${
+      className={`group relative flex flex-col gap-3 rounded-lg border p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         selected
-          ? 'border-primary bg-gradient-to-br from-primary/10 via-accent/50 to-transparent shadow-[0_4px_16px_-6px_rgba(139,34,66,0.35)] ring-1 ring-primary/30'
+          ? 'border-primary bg-accent/40 ring-1 ring-primary'
           : isBaseRate
-            ? 'border-dashed border-border bg-muted/10 hover:border-primary/40'
-            : 'border-border bg-card hover:border-primary/40 hover:shadow-sm'
+            ? 'border-dashed border-border-strong bg-muted/20 hover:bg-muted/60'
+            : 'border-border bg-card hover:border-border-strong hover:bg-muted/60'
       }`}
     >
       <div className="flex items-center justify-between gap-2">

@@ -11,7 +11,7 @@ type Result = { error?: string }
 /**
  * Save (or clear, with `null`) the P&L opening-balance reference (M40 /
  * AROS-359). Manager-only here and again by the financial_settings RLS policies;
- * the same module.expenses gate as the income ledger it sits beside. Writes an
+ * the Profit & loss report's plan feature (reports.profit_loss), the statement it configures. Writes an
  * audit row old → new. The amount is a STRING so it never meets a JS float.
  */
 export async function saveOpeningBalance(
@@ -19,11 +19,11 @@ export async function saveOpeningBalance(
 ): Promise<Result> {
   try {
     const ctx = await requireManager()
-    await requireEntitlement(ctx, 'module.expenses')
+    await requireEntitlement(ctx, 'reports.profit_loss')
     await withUser(ctx.user.id, (tx) =>
       setOpeningBalance(tx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId }, input),
     )
-    revalidatePath('/reports/pnl')
+    revalidatePath('/dashboard/reports/pnl')
     return {}
   } catch (e) {
     if (e instanceof AuthError || e instanceof EntitlementError || e instanceof OpeningBalanceError) {

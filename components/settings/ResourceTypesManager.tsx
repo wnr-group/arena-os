@@ -1,6 +1,8 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ComponentType } from 'react'
+import { useMemo, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Pencil, Trash2, X, Boxes, CheckCircle2, XCircle, Loader2, ImageOff, UploadCloud, FileImage, CalendarDays, FileText, Wallet, Users, SlidersHorizontal, Palette, PackagePlus } from 'lucide-react'
@@ -8,7 +10,7 @@ import { upsertResourceType, deleteResourceType, uploadResourceTypeImage } from 
 import { formatMoney } from '@/lib/format'
 import { useBodyScrollLock } from '@/lib/hooks/useBodyScrollLock'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
+
 import { HolidayRatesModal, type HolidayRateRow } from './HolidayRatesModal'
 import { ResourceAddonsModal, type ResourceAddonRow } from './ResourceAddonsModal'
 
@@ -68,8 +70,6 @@ const input =
   'w-full rounded-lg border border-border bg-background px-3 py-2.5 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30'
 const inputInvalid = 'border-destructive focus:border-destructive focus:ring-destructive/30'
 const errorText = 'mt-1 text-sm text-destructive'
-const btn =
-  'rounded-lg px-3.5 py-2.5 text-base font-medium transition disabled:cursor-not-allowed disabled:opacity-50'
 
 /** A type with no tax_rate_id of its own is still taxed when the tenant has
  *  exactly one eligible rate (see lib/tax-rates/resolve.ts) — surfaces that
@@ -110,7 +110,10 @@ export function ResourceTypesManager({
   ratesByType,
   branches,
   addonsByType,
+  weekendPricing,
 }: {
+  /** Plan feature pricing.weekday_weekend. Off: the weekend-rate inputs are not shown and nothing weekend is sent. */
+  weekendPricing: boolean
   currency: string
   types: TypeRow[]
   taxRates: TaxRateRow[]
@@ -189,7 +192,7 @@ export function ResourceTypesManager({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">All resource types</h2>
+        <h2 className="text-base font-semibold text-muted-foreground">All resource types</h2>
         <button
           className={`${btn} inline-flex items-center gap-1.5 bg-primary text-primary-foreground shadow-sm hover:shadow-md`}
           onClick={() => setModal({ mode: 'add' })}
@@ -201,7 +204,7 @@ export function ResourceTypesManager({
       <div className="overflow-hidden rounded-xl border border-border">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-left text-base">
-            <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-sm text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Type</th>
                 {!isRestaurant && <th className="px-4 py-3 font-medium">Rate</th>}
@@ -214,7 +217,7 @@ export function ResourceTypesManager({
               {types.length === 0 && (
                 <tr>
                   <td colSpan={columnCount} className="px-4 py-10 text-center text-sm text-muted-foreground">
-                    No resource types yet. Add one to get started.
+                    No resource types yet. Add the kinds of things customers can book — like a PS5 station or a snooker table — with a price per hour.
                   </td>
                 </tr>
               )}
@@ -241,7 +244,7 @@ export function ResourceTypesManager({
                   {!isRestaurant && (
                     <td className="px-4 py-3 text-muted-foreground">
                       {formatMoney(row.hourlyRate, currency)}/{row.pricingMode === 'per_head' ? 'player/hr' : 'hr'}
-                      {row.weekendRate && (
+                      {weekendPricing && row.weekendRate && (
                         <p className="text-xs">
                           {formatMoney(row.weekendRate, currency)}/{row.pricingMode === 'per_head' ? 'player/hr' : 'hr'}{' '}
                           weekend
@@ -313,6 +316,7 @@ export function ResourceTypesManager({
 
       {modal && (
         <TypeModal
+          weekendPricing={weekendPricing}
           row={modal.mode === 'edit' ? modal.row : undefined}
           currency={currency}
           industry={industry}
@@ -344,29 +348,6 @@ export function ResourceTypesManager({
           onClose={() => setAddonTarget(null)}
         />
       )}
-    </div>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}>
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
     </div>
   )
 }
@@ -437,6 +418,7 @@ function TypeCardBody({
 }
 
 function TypeModal({
+  weekendPricing,
   row,
   currency,
   industry,
@@ -446,6 +428,7 @@ function TypeModal({
   run,
   onClose,
 }: {
+  weekendPricing: boolean
   row?: TypeRow
   currency: string
   industry: string
@@ -465,7 +448,7 @@ function TypeModal({
   const [name, setName] = useState(row?.name ?? '')
   const [description, setDescription] = useState(row?.description ?? '')
   const [rate, setRate] = useState(row?.hourlyRate ?? '')
-  const [weekendRate, setWeekendRate] = useState(row?.weekendRate ?? '')
+  const [weekendRate, setWeekendRate] = useState(weekendPricing ? (row?.weekendRate ?? '') : '')
   const [buffer, setBuffer] = useState(String(row?.bufferMinutes ?? 0))
   const [capacity, setCapacity] = useState(row?.capacity ? String(row.capacity) : '')
   const [color, setColor] = useState(row?.color ?? '')
@@ -480,7 +463,7 @@ function TypeModal({
   const [minPlayers, setMinPlayers] = useState(String(row?.minPlayers ?? 1))
   const [includedPlayers, setIncludedPlayers] = useState(String(row?.includedPlayers ?? 1))
   const [extraPlayerRate, setExtraPlayerRate] = useState(row?.extraPlayerRate ?? '')
-  const [extraPlayerWeekendRate, setExtraPlayerWeekendRate] = useState(row?.extraPlayerWeekendRate ?? '')
+  const [extraPlayerWeekendRate, setExtraPlayerWeekendRate] = useState(weekendPricing ? (row?.extraPlayerWeekendRate ?? '') : '')
   // Board extra-player pricing: gaming_cafe + per-station types only. Hiding
   // is a convenience — upsertResourceType re-validates both.
   const showSurcharge = industry === 'gaming_cafe' && pricingMode === 'per_resource'
@@ -589,7 +572,6 @@ function TypeModal({
       },
     )
   }
-
 
   const fieldLabel = 'mb-1.5 block text-xs font-medium text-muted-foreground'
   const hasExtra = showSurcharge && extraPlayerRate !== ''
@@ -815,6 +797,7 @@ function TypeModal({
                       />
                       {submitted && errors.rate && <p className={errorText}>{errors.rate}</p>}
                     </div>
+                    {weekendPricing && (
                     <div>
                       <label className={fieldLabel}>Weekend rate (optional)</label>
                       <MoneyInput
@@ -826,12 +809,19 @@ function TypeModal({
                       />
                       {submitted && errors.weekendRate && <p className={errorText}>{errors.weekendRate}</p>}
                     </div>
+                    )}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Weekend rate applies on the days set under{' '}
-                    <span className="font-medium text-foreground">Weekend days</span> above, tenant-wide. A
-                    station&apos;s own rate override (Resources page) only changes the weekday rate.
-                  </p>
+                  {weekendPricing ? (
+                    <p className="text-xs text-muted-foreground">
+                      Weekend rate applies on the days set under{' '}
+                      <span className="font-medium text-foreground">Weekend days</span> above, tenant-wide. A
+                      station&apos;s own rate override (Resources page) only changes the weekday rate.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Weekday / weekend pricing is not included in your plan, so every day is charged this rate.
+                    </p>
+                  )}
 
                   {showSurcharge && (
                     <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/[0.03] p-3.5">
@@ -867,6 +857,7 @@ function TypeModal({
                           />
                           {submitted && errors.extraPlayerRate && <p className={errorText}>{errors.extraPlayerRate}</p>}
                         </div>
+                        {weekendPricing && (
                         <div>
                           <label className={fieldLabel}>Extra player / hr (weekend)</label>
                           <MoneyInput
@@ -880,6 +871,7 @@ function TypeModal({
                             <p className={errorText}>{errors.extraPlayerWeekendRate}</p>
                           )}
                         </div>
+                        )}
                       </div>
                       <p className="text-xs text-muted-foreground">
                         Only affects new bookings — bookings already made keep what they were charged.

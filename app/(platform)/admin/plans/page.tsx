@@ -1,5 +1,5 @@
 import { getCurrentUser } from '@/lib/auth/session'
-import { listPlans } from '@/lib/platform/plans/data'
+import { listPlans, listUniversalFeatureKeys } from '@/lib/platform/plans/data'
 import { PlansManager } from '@/components/platform/PlansManager'
 
 /**
@@ -14,6 +14,6 @@ export default async function AdminPlansPage() {
   const user = await getCurrentUser()
   if (!user?.isPlatformAdmin) return null
 
-  const plans = await listPlans()
-  return <PlansManager plans={plans} />
+  const [plans, universal] = await Promise.all([listPlans(), listUniversalFeatureKeys()])
+  return <PlansManager plans={plans} universal={universal} />
 }

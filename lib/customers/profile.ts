@@ -11,6 +11,8 @@ import {
   loyaltyTransactions,
 } from '@/db/schema'
 import type { ActiveContext } from '@/lib/tenant/context'
+import { hasEntitlement, requireEntitlement } from '@/lib/platform/entitlement-guard'
+import { CUSTOMER_FEATURES } from './features'
 import { walletBalance, loyaltyPoints } from './ledger'
 import {
   expireLapsed,
@@ -66,6 +68,12 @@ export type LoyaltyEntry = {
 
 export type CustomerProfileData = {
   customer: typeof customers.$inferSelect
+  /**
+   * Which optional parts of the profile this plan includes. Sections the plan
+   * does not include are EMPTY here (never loaded), and the page hides them from
+   * this, not from a separate check, so the two cannot disagree.
+   */
+  access: { crm: boolean; loyalty: boolean }
   stats: {
     totalBookings: number
     totalVisits: number
@@ -90,6 +98,14 @@ export async function getCustomerProfile(
 ): Promise<CustomerProfileData | null> {
   const tenantId = ctx.tenant.id
 
+  // Basic list is the floor: a profile is reached through the directory. CRM and
+  // Loyalty are separate switches, neither implying the other.
+  await requireEntitlement(ctx, CUSTOMER_FEATURES.basicList)
+  const [crm, loyaltyOn] = await Promise.all([
+    hasEntitlement(ctx, CUSTOMER_FEATURES.crm),
+    hasEntitlement(ctx, CUSTOMER_FEATURES.loyalty),
+  ])
+
   return withUser(ctx.user.id, async (tx) => {
     const [customer] = await tx
       .select()
@@ -99,12 +115,19 @@ export async function getCustomerProfile(
 
     if (!customer) return null
 
+    // ── CRM: history, notes and the wallet ledger ─────────────────────────────
+    let counts: { totalBookings: number; totalVisits: number } | undefined
+    let history: ProfileBooking[] = []
+    let notes: ProfileNote[] = []
+    let wallet: WalletEntry[] = []
+    let balance = 0
+    if (crm) {
     const forCustomer = and(eq(bookings.tenantId, tenantId), eq(bookings.customerId, customerId))
 
     // Both counts in one pass. A "visit" is a booking the customer actually
     // turned up for — checked in or completed — so cancellations and no-shows
     // count as bookings but not as visits.
-    const [counts] = await tx
+    ;[counts] = await tx
       .select({
         totalBookings: sql<number>`count(*)::int`,
         totalVisits: sql<number>`count(*) filter (
@@ -159,7 +182,7 @@ export async function getCustomerProfile(
       else slotsByBooking.set(s.bookingId, [s])
     }
 
-    const history: ProfileBooking[] = bookingRows.map((b) => {
+    history = bookingRows.map((b) => {
       const slots = slotsByBooking.get(b.id) ?? []
       // M21: an open-tab walk-in slot has no ends_at until checkout — its
       // duration isn't knowable yet, so it's excluded from both the minutes
@@ -181,7 +204,7 @@ export async function getCustomerProfile(
 
     // Notes carry the membership that wrote them; left-join so a note survives
     // its author leaving the team (created_by is ON DELETE SET NULL).
-    const notes = await tx
+    notes = await tx
       .select({
         id: customerNotes.id,
         body: customerNotes.body,
@@ -194,7 +217,7 @@ export async function getCustomerProfile(
       .where(and(eq(customerNotes.tenantId, tenantId), eq(customerNotes.customerId, customerId)))
       .orderBy(desc(customerNotes.createdAt))
 
-    const wallet = await tx
+    wallet = await tx
       .select({
         id: walletTransactions.id,
         amount: walletTransactions.amount,
@@ -211,8 +234,14 @@ export async function getCustomerProfile(
       )
       .orderBy(desc(walletTransactions.createdAt))
       .limit(LEDGER_LIMIT)
+    balance = await walletBalance(tx, tenantId, customerId)
+    }
 
-    const loyalty = await tx
+    // ── Loyalty: the points ledger ────────────────────────────────────────────
+    let loyalty: LoyaltyEntry[] = []
+    let points = 0
+    if (loyaltyOn) {
+    loyalty = await tx
       .select({
         id: loyaltyTransactions.id,
         points: loyaltyTransactions.points,
@@ -229,6 +258,8 @@ export async function getCustomerProfile(
       )
       .orderBy(desc(loyaltyTransactions.createdAt))
       .limit(LEDGER_LIMIT)
+    points = await loyaltyPoints(tx, tenantId, customerId)
+    }
 
     // Balances are summed over the WHOLE ledger by the canonical helpers in
     // ./ledger.ts — never over the truncated lists above, and never read from a
@@ -239,14 +270,12 @@ export async function getCustomerProfile(
     await expireLapsed(tx, tenantId, customerId)
     const membershipRows = await listCustomerMemberships(tx, tenantId, customerId)
 
-    // Sequential, not Promise.all: these share ONE transaction client, and a
-    // Postgres connection cannot run two queries at once (pg deprecates it and
-    // removes it in v9).
-    const balance = await walletBalance(tx, tenantId, customerId)
-    const points = await loyaltyPoints(tx, tenantId, customerId)
-
+    // Balances are read inside their own sections above, sequentially: they share
+    // ONE transaction client, and a Postgres connection cannot run two queries at
+    // once (pg deprecates it and removes it in v9).
     return {
       customer,
+      access: { crm, loyalty: loyaltyOn },
       stats: {
         totalBookings: counts?.totalBookings ?? 0,
         totalVisits: counts?.totalVisits ?? 0,

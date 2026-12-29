@@ -1,6 +1,8 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ComponentType } from 'react'
+import { useMemo, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
+import { StatCard } from '@/components/ui/StatCard'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -29,7 +31,6 @@ import { formatMoney } from '@/lib/format'
 import { useBodyScrollLock } from '@/lib/hooks/useBodyScrollLock'
 import { DISPLAY_NAME_ERROR, DISPLAY_NAME_PATTERN } from '@/lib/utils/display-name'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
-import { STAT_TINT_CLASSES, type StatTint } from '@/lib/ui/statTint'
 
 function fileNameFromUrl(url: string): string {
   try {
@@ -64,8 +65,6 @@ const input =
 const inputInvalid = 'border-destructive focus:border-destructive focus:ring-destructive/30'
 const label = 'text-sm font-medium text-muted-foreground'
 const errorText = 'mt-1 text-sm text-destructive'
-const btn =
-  'rounded-lg px-3.5 py-2.5 text-base font-medium uppercase tracking-wide transition disabled:cursor-not-allowed disabled:opacity-50'
 const DESCRIPTION_PATTERN = /^[\p{L}\p{N}\s&'".,()!?/-]+$/u
 
 const STATUS_LABELS: Record<ItemStatus, string> = {
@@ -98,6 +97,9 @@ export function MenuItemsManager({
   taxRates,
   autoTaxRate = null,
   items,
+  stats,
+  query,
+  pager,
   modifierGroups = [],
   itemModifierGroupIds = {},
   showModifiers = false,
@@ -110,7 +112,13 @@ export function MenuItemsManager({
    *  more than one eligible rate exists, in which case an unassigned item is
    *  genuinely untaxed and must be assigned explicitly. */
   autoTaxRate?: { id: string; name: string; percent: string } | null
+  /** One page of items, already searched and filtered on the server. */
   items: ItemRow[]
+  /** Counts across the whole menu — not just this page. */
+  stats: { total: number; available: number; outOfStock: number; hidden: number }
+  query: { q: string; categoryId: string; status: 'all' | ItemStatus; total: number }
+  /** Server-rendered pager, shown under the list. */
+  pager?: React.ReactNode
   /** Every modifier group the tenant has defined (M17 #8) — offered as a
    *  checkbox multi-select in ItemModal. Empty until Menu → Modifiers has
    *  at least one group. */
@@ -129,9 +137,22 @@ export function MenuItemsManager({
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [view, setView] = useState<View>('grid')
-  const [search, setSearch] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState<string>('all')
-  const [statusFilter, setStatusFilter] = useState<'all' | ItemStatus>('all')
+  const [search, setSearch] = useState(query.q)
+  const categoryFilter = query.categoryId
+  const statusFilter = query.status
+
+  /** URL for a filter combination — the server does the searching and filtering. */
+  function hrefFor(next: { q?: string; categoryId?: string; status?: 'all' | ItemStatus }) {
+    const params = new URLSearchParams()
+    const q = (next.q ?? query.q).trim()
+    const categoryId = next.categoryId ?? query.categoryId
+    const status = next.status ?? query.status
+    if (q) params.set('q', q)
+    if (categoryId !== 'all') params.set('category', categoryId)
+    if (status !== 'all') params.set('status', status)
+    const qs = params.toString()
+    return qs ? `/dashboard/menu/items?${qs}` : '/dashboard/menu/items'
+  }
 
   /** Run a server action, surfacing its error via toast/state or refreshing + calling onSuccess. */
   const run: Run = (fn, onSuccess, onSettled) => {
@@ -147,35 +168,16 @@ export function MenuItemsManager({
     })
   }
 
-  const stats = useMemo(() => {
-    const total = items.length
-    const available = items.filter((i) => i.status === 'available').length
-    const outOfStock = items.filter((i) => i.status === 'out_of_stock').length
-    const hidden = items.filter((i) => i.status === 'hidden').length
-    return { total, available, outOfStock, hidden }
-  }, [items])
-
   // Inactive categories are retired — don't offer them as a filter, even if
   // existing items still reference one (those stay visible under "All
   // categories", they just don't get their own tab).
   const filterableCategories = useMemo(() => categories.filter((c) => c.isActive), [categories])
 
-  const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return items.filter((row) => {
-      if (categoryFilter !== 'all' && row.categoryId !== categoryFilter) return false
-      if (statusFilter !== 'all' && row.status !== statusFilter) return false
-      if (q && !row.name.toLowerCase().includes(q) && !(row.description ?? '').toLowerCase().includes(q)) return false
-      return true
-    })
-  }, [items, search, categoryFilter, statusFilter])
-
-  const filtersActive = search.trim() !== '' || categoryFilter !== 'all' || statusFilter !== 'all'
+  const filtersActive = query.q !== '' || categoryFilter !== 'all' || statusFilter !== 'all'
 
   function resetFilters() {
     setSearch('')
-    setCategoryFilter('all')
-    setStatusFilter('all')
+    router.push('/dashboard/menu/items')
   }
 
   /** "86" / un-86 — a fast flip between available and out_of_stock, never
@@ -220,8 +222,8 @@ export function MenuItemsManager({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">
-          All items {items.length > 0 && <span className="text-muted-foreground/60">({filteredItems.length})</span>}
+        <h2 className="text-base font-semibold text-muted-foreground">
+          All items {stats.total > 0 && <span className="text-muted-foreground/60">({query.total})</span>}
         </h2>
         <div className="flex items-center gap-2">
           <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-1">
@@ -261,25 +263,34 @@ export function MenuItemsManager({
         </div>
       </div>
 
-      {categories.length > 0 && items.length > 0 && (
+      {categories.length > 0 && stats.total > 0 && (
         <div className="overflow-hidden rounded-xl border border-border bg-card/50 shadow-sm">
           <div className="flex flex-wrap items-center gap-3 p-4">
-            <div className="relative min-w-[220px] flex-1">
+            <form
+              role="search"
+              className="relative min-w-[220px] flex-1"
+              onSubmit={(e) => {
+                e.preventDefault()
+                router.push(hrefFor({ q: search }))
+              }}
+            >
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={17} />
               <input
+                type="search"
+                aria-label="Search items"
                 className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30"
-                placeholder="Search items by name or description…"
+                placeholder="Search items by name or description — press Enter"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-            </div>
+            </form>
 
             <div className="relative">
               <Filter className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
               <select
                 className="appearance-none rounded-lg border border-border bg-background py-2.5 pl-9 pr-9 text-base shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/30"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'all' | ItemStatus)}
+                onChange={(e) => router.push(hrefFor({ status: e.target.value as 'all' | ItemStatus }))}
               >
                 <option value="all">All statuses</option>
                 <option value="available">Available</option>
@@ -297,11 +308,11 @@ export function MenuItemsManager({
           </div>
 
           <div className="flex gap-1 overflow-x-auto border-t border-border px-2">
-            <CategoryTab active={categoryFilter === 'all'} onClick={() => setCategoryFilter('all')}>
+            <CategoryTab active={categoryFilter === 'all'} onClick={() => router.push(hrefFor({ categoryId: 'all' }))}>
               All Categories
             </CategoryTab>
             {filterableCategories.map((c) => (
-              <CategoryTab key={c.id} active={categoryFilter === c.id} onClick={() => setCategoryFilter(c.id)}>
+              <CategoryTab key={c.id} active={categoryFilter === c.id} onClick={() => router.push(hrefFor({ categoryId: c.id }))}>
                 {c.name}
               </CategoryTab>
             ))}
@@ -312,16 +323,16 @@ export function MenuItemsManager({
       {categories.length === 0 ? (
         <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
           Add a{' '}
-          <Link href="/menu/categories" className="font-medium text-primary hover:underline">
+          <Link href="/dashboard/menu/categories" className="font-medium text-primary hover:underline">
             menu category
           </Link>{' '}
           first before adding items.
         </p>
-      ) : items.length === 0 ? (
+      ) : stats.total === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-base text-muted-foreground">
-          No items yet. Add one to get started.
+          No items yet. Add your first dish or drink and set its price, tax and photo.
         </p>
-      ) : filteredItems.length === 0 ? (
+      ) : items.length === 0 ? (
         <p className="rounded-xl border border-dashed p-10 text-center text-base text-muted-foreground">
           No items match your filters.{' '}
           <button type="button" onClick={resetFilters} className="font-medium text-primary hover:underline">
@@ -330,7 +341,7 @@ export function MenuItemsManager({
         </p>
       ) : view === 'grid' ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filteredItems.map((row) => (
+          {items.map((row) => (
             <ItemCard
               key={row.id}
               row={row}
@@ -349,7 +360,7 @@ export function MenuItemsManager({
         <div className="overflow-hidden rounded-xl border border-border">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-base">
-              <thead className="bg-muted/40 text-sm uppercase tracking-wide text-muted-foreground">
+              <thead className="bg-muted/40 text-sm text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3 font-medium">Item</th>
                   <th className="px-4 py-3 font-medium">Category</th>
@@ -360,7 +371,7 @@ export function MenuItemsManager({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filteredItems.map((row) => (
+                {items.map((row) => (
                   <tr key={row.id} className="transition hover:bg-muted/20">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
@@ -426,6 +437,8 @@ export function MenuItemsManager({
         </div>
       )}
 
+      {pager}
+
       {modal && (
         <ItemModal
           row={modal.mode === 'edit' ? modal.row : undefined}
@@ -441,31 +454,6 @@ export function MenuItemsManager({
           onClose={() => setModal(null)}
         />
       )}
-    </div>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tint,
-}: {
-  icon: ComponentType<{ size?: number; className?: string }>
-  label: string
-  value: string | number
-  tint: StatTint
-}) {
-  const { card, icon } = STAT_TINT_CLASSES[tint]
-  return (
-    <div
-      className={`group rounded-xl border p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md sm:p-5 ${card}`}
-    >
-      <div className="inline-flex size-9 items-center justify-center rounded-lg bg-white transition-transform duration-300 group-hover:scale-110">
-        <Icon size={18} className={icon} />
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-      <p className="mt-0.5 text-sm text-muted-foreground">{label}</p>
     </div>
   )
 }
@@ -882,7 +870,7 @@ function ItemModal({
               {allModifierGroups.length === 0 ? (
                 <p className="mt-1 text-sm text-muted-foreground">
                   No modifier groups yet — add one in{' '}
-                  <Link href="/menu/modifiers" className="font-medium text-primary hover:underline">
+                  <Link href="/dashboard/menu/modifiers" className="font-medium text-primary hover:underline">
                     Menu → Modifiers
                   </Link>
                   .

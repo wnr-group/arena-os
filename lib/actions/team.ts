@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { memberships } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
-import { EntitlementError, checkLimitIn } from '@/lib/platform/entitlement-guard'
+import { EntitlementError, checkLimitIn, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { countActiveStaff, lockTenantUsage } from '@/lib/platform/usage'
 import { findOrCreateUser } from '@/lib/platform/provision'
 import type { MemberRole } from '@/lib/auth/roles'
@@ -36,6 +36,7 @@ const inviteInput = z.object({
 export async function inviteStaff(input: z.input<typeof inviteInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.staff')
     const v = inviteInput.parse(input)
 
     // Only an owner may grant the owner role.
@@ -99,7 +100,7 @@ export async function inviteStaff(input: z.input<typeof inviteInput>): Promise<R
         })
     })
 
-    revalidatePath('/settings/team')
+    revalidatePath('/dashboard/settings/team')
     return {}
   } catch (e) {
     return fail(e)
@@ -114,6 +115,7 @@ export async function inviteStaff(input: z.input<typeof inviteInput>): Promise<R
 export async function updateMemberRole(membershipId: string, role: MemberRole): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.staff')
     if (membershipId === ctx.membershipId) return { error: 'You cannot change your own role.' }
     if (role === 'owner' && ctx.role !== 'owner') return { error: 'Only an owner can grant the owner role.' }
 
@@ -123,7 +125,7 @@ export async function updateMemberRole(membershipId: string, role: MemberRole): 
         .set({ role })
         .where(and(eq(memberships.id, membershipId), eq(memberships.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/settings/team')
+    revalidatePath('/dashboard/settings/team')
     return {}
   } catch (e) {
     return fail(e)
@@ -133,12 +135,13 @@ export async function updateMemberRole(membershipId: string, role: MemberRole): 
 export async function removeMember(membershipId: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.staff')
     if (membershipId === ctx.membershipId) return { error: 'You cannot remove yourself.' }
 
     await withUser(ctx.user.id, (tx) =>
       tx.delete(memberships).where(and(eq(memberships.id, membershipId), eq(memberships.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/settings/team')
+    revalidatePath('/dashboard/settings/team')
     return {}
   } catch (e) {
     return fail(e)

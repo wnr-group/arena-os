@@ -357,7 +357,7 @@ export function WalkinWizard({
         setPending(false)
       } else {
         toast.success(`Walk-in ${r.bookingNumber} started.`)
-        router.push('/bookings')
+        router.push('/dashboard/bookings')
       }
     } catch {
       // The server action itself rejected (network drop, deploy mismatch) —
@@ -371,7 +371,7 @@ export function WalkinWizard({
 
   return (
     <div className="space-y-6">
-      <div className="mx-auto max-w-xl">
+      <div className="mx-auto max-w-3xl">
         <StepProgress steps={STEPS} current={step} />
       </div>
 
@@ -488,7 +488,7 @@ export function WalkinWizard({
         )}
 
         {step === 1 && (
-          <div className="mx-auto max-w-xl rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
+          <div className="mx-auto max-w-3xl rounded-xl border border-border bg-card p-6 shadow-sm sm:p-8">
             <h2 className="text-lg font-semibold">Who&apos;s this for?</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Starting a walk-in on <span className="font-medium text-foreground">{selectedResource?.name}</span>.
@@ -554,7 +554,7 @@ export function WalkinWizard({
         )}
 
         {step === 2 && (
-          <div className="mx-auto max-w-xl rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
+          <div className="mx-auto max-w-3xl rounded-xl border border-border bg-card p-6 shadow-sm sm:p-8">
             <h2 className="text-lg font-semibold">Billing</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Starting at <span className="font-medium text-foreground">{timeInZone(startAtIso, timeZone)}</span> on{' '}
@@ -597,31 +597,35 @@ export function WalkinWizard({
               )}
 
               {isPerHead && selectedResource && (
-                <div>
-                  <label className={wizardLabel}>Players</label>
-                  <div className="mt-2 flex items-center gap-2">
+                <div className="flex w-full max-w-md items-center justify-between gap-4 rounded-lg border border-border bg-muted/30 px-4 py-3">
+                  <div className="min-w-0">
+                    <label className={wizardLabel}>Players</label>
+                    <p className="text-xs text-muted-foreground">
+                      Priced per player — minimum {selectedResource.minPlayers}.
+                    </p>
+                  </div>
+                  <div className="inline-flex shrink-0 items-center overflow-hidden rounded-md border border-border-strong bg-card">
                     <button
                       type="button"
+                      aria-label="Fewer players"
                       onClick={() => setHeadCount((h) => Math.max(selectedResource.minPlayers, h - 1))}
                       disabled={headCount <= selectedResource.minPlayers}
-                      className="rounded-lg border border-border px-3 py-2 text-sm font-medium transition hover:bg-muted disabled:opacity-40"
+                      className="flex size-9 items-center justify-center text-base transition hover:bg-muted disabled:opacity-40"
                     >
                       −
                     </button>
-                    <span className="flex-1 rounded-lg border border-border bg-accent/40 px-3 py-2 text-center text-base font-semibold text-foreground">
+                    <span className="w-10 text-center text-sm font-semibold tabular-nums text-foreground" aria-live="polite">
                       {headCount}
                     </span>
                     <button
                       type="button"
+                      aria-label="More players"
                       onClick={() => setHeadCount((h) => h + 1)}
-                      className="rounded-lg border border-border px-3 py-2 text-sm font-medium transition hover:bg-muted"
+                      className="flex size-9 items-center justify-center text-base transition hover:bg-muted"
                     >
                       +
                     </button>
                   </div>
-                  <p className={wizardHint}>
-                    {selectedResource.typeName} is priced per player — minimum {selectedResource.minPlayers}.
-                  </p>
                 </div>
               )}
 

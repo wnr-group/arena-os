@@ -35,7 +35,7 @@ import {
   createBookingPaymentIntent,
   lookupPublicCustomerByPhone,
 } from '@/lib/actions/public-booking'
-import { formatMoney } from '@/lib/format'
+import { formatMoney, timeInZone } from '@/lib/format'
 import { openBookingCheckout } from './booking-checkout'
 import { BookingPaymentSummary, paymentFlow, type QuotePayment } from './BookingPaymentSummary'
 import { HoneypotField } from './HoneypotField'
@@ -102,12 +102,10 @@ export function durationLabel(minutes: number): string {
   return parts.join(' ')
 }
 
-/** 12-hour clock ("08:00 PM") in the tenant's timezone — matches the
+/** 12-hour clock ("8:00 PM") in the tenant's timezone — matches the
  * reference layout's time-slot format. */
 export function time12(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit', hour12: true }).format(
-    new Date(iso),
-  )
+  return timeInZone(iso, timeZone)
 }
 
 /**

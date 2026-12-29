@@ -38,6 +38,12 @@ export function publicTenantUrl(slug: string, path: string): string {
   return `${protocol}://${slug}.${rootDomain()}${path}`
 }
 
+/** The absolute URL for a path on the root (platform / marketing) domain. */
+export function publicRootUrl(path: string): string {
+  const protocol = process.env.NODE_ENV === 'production' ? 'https' : 'http'
+  return `${protocol}://${rootDomain()}${path}`
+}
+
 /**
  * Extract the tenant slug from a request host header. Returns null when the
  * host is the root domain itself (the platform / marketing site) or a reserved
@@ -66,4 +72,18 @@ export function tenantSlugFromHost(host: string | null): string | null {
 
   if (!slug || RESERVED_SLUGS.has(slug)) return null
   return slug
+}
+
+/**
+ * An absolute URL for `pathname` on the host the visitor actually used.
+ *
+ * Route handlers cannot rely on `request.nextUrl.host`: it reflects the server's own listening address, not the
+ * `Host` header, so a redirect built from it would send `acme.lvh.me` visitors to `localhost` — where the host-only
+ * session cookie does not exist. The tenant slug is resolved from this same header (tenantSlugFromHost), so redirects
+ * built from it stay on the same workspace. A load balancer's x-forwarded-host/proto win when present.
+ */
+export function sameHostUrl(headers: Headers, pathname: string, fallbackHost?: string): URL {
+  const host = headers.get('x-forwarded-host') ?? headers.get('host') ?? fallbackHost ?? rootDomain()
+  const proto = headers.get('x-forwarded-proto')?.split(',')[0]?.trim() ?? (process.env.NODE_ENV === 'production' ? 'https' : 'http')
+  return new URL(pathname, `${proto}://${host}`)
 }

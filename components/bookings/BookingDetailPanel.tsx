@@ -359,7 +359,7 @@ export function BookingDetailPanel({
                   charged and what is still owed, so link straight to it. */}
               {paymentStates[selected.bookingId] && (
                 <Link
-                  href={`/invoices/${paymentStates[selected.bookingId].invoiceId}`}
+                  href={`/dashboard/invoices/${paymentStates[selected.bookingId].invoiceId}`}
                   className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition hover:bg-muted"
                 >
                   <ReceiptText size={15} />{' '}
@@ -372,7 +372,7 @@ export function BookingDetailPanel({
                   page itself still hides Refund/Void for a non-manager. */}
               {paymentStates[selected.bookingId] && (
                 <Link
-                  href={`/invoices/${paymentStates[selected.bookingId].invoiceId}`}
+                  href={`/dashboard/invoices/${paymentStates[selected.bookingId].invoiceId}`}
                   className="inline-flex items-center gap-1.5 rounded-md border border-dashed px-3 py-1.5 text-sm font-medium text-muted-foreground transition hover:border-destructive/40 hover:text-destructive"
                 >
                   Wrong bill? Correct it
@@ -382,7 +382,7 @@ export function BookingDetailPanel({
                   The action re-checks — hiding a link is not authorization. */}
               {(selected.status === 'confirmed' || selected.status === 'checked_in') && (
                 <Link
-                  href={`/pos/${selected.bookingId}`}
+                  href={`/dashboard/pos/${selected.bookingId}`}
                   className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
                 >
                   <ReceiptText size={15} /> Bill

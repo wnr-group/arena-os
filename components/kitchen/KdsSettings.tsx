@@ -105,7 +105,7 @@ export function KdsSettings({
                 Send each dish to its station (bar, grill, fryer…) and get an expo view. Needs the kitchen display on.
               </span>
               {stations && (
-                <Link href="/kitchen/stations" className="mt-1 inline-block font-medium text-primary hover:underline">
+                <Link href="/dashboard/kitchen/stations" className="mt-1 inline-block font-medium text-primary hover:underline">
                   Manage stations &amp; menu routing →
                 </Link>
               )}

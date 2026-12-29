@@ -5,12 +5,14 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { tasks } from '@/db/schema'
 import { requireContext, requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { zodErrorMessage } from '@/lib/utils/errors'
 
 type Result = { error?: string; id?: string }
 
 function fail(e: unknown): Result {
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof AuthError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
   return { error: e instanceof Error ? e.message : 'Something went wrong.' }
@@ -30,6 +32,7 @@ const taskInput = z.object({
 export async function createTask(input: z.input<typeof taskInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.tasks')
     const v = taskInput.parse(input)
 
     const [task] = await withUser(ctx.user.id, (tx) =>
@@ -59,6 +62,7 @@ const updateInput = taskInput.partial().extend({ id: z.string().uuid() })
 export async function updateTask(input: z.input<typeof updateInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.tasks')
     const v = updateInput.parse(input)
 
     await withUser(ctx.user.id, (tx) =>
@@ -84,6 +88,7 @@ export async function updateTask(input: z.input<typeof updateInput>): Promise<Re
 export async function updateTaskStatus(id: string, status: 'open' | 'in_progress' | 'done'): Promise<Result> {
   try {
     const ctx = await requireContext()
+      await requireEntitlement(ctx, 'module.tasks')
 
     await withUser(ctx.user.id, async (tx) => {
       const [task] = await tx
@@ -107,6 +112,7 @@ export async function updateTaskStatus(id: string, status: 'open' | 'in_progress
 export async function deleteTask(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.tasks')
     await withUser(ctx.user.id, (tx) => tx.delete(tasks).where(and(eq(tasks.id, id), eq(tasks.tenantId, ctx.tenant.id))))
     return {}
   } catch (e) {

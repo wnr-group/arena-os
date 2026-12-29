@@ -1,585 +1,350 @@
 'use client'
 
-import { useEffect, useMemo, useState, useTransition } from 'react'
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, ExternalLink, Loader2 } from 'lucide-react'
-import { checkSlugAvailability, submitSignup } from '@/lib/actions/signup'
-import type { PublicPlan } from '@/lib/platform/plans/public'
-import { normalizeSlug, slugProblem, slugProblemMessage, suggestSlug } from '@/lib/platform/slug'
-import { formatMoney } from '@/lib/format'
-import { cn } from '@/lib/utils/cn'
+import { useEffect, useState, useTransition } from 'react'
+import { ArrowLeft, ArrowRight, Check, Loader2, Mail, User } from 'lucide-react'
+import { registerAccount, submitSignup } from '@/lib/actions/signup'
+import { registerOnboardingAccount } from '@/lib/actions/onboarding'
+import type { TenantIndustry } from '@/lib/industries/config'
+import { normalizeSlug, suggestSlug } from '@/lib/platform/slug'
+import { PasswordField, PhoneField, StepBar, TextField, primaryButton, secondaryButton } from '@/components/auth/fields'
+import { IndustryPicker, WorkspaceAddressField, useSlugAvailability } from './business-fields'
 
 /**
- * The signup wizard (M16 #6).
+ * Sign-up: two short steps.
  *
- * Four steps in ONE component, because the later steps are meaningless without
- * the earlier ones: the slug is derived from the business name, and the plan
- * price depends on the billing period. Navigating between separate pages would
- * mean trusting the browser to carry that state across, and would let someone
- * land on "choose a plan" having never entered a business.
+ *   1. the owner's account — name, email, mobile, password
+ *   2. the business — name, type and the workspace address
+ *
+ * ── Two modes ───────────────────────────────────────────────────────────────
+ * A plain signup (no `initialPlan`, not the Book-a-demo path) is the persisted onboarding flow
+ * (docs/onboarding-and-demo.md): this component only collects step 1 — name, email, password — creates the
+ * account, and hands over to /onboarding/business, where the rest is saved to the database as it goes.
+ * The pricing-card trial path (`initialPlan`) keeps the original all-in-one two-step form below, unchanged.
+ *
+ * There is no plan step. The workspace is created without a plan and the owner picks one inside it
+ * (Settings → Subscription). The one exception is a visitor who clicked a plan on the pricing cards:
+ * `initialPlan` carries that choice through, and they start that plan's free trial.
  *
  * ── Nothing here is a security control ──────────────────────────────────────
- *
- * Every check in this file exists to give a person a fast answer. The server
- * action re-validates all of it — slug shape, reserved names, plan existence,
- * plan activity, price, password length — and the database has the last word on
- * whether a slug is free. Deleting this whole file would change the experience
- * and not the guarantees.
- *
- * The plan list arrives as a prop from the server, already filtered to active
- * plans by RLS. What goes back is a plan ID and a billing period; no price, no
- * entitlement and no tenant id is ever sent.
+ * Every check in this file gives a person a fast answer. submitSignup re-validates all of it (field
+ * shapes, slug rules, plan existence and activity), and the database has the last word on whether a
+ * slug or an email is free. Deleting these checks would change the experience, not the guarantees.
  */
 
-const INDUSTRIES = [
-  { value: 'gaming_cafe', label: 'Gaming cafe' },
-  { value: 'recording_studio', label: 'Recording studio' },
-  { value: 'podcast_studio', label: 'Podcast studio' },
-  { value: 'dance_studio', label: 'Dance studio' },
-  { value: 'vr_centre', label: 'VR centre' },
-  { value: 'restaurant', label: 'Restaurant' },
-  { value: 'other', label: 'Something else' },
-] as const
+type Industry = TenantIndustry
 
-type Industry = (typeof INDUSTRIES)[number]['value']
-type Period = 'monthly' | 'annual'
-type Step = 'business' | 'address' | 'plan' | 'account'
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const MOBILE = /^[6-9]\d{9}$/
 
-const input =
-  'w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring disabled:opacity-60'
-const label = 'text-sm font-medium'
+type Account = { name: string; email: string; phone: string; password: string; confirm: string }
 
-/** `max_branches: 3` → "3 branches"; `module.kitchen: true` → "Kitchen". */
-function entitlementLabel(key: string, value: unknown): string | null {
-  if (value === false || value === null) return null
-  const pretty = key
-    .replace(/^module\./, '')
-    .replace(/^max_/, '')
-    .replace(/[._]/g, ' ')
-  if (value === true) return pretty.charAt(0).toUpperCase() + pretty.slice(1)
-  return `${value} ${pretty}`
+function accountErrors(a: Account, needsPhone: boolean): Partial<Record<keyof Account, string>> {
+  const e: Partial<Record<keyof Account, string>> = {}
+  if (a.name.trim().length < 2) e.name = 'Enter your full name.'
+  if (!EMAIL.test(a.email.trim())) e.email = 'Enter a valid email address.'
+  if (needsPhone && !MOBILE.test(a.phone)) e.phone = 'Enter a 10-digit mobile number starting with 6–9.'
+  if (a.password.length < 8) e.password = 'Use at least 8 characters.'
+  if (a.confirm !== a.password) e.confirm = 'The two passwords do not match.'
+  return e
 }
 
-export function SignupWizard({ plans, domain }: { plans: PublicPlan[]; domain: string }) {
-  const [step, setStep] = useState<Step>('business')
+export function SignupWizard({
+  domain,
+  initialPlan,
+  demoFlow = false,
+}: {
+  domain: string
+  /** Set when the visitor chose a plan on the pricing cards. Otherwise the plan is chosen later, in the workspace. */
+  initialPlan?: { id: string; name: string } | null
+  /** Arrived from "Book a demo": offer the way back to the booking once the account exists. */
+  demoFlow?: boolean
+}) {
+  const [step, setStep] = useState<1 | 2>(1)
+  const [account, setAccount] = useState<Account>({ name: '', email: '', phone: '', password: '', confirm: '' })
+  const [showAccountErrors, setShowAccountErrors] = useState(false)
+  const [serverFieldError, setServerFieldError] = useState<{ email?: string }>({})
 
   const [companyName, setCompanyName] = useState('')
   const [industry, setIndustry] = useState<Industry>('gaming_cafe')
   const [slug, setSlug] = useState('')
   const [slugTouched, setSlugTouched] = useState(false)
-  const [availability, setAvailability] = useState<'idle' | 'checking' | 'free' | 'taken' | 'error'>(
-    'idle',
-  )
-  const [availabilityError, setAvailabilityError] = useState<string | null>(null)
-
-  const [period, setPeriod] = useState<Period>('monthly')
-  const [planId, setPlanId] = useState<string>(plans[0]?.id ?? '')
-  const [intent, setIntent] = useState<'trial' | 'paid'>('trial')
-
-  const [ownerName, setOwnerName] = useState('')
-  const [ownerEmail, setOwnerEmail] = useState('')
-  const [ownerPassword, setOwnerPassword] = useState('')
+  const [showBusinessErrors, setShowBusinessErrors] = useState(false)
 
   const [error, setError] = useState<string | null>(null)
-  const [done, setDone] = useState<{
-    loginUrl: string
-    checkoutUrl?: string
-    planWarning?: string
-  } | null>(null)
+  const [done, setDone] = useState<{ loginUrl: string; planWarning?: string } | null>(null)
   const [pending, start] = useTransition()
 
-  // The slug follows the business name until the moment the user edits it
-  // themselves, after which it is theirs and is never overwritten.
+  const set = (k: keyof Account) => (v: string) => {
+    setAccount((a) => ({ ...a, [k]: v }))
+    if (k === 'email') setServerFieldError({})
+  }
+  // Plain signup (no plan, not the demo path) is the persisted onboarding flow: account first, no phone — the business
+  // contact number is collected on the next step. The pricing-card trial and Book-a-demo paths are unchanged.
+  const onboarding = !initialPlan && !demoFlow
+  const aErr = accountErrors(account, !onboarding)
+  const show = showAccountErrors
+
+  // The address follows the business name until the person edits it themselves.
   useEffect(() => {
     if (!slugTouched) setSlug(suggestSlug(companyName))
   }, [companyName, slugTouched])
 
-  const localSlugProblem = slug ? slugProblem(slug) : null
+  const { availability, availabilityError, localProblem: localSlugProblem } = useSlugAvailability(slug)
 
-  // Debounced availability. Only fires for a slug that already passes the shape
-  // rules, so a half-typed name never hits the endpoint.
-  useEffect(() => {
-    if (!slug || localSlugProblem) {
-      setAvailability('idle')
+  const businessOk = companyName.trim().length > 0 && !!slug && !localSlugProblem && availability !== 'taken'
+
+  function next() {
+    setShowAccountErrors(true)
+    if (Object.keys(aErr).length > 0) return
+    setError(null)
+    if (onboarding) {
+      // Persist the account now and continue on the (saved, resumable) business step.
+      start(async () => {
+        const r = await registerOnboardingAccount({
+          ownerName: account.name,
+          ownerEmail: account.email,
+          ownerPassword: account.password,
+          ownerPasswordConfirm: account.confirm,
+        })
+        if (r.error) {
+          setError(r.error)
+          if (r.field === 'ownerEmail') setServerFieldError({ email: r.error })
+          return
+        }
+        // A full navigation, so the next page is rendered fresh with the new session.
+        window.location.assign(r.next ?? '/onboarding/business')
+      })
       return
     }
-    let cancelled = false
-    setAvailability('checking')
-    const t = setTimeout(async () => {
-      const r = await checkSlugAvailability({ slug })
-      if (cancelled) return
-      if (r.error) {
-        setAvailability('error')
-        setAvailabilityError(r.error)
-      } else {
-        setAvailability(r.available ? 'free' : 'taken')
-        setAvailabilityError(null)
-      }
-    }, 400)
-    return () => {
-      cancelled = true
-      clearTimeout(t)
-    }
-  }, [slug, localSlugProblem])
+    setStep(2)
+  }
 
-  const selectedPlan = useMemo(() => plans.find((p) => p.id === planId) ?? null, [plans, planId])
-  const price = selectedPlan
-    ? Number(period === 'monthly' ? selectedPlan.monthlyPrice : selectedPlan.annualPrice)
-    : 0
+  /** "Book a demo" path: only a person's details. No business, no workspace; signs them in and returns them to the form. */
+  function submitAccountOnly() {
+    setShowAccountErrors(true)
+    if (Object.keys(aErr).length > 0) return
+    setError(null)
+    start(async () => {
+      const r = await registerAccount({
+        ownerName: account.name,
+        ownerEmail: account.email,
+        ownerPhone: account.phone,
+        ownerPassword: account.password,
+        ownerPasswordConfirm: account.confirm,
+      })
+      if (r.error) {
+        setError(r.error)
+        if (r.field === 'ownerEmail') setServerFieldError({ email: r.error })
+        return
+      }
+      // A full navigation, so the page is rendered fresh with the new session.
+      window.location.assign(r.next ?? '/')
+    })
+  }
 
   function submit() {
+    setShowBusinessErrors(true)
+    if (!businessOk) return
     setError(null)
     start(async () => {
       const r = await submitSignup({
         companyName,
         slug: normalizeSlug(slug),
         industry,
-        ownerName,
-        ownerEmail,
-        ownerPassword,
-        planId,
-        billingPeriod: period,
-        intent,
+        ownerName: account.name,
+        ownerEmail: account.email,
+        ownerPhone: account.phone,
+        ownerPassword: account.password,
+        ownerPasswordConfirm: account.confirm,
+        ...(initialPlan ? { planId: initialPlan.id, billingPeriod: 'monthly' as const, intent: 'trial' as const } : {}),
       })
       if (r.error) {
         setError(r.error)
         // Send them back to the step that owns the bad field.
-        if (r.field === 'slug') setStep('address')
-        if (r.field === 'planId') setStep('plan')
+        if (r.field === 'ownerEmail') {
+          setServerFieldError({ email: r.error })
+          setStep(1)
+        }
         return
       }
-      setDone({
-        loginUrl: r.loginUrl!,
-        checkoutUrl: r.checkoutUrl,
-        planWarning: r.planWarning,
-      })
+      setDone({ loginUrl: r.loginUrl!, planWarning: r.planWarning })
     })
   }
+
+  const accountFields = (
+    <div className="mt-6 space-y-4">
+            <TextField label="Full name" icon={User} autoComplete="name" autoFocus maxLength={120} value={account.name} onChange={(e) => set('name')(e.target.value)} placeholder="Arjun Sharma" error={show ? aErr.name : null} />
+            <TextField label="Email" type="email" icon={Mail} autoComplete="email" maxLength={255} value={account.email} onChange={(e) => set('email')(e.target.value)} placeholder="you@yourvenue.in" error={serverFieldError.email ?? (show ? aErr.email : null)} />
+            {!onboarding && <PhoneField label="Mobile number" value={account.phone} onChange={set('phone')} error={show ? aErr.phone : null} />}
+            <PasswordField label="Password" meter value={account.password} onChange={set('password')} error={show ? aErr.password : null} />
+            <PasswordField label="Type it again" value={account.confirm} onChange={set('confirm')} error={show ? aErr.confirm : null} />
+    </div>
+  )
 
   // ── done ──────────────────────────────────────────────────────────────────
   if (done) {
     return (
-      <div className="mt-10 rounded-2xl border border-border bg-card p-6 text-center sm:p-8">
-        <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
-          <Check size={24} strokeWidth={3} aria-hidden />
+      <div>
+        <div className="flex size-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
+          <Check size={28} strokeWidth={3} aria-hidden />
         </div>
-        <h2 className="mt-4 text-xl font-semibold">Your workspace is ready</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {companyName} is set up at <span className="font-medium text-foreground">{slug}</span>.
+        <h1 className="mt-6 text-[1.65rem] font-extrabold leading-tight tracking-tight">Your workspace is ready</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">
+          <span className="font-semibold text-foreground">{companyName}</span> is set up at{' '}
+          <span className="font-mono text-sm text-foreground">{slug}.{domain}</span>.
         </p>
 
         {done.planWarning && (
-          <p className="mx-auto mt-4 flex max-w-md gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-left text-sm text-amber-700 dark:text-amber-400">
-            <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
-            <span>{done.planWarning}</span>
-          </p>
+          <p className="mt-5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm text-amber-700 dark:text-amber-400">{done.planWarning}</p>
         )}
 
-        {done.checkoutUrl && !done.planWarning && (
-          <div className="mt-6">
-            <a
-              href={done.checkoutUrl}
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
-            >
-              Complete payment
-              <ExternalLink size={14} aria-hidden />
-            </a>
-            <p className="mt-2 text-xs text-muted-foreground">
-              You can sign in and start setting up straight away — your plan activates once the
-              payment is confirmed.
-            </p>
-          </div>
-        )}
-
-        <div className="mt-6">
-          <a
-            href={done.loginUrl}
-            className={cn(
-              'inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-sm font-medium transition',
-              done.checkoutUrl && !done.planWarning
-                ? 'border border-border hover:bg-muted'
-                : 'bg-primary text-primary-foreground hover:opacity-90',
-            )}
-          >
-            Sign in to your workspace
-            <ArrowRight size={14} aria-hidden />
+        <div className="mt-6 space-y-3">
+          <a href={done.loginUrl} className={primaryButton}>
+            Sign in to your workspace <ArrowRight size={17} aria-hidden />
           </a>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Use {ownerEmail} and the password you just chose.
-          </p>
+          <p className="text-center text-xs text-muted-foreground">Use {account.email} and the password you just chose.</p>
         </div>
+
+        {!initialPlan && (
+          <p className="mt-6 rounded-xl border border-border-strong bg-muted/50 p-4 text-sm text-muted-foreground">
+            <span className="font-semibold text-foreground">Next:</span> choose your plan from <span className="font-medium text-foreground">Settings → Subscription</span> once you&apos;re in.
+          </p>
+        )}
+
       </div>
     )
   }
 
-  const steps: Step[] = ['business', 'address', 'plan', 'account']
-  const stepIndex = steps.indexOf(step)
+  if (demoFlow) {
+    return (
+      <form
+        key="demo-account"
+        onSubmit={(e) => {
+          e.preventDefault()
+          submitAccountOnly()
+        }}
+        noValidate
+      >
+        <h1 className="text-[1.65rem] font-extrabold leading-tight tracking-tight">Create your account</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">Just your details — then you&apos;ll pick a time for your demo.</p>
 
-  const canLeaveBusiness = companyName.trim().length > 0
-  const canLeaveAddress = !!slug && !localSlugProblem && availability !== 'taken'
-  const canLeavePlan = !!planId
-  const canSubmit =
-    canLeaveBusiness &&
-    canLeaveAddress &&
-    canLeavePlan &&
-    ownerName.trim().length > 0 &&
-    /.+@.+\..+/.test(ownerEmail) &&
-    ownerPassword.length >= 8
-
-  return (
-    <div className="mt-10">
-      {/* progress */}
-      <ol className="mb-6 flex items-center gap-2" aria-label="Signup progress">
-        {steps.map((s, i) => (
-          <li key={s} className="flex flex-1 items-center gap-2">
-            <span
-              className={cn(
-                'h-1.5 w-full rounded-full',
-                i <= stepIndex ? 'bg-primary' : 'bg-muted',
-              )}
-            />
-          </li>
-        ))}
-      </ol>
-
-      <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
-        {/* ── 1. business ───────────────────────────────────────────────── */}
-        {step === 'business' && (
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold">About your business</h2>
-
-            <div className="space-y-1.5">
-              <label htmlFor="companyName" className={label}>
-                Business name
-              </label>
-              <input
-                id="companyName"
-                value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
-                maxLength={120}
-                autoFocus
-                className={input}
-                placeholder="Neon Arena Gaming"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="industry" className={label}>
-                What do you run?
-              </label>
-              <select
-                id="industry"
-                value={industry}
-                onChange={(e) => setIndustry(e.target.value as Industry)}
-                className={input}
-              >
-                {INDUSTRIES.map((i) => (
-                  <option key={i.value} value={i.value}>
-                    {i.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-
-        {/* ── 2. address ────────────────────────────────────────────────── */}
-        {step === 'address' && (
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold">Choose your address</h2>
-            <p className="text-sm text-muted-foreground">
-              This is where you and your customers will find your workspace. It cannot be changed
-              later without help from support.
-            </p>
-
-            <div className="space-y-1.5">
-              <label htmlFor="slug" className={label}>
-                Workspace address
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  id="slug"
-                  value={slug}
-                  onChange={(e) => {
-                    setSlugTouched(true)
-                    setSlug(normalizeSlug(e.target.value))
-                  }}
-                  maxLength={50}
-                  autoFocus
-                  className={cn(input, 'font-mono')}
-                  placeholder="neon-arena"
-                  aria-describedby="slug-status"
-                />
-                <span className="shrink-0 text-sm text-muted-foreground">.{domain}</span>
-              </div>
-
-              <p id="slug-status" className="min-h-5 text-xs" aria-live="polite">
-                {localSlugProblem && (
-                  <span className="text-destructive">{slugProblemMessage(localSlugProblem)}</span>
-                )}
-                {!localSlugProblem && availability === 'checking' && (
-                  <span className="text-muted-foreground">Checking…</span>
-                )}
-                {!localSlugProblem && availability === 'free' && (
-                  <span className="text-emerald-600">{slug} is available.</span>
-                )}
-                {!localSlugProblem && availability === 'taken' && (
-                  <span className="text-destructive">That address is already taken.</span>
-                )}
-                {!localSlugProblem && availability === 'error' && (
-                  <span className="text-muted-foreground">{availabilityError}</span>
-                )}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* ── 3. plan ───────────────────────────────────────────────────── */}
-        {step === 'plan' && (
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold">Choose a plan</h2>
-
-            {plans.length === 0 ? (
-              <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
-                No plans are available right now. Please contact Arena OS support.
-              </p>
-            ) : (
-              <>
-                <div className="inline-flex rounded-md border border-border p-0.5 text-sm">
-                  {(['monthly', 'annual'] as Period[]).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPeriod(p)}
-                      className={cn(
-                        'rounded px-3 py-1.5 font-medium transition',
-                        period === p ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
-                      )}
-                    >
-                      {p === 'monthly' ? 'Monthly' : 'Annual'}
-                    </button>
-                  ))}
-                </div>
-
-                <ul className="grid gap-3">
-                  {plans.map((p) => {
-                    const amount = Number(p.monthlyPrice)
-                    const annual = Number(p.annualPrice)
-                    const shown = period === 'monthly' ? amount : annual
-                    const selected = p.id === planId
-                    const perks = Object.entries(p.entitlements)
-                      .map(([k, v]) => entitlementLabel(k, v))
-                      .filter((x): x is string => !!x)
-                      .slice(0, 5)
-
-                    return (
-                      <li key={p.id}>
-                        <button
-                          type="button"
-                          onClick={() => setPlanId(p.id)}
-                          aria-pressed={selected}
-                          className={cn(
-                            'w-full rounded-xl border p-4 text-left transition',
-                            selected
-                              ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                              : 'border-border hover:border-primary/40',
-                          )}
-                        >
-                          <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <span className="text-base font-semibold">{p.name}</span>
-                            <span className="tabular-nums">
-                              <span className="text-lg font-semibold">
-                                {formatMoney(shown, p.currency)}
-                              </span>
-                              <span className="text-xs text-muted-foreground">
-                                {' '}
-                                / {period === 'monthly' ? 'month' : 'year'}
-                              </span>
-                            </span>
-                          </div>
-                          {perks.length > 0 && (
-                            <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                              {perks.map((perk) => (
-                                <li key={perk} className="flex items-center gap-1">
-                                  <Check size={11} className="text-emerald-600" aria-hidden />
-                                  {perk}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-
-                <fieldset className="rounded-xl border border-border p-4">
-                  <legend className="px-1 text-sm font-medium">How would you like to start?</legend>
-                  <div className="mt-1 space-y-2">
-                    <label className="flex cursor-pointer items-start gap-2 text-sm">
-                      <input
-                        type="radio"
-                        name="intent"
-                        checked={intent === 'trial'}
-                        onChange={() => setIntent('trial')}
-                        className="mt-1"
-                      />
-                      <span>
-                        <span className="font-medium">Start a free trial</span>
-                        <span className="block text-xs text-muted-foreground">
-                          Full access for 14 days. No card needed — add one whenever you are ready.
-                        </span>
-                      </span>
-                    </label>
-                    <label className="flex cursor-pointer items-start gap-2 text-sm">
-                      <input
-                        type="radio"
-                        name="intent"
-                        checked={intent === 'paid'}
-                        onChange={() => setIntent('paid')}
-                        disabled={price <= 0}
-                        className="mt-1"
-                      />
-                      <span>
-                        <span className="font-medium">Subscribe now</span>
-                        <span className="block text-xs text-muted-foreground">
-                          {price > 0
-                            ? `You will be taken to Razorpay to set up payment${
-                                selectedPlan
-                                  ? ` of ${formatMoney(price, selectedPlan.currency)} / ${
-                                      period === 'monthly' ? 'month' : 'year'
-                                    }`
-                                  : ''
-                              }.`
-                            : 'This plan has no price for the selected period.'}
-                        </span>
-                      </span>
-                    </label>
-                  </div>
-                </fieldset>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* ── 4. account ────────────────────────────────────────────────── */}
-        {step === 'account' && (
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold">Create your owner account</h2>
-            <p className="text-sm text-muted-foreground">
-              This account owns the workspace. You can invite your team once you are in.
-            </p>
-
-            <div className="space-y-1.5">
-              <label htmlFor="ownerName" className={label}>
-                Your name
-              </label>
-              <input
-                id="ownerName"
-                value={ownerName}
-                onChange={(e) => setOwnerName(e.target.value)}
-                maxLength={120}
-                autoComplete="name"
-                autoFocus
-                className={input}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="ownerEmail" className={label}>
-                Email
-              </label>
-              <input
-                id="ownerEmail"
-                type="email"
-                value={ownerEmail}
-                onChange={(e) => setOwnerEmail(e.target.value)}
-                maxLength={255}
-                autoComplete="email"
-                className={input}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="ownerPassword" className={label}>
-                Password
-              </label>
-              <input
-                id="ownerPassword"
-                type="password"
-                value={ownerPassword}
-                onChange={(e) => setOwnerPassword(e.target.value)}
-                minLength={8}
-                autoComplete="new-password"
-                className={input}
-              />
-              <p className="text-xs text-muted-foreground">At least 8 characters.</p>
-            </div>
-
-            {selectedPlan && (
-              <p className="rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
-                {intent === 'trial' ? (
-                  <>
-                    Starting a <strong className="text-foreground">14-day free trial</strong> of{' '}
-                    {selectedPlan.name}. Nothing is charged.
-                  </>
-                ) : (
-                  <>
-                    Subscribing to <strong className="text-foreground">{selectedPlan.name}</strong>{' '}
-                    at {formatMoney(price, selectedPlan.currency)} /{' '}
-                    {period === 'monthly' ? 'month' : 'year'}. You will complete payment with
-                    Razorpay after your workspace is created.
-                  </>
-                )}
-              </p>
-            )}
-          </div>
-        )}
+        {accountFields}
 
         {error && (
-          <p className="mt-4 text-sm text-destructive" role="alert">
+          <p role="alert" className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
             {error}
           </p>
         )}
 
-        {/* ── navigation ────────────────────────────────────────────────── */}
-        <div className="mt-6 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => setStep(steps[Math.max(0, stepIndex - 1)])}
-            disabled={stepIndex === 0 || pending}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium transition hover:bg-muted disabled:opacity-40"
-          >
-            <ArrowLeft size={14} aria-hidden />
-            Back
+        <div className="mt-6">
+          <button type="submit" disabled={pending} className={primaryButton}>
+            {pending ? <Loader2 size={16} className="animate-spin" aria-hidden /> : null}
+            {pending ? 'Creating account…' : 'Create account & continue'}
+            {!pending && <ArrowRight size={16} aria-hidden />}
           </button>
-
-          {step !== 'account' ? (
-            <button
-              type="button"
-              onClick={() => setStep(steps[stepIndex + 1])}
-              disabled={
-                (step === 'business' && !canLeaveBusiness) ||
-                (step === 'address' && !canLeaveAddress) ||
-                (step === 'plan' && !canLeavePlan)
-              }
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-40"
-            >
-              Continue
-              <ArrowRight size={14} aria-hidden />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={submit}
-              disabled={!canSubmit || pending}
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-40"
-            >
-              {pending && <Loader2 size={14} className="animate-spin" aria-hidden />}
-              {pending ? 'Creating…' : intent === 'trial' ? 'Start free trial' : 'Create and pay'}
-            </button>
-          )}
         </div>
-      </div>
+      </form>
+    )
+  }
+
+  return (
+    <div>
+      <StepBar step={step} total={onboarding ? 3 : 2} />
+
+      {step === 1 ? (
+        // `key`s keep React from reusing one step's <form> and buttons for the other: without them the
+        // Back button's DOM node becomes step 1's type="submit" Continue mid-click and the browser
+        // submits the form, bouncing straight back to step 2.
+        <form
+          key="account"
+          onSubmit={(e) => {
+            e.preventDefault()
+            next()
+          }}
+          noValidate
+        >
+          <h1 className="mt-3 text-[1.65rem] font-extrabold leading-tight tracking-tight">Create your owner account</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">This is how you&apos;ll sign in. It becomes your primary admin login.</p>
+
+          {accountFields}
+
+          {onboarding && error && (
+            <p role="alert" className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+
+          <div className="mt-6">
+            <button type="submit" disabled={pending} className={primaryButton}>
+              {pending && <Loader2 size={17} className="animate-spin" aria-hidden />}
+              {pending ? 'Creating account…' : 'Continue'}
+              {!pending && <ArrowRight size={17} aria-hidden />}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <form
+          key="business"
+          onSubmit={(e) => {
+            e.preventDefault()
+            submit()
+          }}
+          noValidate
+        >
+          <h1 className="mt-3 text-[1.65rem] font-extrabold leading-tight tracking-tight">Tell us about your business</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">We&apos;ll set up your workspace with this. You can change the details later.</p>
+
+          <div className="mt-6 space-y-4">
+            <TextField
+              label="Business name"
+              autoFocus
+              maxLength={120}
+              value={companyName}
+              onChange={(e) => setCompanyName(e.target.value)}
+              placeholder="Neon Arena"
+              error={showBusinessErrors && !companyName.trim() ? 'Enter your business name.' : null}
+            />
+
+            <IndustryPicker value={industry} onChange={setIndustry} />
+
+            <WorkspaceAddressField
+              slug={slug}
+              onChange={(v) => {
+                setSlugTouched(true)
+                setSlug(v)
+              }}
+              domain={domain}
+              availability={availability}
+              availabilityError={availabilityError}
+              localProblem={localSlugProblem}
+            />
+
+            {initialPlan ? (
+              <p className="rounded-xl border border-border-strong bg-muted/50 p-3.5 text-sm text-muted-foreground">
+                Starting a <strong className="text-foreground">14-day free trial</strong> of {initialPlan.name}. Nothing is charged.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">No payment needed now — you&apos;ll choose your plan inside your workspace.</p>
+            )}
+
+            {error && (
+              <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-6 grid grid-cols-[1fr_1.6fr] gap-3">
+            <button type="button" onClick={() => setStep(1)} disabled={pending} className={secondaryButton}>
+              <ArrowLeft size={16} aria-hidden /> Back
+            </button>
+            <button type="submit" disabled={pending} className={primaryButton}>
+              {pending && <Loader2 size={17} className="animate-spin" aria-hidden />}
+              {pending ? 'Creating…' : 'Create workspace'}
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   )
 }

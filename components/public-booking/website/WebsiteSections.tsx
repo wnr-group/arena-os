@@ -1,3 +1,4 @@
+import { formatTime12 } from '@/lib/format'
 import { Suspense } from 'react'
 import { Users } from 'lucide-react'
 import type { WebsiteSection } from '@/lib/website/types'
@@ -16,12 +17,7 @@ import { getUpcomingPublicEvents } from '@/lib/events/public'
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 /** '14:30' -> '2:30 PM' — working_hours stores plain wall-clock strings, no timezone math needed to display them. */
-function formatHour(time: string): string {
-  const [h, m] = time.split(':').map(Number)
-  const period = h >= 12 ? 'PM' : 'AM'
-  const hour12 = h % 12 === 0 ? 12 : h % 12
-  return `${hour12}:${String(m).padStart(2, '0')} ${period}`
-}
+const formatHour = formatTime12
 
 /** Renders a published (or previewed-draft) website's ordered sections. */
 export function WebsiteSections({

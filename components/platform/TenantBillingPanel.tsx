@@ -105,17 +105,17 @@ type Plan = {
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  active: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+  active: 'bg-emerald-500/15 text-success',
   trialing: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
-  past_due: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+  past_due: 'bg-amber-500/15 text-warning',
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { dateStyle: 'medium' })
 
-const field = 'rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring'
-const btn = 'rounded-md border px-3 py-2 text-sm font-medium transition hover:bg-muted disabled:opacity-40'
+const field = 'rounded-md border bg-background px-3 py-2 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring'
+const btn = 'rounded-md border px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-40'
 const card = 'mt-8 rounded-lg border'
-const cardHead = 'flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold'
+const cardHead = 'flex items-center gap-2 border-b px-5 py-3.5 text-sm font-bold tracking-tight'
 
 export function TenantBillingPanel({
   tenantId,
@@ -160,7 +160,7 @@ export function TenantBillingPanel({
         <p
           role="alert"
           className={`mt-4 rounded-md border px-3 py-2 text-sm ${
-            error ? 'border-destructive/30 bg-destructive/10 text-destructive' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+            error ? 'border-destructive/30 bg-destructive/10 text-destructive' : 'border-success/30 bg-success-bg text-emerald-700 dark:text-emerald-400'
           }`}
         >
           {error ?? notice}
@@ -172,7 +172,7 @@ export function TenantBillingPanel({
         <h2 className={cardHead}>
           <CreditCard size={15} className="text-primary" /> Subscription
         </h2>
-        <div className="p-4">
+        <div className="p-5">
           {!subscription ? (
             <p className="text-sm text-muted-foreground">
               No live subscription. Assign a plan below to start one.
@@ -199,7 +199,7 @@ export function TenantBillingPanel({
                   </span>
                 )}
                 {subscription.cancelAtPeriodEnd && (
-                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700 dark:text-amber-400">
+                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-warning">
                     cancelling at period end
                   </span>
                 )}
@@ -220,7 +220,7 @@ export function TenantBillingPanel({
               {/* Arrears, from AROS-113's clocks — the same deadlines the
                   dunning job acts on and the owner's own banner shows. */}
               {subscription.pastDueSince && (
-                <div className="mt-4 flex flex-wrap items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
+                <div className="mt-4 flex flex-wrap items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-warning">
                   <ShieldAlert size={15} className="mt-0.5 shrink-0" />
                   <span>
                     In arrears since {day(subscription.pastDueSince)}.
@@ -273,15 +273,15 @@ export function TenantBillingPanel({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="border-b text-left text-xs text-muted-foreground">
+              <thead className="border-b bg-muted/60 text-left text-[0.7rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-2 font-medium">Number</th>
-                  <th className="px-4 py-2 font-medium">Date</th>
-                  <th className="px-4 py-2 font-medium">Period</th>
-                  <th className="px-4 py-2 text-right font-medium">Total</th>
-                  <th className="px-4 py-2 text-right font-medium">Refunded</th>
-                  <th className="px-4 py-2 font-medium">Status</th>
-                  <th className="px-4 py-2 font-medium" />
+                  <th className="px-5 py-3 font-bold">Number</th>
+                  <th className="px-5 py-3 font-bold">Date</th>
+                  <th className="px-5 py-3 font-bold">Period</th>
+                  <th className="px-5 py-3 text-right font-bold">Total</th>
+                  <th className="px-5 py-3 text-right font-bold">Refunded</th>
+                  <th className="px-5 py-3 font-bold">Status</th>
+                  <th className="px-5 py-3 font-bold" />
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -391,7 +391,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 function Section({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
-    <div className="p-4">
+    <div className="p-5">
       <p className="text-sm font-medium">{title}</p>
       <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
       <div className="mt-3 flex flex-wrap items-end gap-2">{children}</div>
@@ -653,7 +653,7 @@ function RefundControl({
     return (
       <button
         type="button"
-        className="rounded-md border px-2 py-1 text-xs hover:bg-muted"
+        className="rounded-lg border px-2 py-1 text-xs hover:bg-muted"
         onClick={() => {
           setRequestKey(newIdempotencyKey())
           setAmount(invoice.refundable.toFixed(2))
@@ -686,7 +686,7 @@ function RefundControl({
       />
       <button
         type="button"
-        className="rounded-md border border-destructive/40 px-2 py-1 text-xs font-medium text-destructive disabled:opacity-40"
+        className="rounded-lg border border-destructive/40 px-2 py-1 text-xs font-medium text-destructive disabled:opacity-40"
         disabled={pending || !amount || !reason.trim()}
         onClick={() =>
           run(

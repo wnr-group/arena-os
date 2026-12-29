@@ -300,12 +300,12 @@ export function PrintersManager({
               {j.error && <span className="text-xs text-red-700">{j.error}</span>}
               <span className="ml-auto flex items-center gap-2">
                 {j.problem && j.kotId && (
-                  <Link href={`/kitchen/${j.kotId}/print`} className="font-medium text-primary hover:underline">
+                  <Link href={`/dashboard/kitchen/${j.kotId}/print`} className="font-medium text-primary hover:underline">
                     Print in browser
                   </Link>
                 )}
                 {j.problem && j.invoiceId && (
-                  <Link href={`/invoices/${j.invoiceId}`} className="font-medium text-primary hover:underline">
+                  <Link href={`/dashboard/invoices/${j.invoiceId}`} className="font-medium text-primary hover:underline">
                     Open invoice
                   </Link>
                 )}
@@ -325,7 +325,7 @@ export function PrintersManager({
         </ul>
       </section>
 
-      <Link href="/kitchen" className="inline-block text-sm font-medium text-primary hover:underline">
+      <Link href="/dashboard/kitchen" className="inline-block text-sm font-medium text-primary hover:underline">
         ← Back to kitchen
       </Link>
     </div>

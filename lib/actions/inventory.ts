@@ -35,7 +35,7 @@ async function run<T>(fn: (ctx: Ctx, actor: { tenantId: string; membershipId: st
     const ctx = await requireManager()
     await requireEntitlement(ctx, MODULE)
     const data = await fn(ctx, { tenantId: ctx.tenant.id, membershipId: ctx.membershipId })
-    revalidatePath('/inventory')
+    revalidatePath('/dashboard/inventory')
     return { data }
   } catch (e) {
     return fail(e)

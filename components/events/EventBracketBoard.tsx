@@ -237,7 +237,7 @@ export function EventBracketBoard({
           <h2 className="border-b px-4 py-2.5 text-sm font-semibold">Standings</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <thead className="text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="px-4 py-2 font-medium">#</th>
                   <th className="px-4 py-2 font-medium">Participant</th>

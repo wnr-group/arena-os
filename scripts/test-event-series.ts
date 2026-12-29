@@ -18,6 +18,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { sql } from 'drizzle-orm'
 import * as schema from '../db/schema'
 import { loadEnv } from './env'
+import { entitleTenant } from './entitle-fixture'
 
 loadEnv()
 
@@ -74,6 +75,8 @@ async function main() {
       [slug, timezone],
     )
     const tenantId = t.rows[0].id
+    // The events report reader enforces module.events (fail-closed without a plan).
+    await entitleTenant(owner, tenantId)
     await owner.query('delete from event_series where tenant_id=$1', [tenantId])
     await owner.query('delete from events where tenant_id=$1', [tenantId])
     await owner.query('delete from customers where tenant_id=$1', [tenantId])

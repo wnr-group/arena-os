@@ -72,8 +72,8 @@ async function main() {
   await owner.query(
     `insert into plan_entitlements (plan_id, key, value)
      select $1, k, v::jsonb from unnest(
-       array['max_branches','max_staff','max_resources','module.payroll','module.expenses','module.reports'],
-       array['2','10','20','true','true','true']
+       array['max_branches','max_staff','max_resources','module.payroll','module.expenses'],
+       array['2','10','20','true','true']
      ) as t(k, v)`,
     [livePlanId],
   )
@@ -161,7 +161,6 @@ async function main() {
   }
   check('payroll works for the new company', await granted('module.payroll'))
   check('expenses works for the new company', await granted('module.expenses'))
-  check('reports work for the new company', await granted('module.reports'))
   check('its staff limit is the plan’s 10, not a denial', (await limitFor(ctx, 'max_staff')) === 10)
 
   // ══ 2. a plan is not optional ═════════════════════════════════════════════

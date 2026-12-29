@@ -2,6 +2,7 @@ import 'server-only'
 import { acquireLease, releaseLease, renewLease } from '@/lib/cron/lease'
 import { syncGoogleReviewsBatch, type SyncResult } from './sync'
 import { createGoogleReviewFetcher } from './google-business-api'
+import { hasPublicEntitlement } from '@/lib/platform/entitlement-guard'
 
 /** The lease name for the whole sweep. */
 export const SYNC_LEASE_NAME = 'google-review-sweep'
@@ -64,6 +65,8 @@ export async function runGoogleReviewSweep(
   try {
     const { results, deferred } = await syncGoogleReviewsBatch(createGoogleReviewFetcher(), undefined, {
       deadline: started + budgetMs,
+      // Only businesses whose plan includes Google Reviews spend Google quota.
+      canSync: (tenantId) => hasPublicEntitlement(tenantId, 'module.google_reviews'),
       // Each tenant starts with a fresh margin, so a slow tenant past the budget
       // still cannot let a second sweep overlap. Lost lease = stop starting work.
       beforeTenant: async () => {

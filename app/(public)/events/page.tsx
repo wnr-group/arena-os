@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { Building2, CalendarDays } from 'lucide-react'
+import { CalendarDays } from 'lucide-react'
 import { currentTenantSlug } from '@/lib/tenant/context'
 import { getPublicTenantBySlug } from '@/lib/tenant/public'
 import { getPublicBranch } from '@/lib/booking/public-availability'
@@ -9,10 +9,10 @@ import { getPublishedBranding } from '@/lib/website/public'
 import { accentColorStyle } from '@/lib/website/color'
 import { getPublicEvents } from '@/lib/events/public'
 import { publicTenantUrl } from '@/lib/tenant/subdomain'
-import { INDUSTRY_ICONS, INDUSTRY_LABELS } from '@/components/public-booking/TenantHome'
 import { SitePageShell } from '@/components/public-booking/SitePageShell'
 import { PublicFooter } from '@/components/public-booking/PublicFooter'
 import { EventCard } from '@/components/public-booking/EventCard'
+import { industryIcon, industryLabel as labelForIndustry } from '@/lib/industries/config'
 
 /**
  * The public events listing (M15 #2) — every upcoming event a visitor may see,
@@ -62,8 +62,8 @@ export default async function PublicEventsPage() {
     getPublishedBranding(tenant.id),
   ])
 
-  const industryLabel = INDUSTRY_LABELS[tenant.industry] ?? 'Business'
-  const Icon = INDUSTRY_ICONS[tenant.industry] ?? Building2
+  const industryLabel = labelForIndustry(tenant.industry)
+  const Icon = industryIcon(tenant.industry)
   const hasMenu = menu.some((c) => c.items.length > 0)
 
   return (

@@ -92,7 +92,7 @@ export async function recordBackdatedBooking(input: z.input<typeof recordBackdat
       ),
     )
 
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return result
   } catch (e) {
     return fail(e)

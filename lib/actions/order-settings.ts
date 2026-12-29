@@ -17,7 +17,7 @@ export async function saveAutoAcceptOnlineOrders(value: boolean): Promise<Result
   try {
     const ctx = await requireManager()
     await withUser(ctx.user.id, (tx) => setAutoAcceptOnlineOrders(tx, ctx.tenant.id, value))
-    revalidatePath('/orders/incoming')
+    revalidatePath('/dashboard/orders/incoming')
     return {}
   } catch (e) {
     if (e instanceof AuthError) return { error: e.message }

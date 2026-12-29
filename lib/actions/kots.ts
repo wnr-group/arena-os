@@ -38,7 +38,7 @@ export async function updateKotStatus(kotId: string, newStatus: KotStatus): Prom
       }
     }
 
-    revalidatePath('/kitchen')
+    revalidatePath('/dashboard/kitchen')
     return {}
   } catch (e) {
     return fail(e)

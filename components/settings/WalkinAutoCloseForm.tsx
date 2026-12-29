@@ -56,7 +56,14 @@ export function WalkinAutoCloseForm({
     <SettingsCard
       icon={AlarmClockOff}
       title="Auto-close forgotten walk-ins"
-      description="A walk-in with no end time keeps running until staff check it out. Turn on a rule to close a forgotten one. There is no timer: it is closed the next time someone opens Sessions (or an alarm check runs) after its deadline, so it stays occupied until then. It is billed up to the deadline, not the moment it is closed, and left unpaid for staff to settle. A rule only applies to tabs started after you save it, and a tab staff reopen is not closed again. The end time can be corrected once a tab has closed."
+      description="Close walk-ins that staff forgot to check out."
+      note={
+        <ul className="list-disc space-y-1 pl-4">
+          <li>There is no timer: a tab closes the next time someone opens Sessions (or an alarm check runs) after its deadline, so it stays occupied until then.</li>
+          <li>It is billed up to the deadline, not the moment it closes, and left unpaid for staff to settle.</li>
+          <li>Rules only apply to tabs started after you save, and a tab staff reopen is not closed again. The end time can be corrected after it closes.</li>
+        </ul>
+      }
       footer={
         <SaveBar onSave={submit} disabled={!dirty} pending={pending} saved={justSaved} error={error} label="Save rules" />
       }

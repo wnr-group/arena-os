@@ -1,5 +1,6 @@
 'use client'
 
+import { timeInZone } from '@/lib/format'
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import {
@@ -71,19 +72,9 @@ function fmtSlotRange(startsAt: string, endsAt: string | null, timezone: string)
     day: 'numeric',
     month: 'short',
   }).format(start)
-  const startTime = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(start)
+  const startTime = timeInZone(start, timezone)
   if (!endsAt) return `${dateLabel}, ${startTime}`
-  const endTime = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(new Date(endsAt))
+  const endTime = timeInZone(endsAt, timezone)
   return `${dateLabel}, ${startTime} – ${endTime}`
 }
 

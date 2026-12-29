@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useTransition } from 'react'
+import { btn } from '@/lib/ui/button'
 import { Loader2, Users, Receipt, LayoutGrid, X } from 'lucide-react'
 import { previewSplitBill, issueSplitBill } from '@/lib/actions/billing'
 import type { CheckPricing } from '@/lib/billing/split'
@@ -14,7 +15,6 @@ export type SplitLineItem = {
   lineTotal: number
 }
 
-const btn = 'rounded-lg px-3.5 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50'
 
 type Mode = 'even' | 'seat' | 'item'
 

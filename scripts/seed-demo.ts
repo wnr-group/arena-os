@@ -19,9 +19,10 @@
  */
 import { Client } from 'pg'
 import { hash } from '@node-rs/argon2'
-import { loadEnv } from './env'
+import { assertLocalDatabase, loadEnv } from './env'
 import { DEFAULT_EXPENSE_CATEGORIES } from '../lib/expenses/defaults'
 import { DEFAULT_PLANS } from '../lib/platform/plans/defaults'
+import { seedSampleData } from '../lib/demo/sample-data'
 
 const ARGON = { memoryCost: 19456, timeCost: 2, outputLen: 32, parallelism: 1 } as const
 
@@ -30,6 +31,7 @@ async function main() {
 
   const url = process.env.DATABASE_URL_OWNER
   if (!url) throw new Error('DATABASE_URL_OWNER is not set in .env.local')
+  assertLocalDatabase(url, 'seed-demo')
 
   const EMAIL = 'owner@demo.test'
   const PASSWORD = 'demo1234'
@@ -107,130 +109,15 @@ async function main() {
     await staffMember('manager@demo.test', 'Demo Manager', 'manager')
     await staffMember('cashier@demo.test', 'Demo Cashier', 'cashier')
 
-    // 5. Resource types
-    async function resourceType(name: string, rate: string, buffer: number, capacity: number | null, color: string) {
-      const r = await client.query<{ id: string }>(
-        `insert into public.resource_types (tenant_id, name, hourly_rate, buffer_minutes, capacity, color)
-         values ($1,$2,$3,$4,$5,$6)
-         on conflict (tenant_id, name) do update set hourly_rate = excluded.hourly_rate
-         returning id`,
-        [tenantId, name, rate, buffer, capacity, color],
-      )
-      return r.rows[0].id
-    }
-    const ps5Type = await resourceType('PS5 Station', '150.00', 0, 4, '#6366f1')
-    const snookerType = await resourceType('Snooker Table', '250.00', 10, 4, '#10b981')
-    console.log('✓ resource types')
-
-    // 6. Resources
-    async function resource(typeId: string, name: string, sort: number) {
-      await client.query(
-        `insert into public.resources (tenant_id, branch_id, resource_type_id, name, sort_order)
-         values ($1,$2,$3,$4,$5)
-         on conflict (tenant_id, name) do nothing`,
-        [tenantId, branchId, typeId, name, sort],
-      )
-    }
-    await resource(ps5Type, 'PS5 #1', 1)
-    await resource(ps5Type, 'PS5 #2', 2)
-    await resource(ps5Type, 'PS5 #3', 3)
-    await resource(snookerType, 'Snooker #1', 4)
-    await resource(snookerType, 'Snooker #2', 5)
-    console.log('✓ resources')
-
-    // 7. Working hours — open 10:00–23:00 every day
-    for (let dow = 0; dow < 7; dow++) {
-      await client.query(
-        `insert into public.working_hours (tenant_id, branch_id, day_of_week, open_time, close_time, is_closed)
-         values ($1,$2,$3,'10:00','23:00',false)
-         on conflict (branch_id, day_of_week) do update set open_time = excluded.open_time, close_time = excluded.close_time`,
-        [tenantId, branchId, dow],
-      )
-    }
-    console.log('✓ working hours (10:00–23:00 daily)')
-
-    // 8. Customers — a small directory to click through, with tags and notes.
-    // Phones are already E.164 because that is what the CHECK on customers.phone
-    // (migration 0014) accepts; the app normalises to this shape on the way in.
-    type SeedCustomer = {
-      phone: string
-      name: string
-      email: string | null
-      tags: string[]
-      membershipStatus: string | null
-      notes: string[]
-    }
-
-    const demoCustomers: SeedCustomer[] = [
-      {
-        phone: '+919876543210',
-        name: 'Asha Iyer',
-        email: 'asha@example.test',
-        tags: ['VIP', 'Regular'],
-        membershipStatus: 'gold',
-        notes: [
-          'Prefers PS5 #1 by the window. Books most Friday evenings.',
-          'Allergic to peanuts — keep the snack platter away from her table.',
-        ],
-      },
-      {
-        phone: '+919812345678',
-        name: 'Rohit Menon',
-        email: 'rohit@example.test',
-        tags: ['Regular'],
-        membershipStatus: null,
-        notes: ['Usually brings a group of four for snooker.'],
-      },
-      {
-        phone: '+919900112233',
-        name: 'Fatima Sheikh',
-        email: null,
-        tags: ['Student', 'Weekday'],
-        membershipStatus: null,
-        notes: [],
-      },
-      {
-        phone: '+919845001122',
-        name: 'Vikram Nair',
-        email: 'vikram@example.test',
-        tags: [],
-        membershipStatus: 'silver',
-        notes: ['Paid a ₹500 advance in cash on his last visit — adjust on the next bill.'],
-      },
-      {
-        phone: '+919701234567',
-        name: 'Meera Krishnan',
-        email: 'meera@example.test',
-        tags: ['Birthday party'],
-        membershipStatus: null,
-        notes: [],
-      },
-    ]
-
-    for (const c of demoCustomers) {
-      const row = await client.query<{ id: string }>(
-        `insert into public.customers (tenant_id, phone, name, email, tags, membership_status)
-         values ($1,$2,$3,$4,$5,$6)
-         on conflict (tenant_id, phone)
-         do update set name = excluded.name, email = excluded.email,
-                       tags = excluded.tags, membership_status = excluded.membership_status
-         returning id`,
-        [tenantId, c.phone, c.name, c.email, c.tags, c.membershipStatus],
-      )
-      const customerId = row.rows[0].id
-
-      // Notes have no natural key, so clear this customer's notes before
-      // re-inserting — otherwise re-running the seed would stack duplicates.
-      await client.query('delete from public.customer_notes where customer_id = $1', [customerId])
-      for (const body of c.notes) {
-        await client.query(
-          `insert into public.customer_notes (tenant_id, customer_id, body, created_by)
-           values ($1,$2,$3,$4)`,
-          [tenantId, customerId, body, ownerMembershipId],
-        )
-      }
-    }
-    console.log(`✓ ${demoCustomers.length} customers (with tags + notes)`)
+    // 5-8. Resource types, resources, working hours and customers (with tags + notes) — the shared sample
+    //      pack for this industry (lib/demo/sample-data.ts), the same one a new demo workspace is seeded with.
+    await seedSampleData((text, params) => client.query(text, params as unknown[]), {
+      tenantId,
+      branchId,
+      industry: 'gaming_cafe',
+      createdByMembershipId: ownerMembershipId,
+    })
+    console.log('✓ sample resources, working hours and customers (gaming_cafe pack)')
 
     // 9. Starter expense categories (AROS-107/108). Ordinary rows a manager can
     //    rename or retire — seeded because an expense requires a category, so
@@ -266,15 +153,20 @@ async function main() {
     //     a re-run REPRICES and re-points rather than duplicating. Editing a
     //     plan in the admin UI and then re-seeding will therefore reset it —
     //     the same trade every `do update` in this script already makes.
-    for (const plan of DEFAULT_PLANS) {
+    for (const [i, plan] of DEFAULT_PLANS.entries()) {
+      // tier / code / sort_order (0191): the seed catalogue is a three-step
+      // ladder in listed order. `coalesce` on conflict so re-seeding never
+      // undoes a tier an operator has since rearranged in the admin UI.
       const p = await client.query<{ id: string }>(
-        `insert into public.plans (name, monthly_price, annual_price)
-         values ($1, $2, $3)
+        `insert into public.plans (name, monthly_price, annual_price, code, tier, sort_order)
+         values ($1, $2, $3, $4, $5, $5)
          on conflict (lower(btrim(name)))
            do update set monthly_price = excluded.monthly_price,
-                         annual_price  = excluded.annual_price
+                         annual_price  = excluded.annual_price,
+                         code          = coalesce(public.plans.code, excluded.code),
+                         tier          = coalesce(public.plans.tier, excluded.tier)
          returning id`,
-        [plan.name, plan.monthlyPrice, plan.annualPrice],
+        [plan.name, plan.monthlyPrice, plan.annualPrice, plan.name.toLowerCase(), i + 1],
       )
       const planId = p.rows[0].id
 

@@ -73,7 +73,7 @@ export function EventEntrantsTable({
   return (
     <div className="mt-6 overflow-x-auto rounded-xl border border-border">
       <table className="w-full min-w-[44rem] text-sm">
-        <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+        <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
           <tr>
             <th className="px-4 py-2.5 font-medium">Entrant</th>
             <th className="px-4 py-2.5 font-medium">Team</th>

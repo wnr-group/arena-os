@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, asc, desc, eq, gte, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, ilike, inArray, ne, or, sql } from 'drizzle-orm'
 import { withUser } from '@/db'
 import {
   menuCategories,
@@ -71,6 +71,90 @@ export async function listMenuItems(ctx: ActiveContext) {
   })
 }
 
+export const MENU_ITEMS_PAGE_SIZE = 24
+
+export type MenuItemStatusFilter = 'available' | 'out_of_stock' | 'hidden'
+export const MENU_ITEM_STATUSES: readonly MenuItemStatusFilter[] = ['available', 'out_of_stock', 'hidden']
+
+/** Counts per status across the whole menu — independent of search, category and status filters. */
+export type MenuItemStats = { total: number; available: number; outOfStock: number; hidden: number }
+
+function escapeLike(term: string): string {
+  return term.replace(/[\\%_]/g, (c) => `\\${c}`)
+}
+
+/**
+ * One page of menu items for the settings Items page. Search, category and
+ * status narrow only the rows; the stat counts describe the whole menu so the
+ * cards stay put while the table is filtered. Same row shape and tax backfill
+ * as listMenuItems.
+ */
+export async function listMenuItemsPage(
+  ctx: ActiveContext,
+  opts: { q?: string; categoryId?: string; status?: MenuItemStatusFilter; page?: number; pageSize?: number } = {},
+) {
+  const pageSize = opts.pageSize ?? MENU_ITEMS_PAGE_SIZE
+  const scope = eq(menuItems.tenantId, ctx.tenant.id)
+  const term = opts.q?.trim()
+  const like = term ? `%${escapeLike(term)}%` : null
+  const where = and(
+    scope,
+    opts.categoryId ? eq(menuItems.categoryId, opts.categoryId) : undefined,
+    opts.status ? eq(menuItems.status, opts.status) : undefined,
+    like ? or(ilike(menuItems.name, like), ilike(menuItems.description, like)) : undefined,
+  )
+
+  return withUser(ctx.user.id, async (tx) => {
+    const [stats] = await tx
+      .select({
+        total: sql<number>`count(*)::int`,
+        available: sql<number>`count(*) filter (where ${menuItems.status} = 'available')::int`,
+        outOfStock: sql<number>`count(*) filter (where ${menuItems.status} = 'out_of_stock')::int`,
+        hidden: sql<number>`count(*) filter (where ${menuItems.status} = 'hidden')::int`,
+      })
+      .from(menuItems)
+      .where(scope)
+
+    const [{ n: total }] = await tx.select({ n: sql<number>`count(*)::int` }).from(menuItems).where(where)
+    const pageCount = Math.max(1, Math.ceil(total / pageSize))
+    const page = Math.min(Math.max(1, opts.page ?? 1), pageCount)
+
+    const rows = await tx
+      .select({
+        id: menuItems.id,
+        name: menuItems.name,
+        description: menuItems.description,
+        price: menuItems.price,
+        status: menuItems.status,
+        imageUrl: menuItems.imageUrl,
+        sortOrder: menuItems.sortOrder,
+        categoryId: menuItems.categoryId,
+        categoryName: menuCategories.name,
+        taxRateId: menuItems.taxRateId,
+        taxRateName: taxRates.name,
+        taxPercent: taxRates.percent,
+      })
+      .from(menuItems)
+      .innerJoin(menuCategories, eq(menuCategories.id, menuItems.categoryId))
+      .leftJoin(taxRates, eq(taxRates.id, menuItems.taxRateId))
+      .where(where)
+      .orderBy(asc(menuItems.categoryId), asc(menuItems.sortOrder), asc(menuItems.name), asc(menuItems.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize)
+
+    if (rows.some((r) => r.taxPercent === null)) {
+      const defaultTaxPercent = await resolveScopeDefaultTaxPercent(tx, ctx.tenant.id, 'food')
+      if (defaultTaxPercent !== null) {
+        for (const r of rows) {
+          if (r.taxPercent === null) r.taxPercent = defaultTaxPercent
+        }
+      }
+    }
+
+    return { rows, stats: stats as MenuItemStats, total, page, pageSize, pageCount }
+  })
+}
+
 /**
  * Every modifier group + its options (M17 #8), tenant-wide — the menu
  * settings "Modifiers" page, and reusable wherever the full catalogue (not
@@ -111,12 +195,18 @@ export function listModifierGroups(ctx: ActiveContext) {
  * attached set). See listMenuItemModifierGroups below for the fuller,
  * option-detail version the order-taking screens need.
  */
-export function listMenuItemModifierGroupLinks(ctx: ActiveContext) {
+export function listMenuItemModifierGroupLinks(ctx: ActiveContext, menuItemIds?: string[]) {
+  if (menuItemIds && menuItemIds.length === 0) return Promise.resolve([])
   return withUser(ctx.user.id, (tx) =>
     tx
       .select({ menuItemId: menuItemModifierGroups.menuItemId, groupId: menuItemModifierGroups.groupId })
       .from(menuItemModifierGroups)
-      .where(eq(menuItemModifierGroups.tenantId, ctx.tenant.id)),
+      .where(
+        and(
+          eq(menuItemModifierGroups.tenantId, ctx.tenant.id),
+          menuItemIds ? inArray(menuItemModifierGroups.menuItemId, menuItemIds) : undefined,
+        ),
+      ),
   )
 }
 

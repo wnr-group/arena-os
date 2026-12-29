@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { withUser } from '@/db'
 import { requireContext, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
+import { CUSTOMER_FEATURES, type CustomerFeatureKey } from '@/lib/customers/features'
 import { canViewCustomers } from '@/lib/auth/roles'
 import type { ActiveContext } from '@/lib/tenant/context'
 import {
@@ -32,7 +34,7 @@ type NoteResult = Result & { noteId?: string }
 type TagsResult = Result & { tags?: string[] }
 
 function fail(e: unknown): Result {
-  if (e instanceof AuthError || e instanceof CustomerError) return { error: e.message }
+  if (e instanceof AuthError || e instanceof CustomerError || e instanceof EntitlementError) return { error: e.message }
   if (e instanceof z.ZodError) {
     return { error: zodErrorMessage(e) }
   }
@@ -52,18 +54,20 @@ function fail(e: unknown): Result {
  * except kitchen staff and non-members. Reads and writes share it, so nobody can
  * see a note they could not also have written.
  */
-async function requireCustomerAccess(): Promise<ActiveContext> {
+async function requireCustomerAccess(feature: CustomerFeatureKey): Promise<ActiveContext> {
   const ctx = await requireContext()
   if (!canViewCustomers(ctx.role)) {
     throw new AuthError('You do not have access to customers.')
   }
+  // Role first, then the plan: the feature this particular operation belongs to.
+  await requireEntitlement(ctx, feature)
   return ctx
 }
 
 /** Refresh the directory and the profile a customer's change is visible on. */
 function revalidateCustomer(customerId: string) {
-  revalidatePath('/customers')
-  revalidatePath(`/customers/${customerId}`)
+  revalidatePath('/dashboard/customers')
+  revalidatePath(`/dashboard/customers/${customerId}`)
 }
 
 const createInput = z.object({
@@ -77,7 +81,7 @@ const createInput = z.object({
  */
 export async function createCustomer(input: z.input<typeof createInput>): Promise<CreateResult> {
   try {
-    const ctx = await requireCustomerAccess()
+    const ctx = await requireCustomerAccess(CUSTOMER_FEATURES.basicList)
     const v = createInput.parse(input)
 
     const result = await withUser(ctx.user.id, async (tx) => {
@@ -92,7 +96,7 @@ export async function createCustomer(input: z.input<typeof createInput>): Promis
       return { customer, created: !existing }
     })
 
-    revalidatePath('/customers')
+    revalidatePath('/dashboard/customers')
     return {
       customerId: result.customer.id,
       created: result.created,
@@ -125,7 +129,7 @@ export async function createCustomerNote(
   input: z.input<typeof createNoteInput>,
 ): Promise<NoteResult> {
   try {
-    const ctx = await requireCustomerAccess()
+    const ctx = await requireCustomerAccess(CUSTOMER_FEATURES.crm)
     const v = createNoteInput.parse(input)
 
     const note = await withUser(ctx.user.id, (tx) =>
@@ -148,7 +152,7 @@ export async function updateCustomerNote(
   input: z.input<typeof updateNoteInput>,
 ): Promise<NoteResult> {
   try {
-    const ctx = await requireCustomerAccess()
+    const ctx = await requireCustomerAccess(CUSTOMER_FEATURES.crm)
     const v = updateNoteInput.parse(input)
 
     const note = await withUser(ctx.user.id, (tx) =>
@@ -165,7 +169,7 @@ export async function updateCustomerNote(
 /** Delete one note. */
 export async function deleteCustomerNote(noteId: string): Promise<NoteResult> {
   try {
-    const ctx = await requireCustomerAccess()
+    const ctx = await requireCustomerAccess(CUSTOMER_FEATURES.crm)
     const id = z.string().uuid('That note no longer exists.').parse(noteId)
 
     const note = await withUser(ctx.user.id, (tx) => deleteNote(tx, ctx.tenant.id, id))
@@ -198,7 +202,7 @@ export async function updateCustomerTags(
   input: z.input<typeof tagsInput>,
 ): Promise<TagsResult> {
   try {
-    const ctx = await requireCustomerAccess()
+    const ctx = await requireCustomerAccess(CUSTOMER_FEATURES.crm)
     const v = tagsInput.parse(input)
 
     const tags = await withUser(ctx.user.id, async (tx) => {

@@ -73,7 +73,7 @@ export function GoogleBusinessForm({
   const complete = Object.values(fields).every((v) => v.trim().length > 0)
 
   return (
-    <div className="mt-6">
+    <div className="mt-5">
       <Section
         icon={<Star size={18} />}
         title="Google reviews on your homepage"

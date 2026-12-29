@@ -327,7 +327,7 @@ export function SaleDone({ sale, currency, onDone }: { sale: CounterOrderResult;
 
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <Link
-            href={`/invoices/${sale.invoiceId}`}
+            href={`/dashboard/invoices/${sale.invoiceId}`}
             target="_blank"
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-3.5 py-2.5 text-base font-medium text-primary-foreground hover:opacity-90"
           >

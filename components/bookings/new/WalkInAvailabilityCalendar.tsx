@@ -155,7 +155,7 @@ export function WalkInAvailabilityCalendar({
 
   if (types.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center shadow-sm">
+      <div className="rounded-lg border border-dashed border-border bg-card p-8 text-center shadow-sm">
         <p className="text-sm text-muted-foreground">No walk-in stations are set up yet.</p>
       </div>
     )
@@ -213,7 +213,7 @@ export function WalkInAvailabilityCalendar({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-lg shadow-black/[0.04] ring-1 ring-border/40">
+    <div className="overflow-hidden rounded-lg border border-border bg-card p-5 shadow-sm">
       {/* back to the type-card grid, plus which type is on screen now */}
       <div className="mb-3 flex items-center justify-between gap-2">
         <button
@@ -228,7 +228,7 @@ export function WalkInAvailabilityCalendar({
             <Gamepad2 size={11} />
           </span>
           <p className="text-xs font-bold uppercase tracking-wide text-foreground">{activeType.name}</p>
-          <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-primary">
+          <span className="rounded-md bg-accent px-2 py-0.5 text-[11px] font-bold text-primary">
             {formatMoney(Number(activeType.hourlyRate), currency)}/{activeType.pricingMode === 'per_head' ? 'player' : 'hr'}
           </span>
           {activeType.capacity != null && (
@@ -268,7 +268,7 @@ export function WalkInAvailabilityCalendar({
               type="button"
               disabled={!rowSelectable}
               onClick={() => rowSelectable && onSelect(r)}
-              className={`group relative flex w-full items-stretch gap-0 overflow-hidden rounded-2xl border text-left transition-all duration-200 ${
+              className={`group relative flex w-full items-stretch gap-0 overflow-hidden rounded-lg border text-left transition-all duration-200 ${
                 !rowSelectable
                   ? 'cursor-not-allowed border-border/60 bg-muted/30 opacity-70'
                   : isSelected
@@ -278,7 +278,7 @@ export function WalkInAvailabilityCalendar({
             >
               <div className="flex w-40 shrink-0 items-center gap-2.5 px-3.5 py-3">
                 <span
-                  className={`flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl transition-colors ${
+                  className={`flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md transition-colors ${
                     isSelected
                       ? 'bg-gradient-to-br from-primary to-primary-hover text-primary-foreground shadow-sm'
                       : rowSelectable
@@ -328,7 +328,7 @@ export function WalkInAvailabilityCalendar({
 
       {/* selection summary */}
       {selected && selectedWindow && (
-        <div className="mt-6 overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.06] via-card to-card shadow-sm">
+        <div className="mt-6 overflow-hidden rounded-lg border border-primary/25 bg-accent/30 shadow-sm">
           <div className="flex items-center gap-2 border-b border-primary/15 bg-primary/[0.04] px-4 py-2.5">
             <Sparkles size={13} className="text-primary" />
             <p className="text-xs font-bold uppercase tracking-wide text-primary">Availability summary</p>
@@ -425,7 +425,7 @@ function ResourceAvailabilityBar({
       />
 
       {window.status === 'unavailable' ? (
-        <div className="absolute inset-y-1.5 left-1 right-1 flex items-center gap-1.5 rounded-full bg-gradient-to-r from-destructive/15 to-destructive/5 px-3 text-xs font-semibold text-destructive shadow-sm ring-1 ring-destructive/20">
+        <div className="absolute inset-y-1.5 left-1 right-1 flex items-center gap-1.5 rounded-md bg-destructive/10 px-3 text-xs font-semibold text-destructive shadow-sm ring-1 ring-destructive/20">
           <Ban size={12} /> Overlaps the next booking at {timeInZone(window.nextBookingStartsAt, timeZone)}
         </div>
       ) : (
@@ -472,7 +472,7 @@ function StatusBanner({ window, timeZone }: { window: ReturnType<typeof computeA
   const isBlocked = window.status === 'unavailable'
   return (
     <p
-      className={`mt-3.5 flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold ${
+      className={`mt-3.5 flex items-center gap-2 rounded-md px-3.5 py-2.5 text-sm font-semibold ${
         isBlocked ? 'bg-destructive/10 text-destructive' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
       }`}
     >

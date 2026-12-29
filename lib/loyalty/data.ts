@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { withUser, type DB } from '@/db'
 import { loyaltyTiers, loyaltyTransactions } from '@/db/schema'
 import { DEFAULT_TIERS, TIER_EARNING_SOURCE_TYPES, type LoyaltyTier } from './tiers'
-import { loadLoyaltyRule, type LoyaltyRule } from '@/lib/billing/loyalty'
+import { readLoyaltyRule, type LoyaltyRule } from '@/lib/billing/loyalty'
 import type { ActiveContext } from '@/lib/tenant/context'
 
 /**
@@ -92,5 +92,5 @@ export async function lifetimeLoyaltyPoints(
  * of another's configuration.
  */
 export async function getLoyaltySettings(ctx: ActiveContext): Promise<LoyaltyRule> {
-  return withUser(ctx.user.id, (tx) => loadLoyaltyRule(tx, ctx.tenant.id))
+  return withUser(ctx.user.id, (tx) => readLoyaltyRule(tx, ctx.tenant.id))
 }

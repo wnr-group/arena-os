@@ -58,7 +58,7 @@ function validDate(s: string): boolean {
 
 /**
  * Upsert the opening balance and audit old → new. `null` clears it. The caller
- * has already passed requireManager() and the module.expenses gate; RLS
+ * has already passed requireManager() and the reports.profit_loss gate; RLS
  * (financial_settings_manager_*) is the second, independent gate. A no-op save
  * writes and audits nothing. Returns the previous value.
  */

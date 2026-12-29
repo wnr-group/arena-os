@@ -1,3 +1,4 @@
+import type { TenantIndustry } from '@/lib/industries/config'
 import 'server-only'
 import { eq } from 'drizzle-orm'
 import { ownerDb, type DB } from '@/db'
@@ -73,14 +74,7 @@ export async function findOrCreateUser(input: {
 
 /** Matches the tenant_industry enum in db/schema.ts (0001_init.sql, plus
  *  'restaurant' added by the food/kitchen work). */
-export type TenantIndustry =
-  | 'gaming_cafe'
-  | 'recording_studio'
-  | 'podcast_studio'
-  | 'dance_studio'
-  | 'vr_centre'
-  | 'restaurant'
-  | 'other'
+export type { TenantIndustry }
 
 export type ProvisionTenantInput = {
   companyName: string
@@ -91,8 +85,14 @@ export type ProvisionTenantInput = {
   timezone: string
   ownerEmail: string
   ownerName: string
+  /** Optional contact number, stored on the owner's membership (E.164, e.g. +919876543210). */
+  ownerPhone?: string
   /** Only used when the user does not already exist. */
   ownerPassword: string
+  /** Optional location, stored on the Main Branch (shown in booking SMS and on the public site). */
+  branchCity?: string | null
+  branchAddress?: string | null
+  branchPhone?: string | null
   /**
    * The ACCOUNT's state, which is not the subscription's.
    *
@@ -131,6 +131,28 @@ export async function provisionTenant(
     password: input.ownerPassword,
   })
 
+  return provisionTenantForUser({ ...input, ownerEmail, userId }, db, ownerCreated)
+}
+
+/**
+ * The provisioning transaction for a user who ALREADY exists.
+ *
+ * This is the body provisionTenant() always ran, extracted unchanged so a second caller — onboarding, where
+ * the person created their account earlier and signed in — runs the SAME four inserts instead of a copy.
+ * Nothing about what a brand-new tenant gets differs between entry points.
+ *
+ * Pass an open transaction as `db` to make provisioning part of a larger atomic unit (onboarding does, so the
+ * workspace, the onboarding row and the demo clock commit or roll back together): drizzle turns the nested
+ * `db.transaction` into a savepoint. `ownerPassword` is ignored here — the user exists.
+ */
+export async function provisionTenantForUser(
+  input: Omit<ProvisionTenantInput, 'ownerPassword'> & { userId: string },
+  db: DB = ownerDb,
+  ownerCreated = false,
+): Promise<ProvisionedTenant> {
+  const ownerEmail = input.ownerEmail.trim().toLowerCase()
+  const userId = input.userId
+
   return db.transaction(async (tx) => {
     const [tenant] = await tx
       .insert(tenants)
@@ -146,7 +168,14 @@ export async function provisionTenant(
 
     const [branch] = await tx
       .insert(branches)
-      .values({ tenantId: tenant.id, name: 'Main Branch', isPrimary: true })
+      .values({
+        tenantId: tenant.id,
+        name: 'Main Branch',
+        isPrimary: true,
+        city: input.branchCity ?? null,
+        address: input.branchAddress ?? null,
+        phone: input.branchPhone ?? null,
+      })
       .returning({ id: branches.id })
 
     const [membership] = await tx
@@ -163,6 +192,7 @@ export async function provisionTenant(
         status: 'active',
         fullName: input.ownerName,
         email: ownerEmail,
+        phone: input.ownerPhone ?? null,
       })
       .returning({ id: memberships.id })
 

@@ -289,12 +289,13 @@ async function main() {
       '../lib/expenses/data'
     )
     const { getPnlReport } = await import('../lib/reports/pnl')
+    const { getEventReport } = await import('../lib/reports/events')
     // A whole month in the past — the figures do not matter, only whether the
     // reader is allowed to produce them at all.
     const range = { start: '2019-06-01', end: '2019-06-30' }
 
-    // Plan present, both modules OFF.
-    await setEntitlements({ 'module.expenses': false, 'module.reports': false })
+    // Plan present, Expenses, Events and the P&L and Events reports OFF.
+    await setEntitlements({ 'module.expenses': false, 'module.events': false, 'reports.profit_loss': false, 'reports.events': false })
     await subscribe('active', 30)
 
     check(
@@ -310,31 +311,35 @@ async function main() {
       (await refusal(() => listVendorOptions(ctx))) !== null,
     )
     check(
-      'getPnlReport is refused when module.reports is false',
+      'getPnlReport is refused when reports.profit_loss is false',
       (await refusal(() => getPnlReport(ctx, range))) !== null,
     )
     check(
-      '…and the refusal is an EntitlementError, not an access error',
+      'getEventReport is refused when reports.events is false',
+      (await refusal(() => getEventReport(ctx, range))) !== null,
+    )
+    check(
+      '…and the refusal is an EntitlementError for reports.events, not an access error',
       await (async () => {
         try {
-          await getPnlReport(ctx, range)
+          await getEventReport(ctx, range)
           return false
         } catch (e) {
-          return e instanceof EntitlementError && e.key === 'module.reports'
+          return e instanceof EntitlementError && e.key === 'reports.events'
         }
       })(),
     )
 
     // Same tenant, same role, modules ON — so the refusals above are the PLAN
     // talking and not the owner's authorization or an unrelated failure.
-    await setEntitlements({ 'module.expenses': true, 'module.reports': true })
+    await setEntitlements({ 'module.expenses': true, 'module.events': true, 'reports.profit_loss': true, 'reports.events': true })
     check(
       'listExpenses succeeds once the plan includes Expenses',
       (await refusal(() => listExpenses(ctx))) === null,
     )
     check(
-      'getPnlReport succeeds once the plan includes Reports',
-      (await refusal(() => getPnlReport(ctx, range))) === null,
+      'getEventReport succeeds once the plan includes the Events report',
+      (await refusal(() => getEventReport(ctx, range))) === null,
     )
 
     // And fail-closed with no subscription at all, the case that matters most.
@@ -344,8 +349,12 @@ async function main() {
       (await refusal(() => listExpenses(ctx))) !== null,
     )
     check(
-      'getPnlReport is refused outright with no subscription',
-      (await refusal(() => getPnlReport(ctx, range))) !== null,
+      'getEventReport is refused outright with no subscription',
+      (await refusal(() => getEventReport(ctx, range))) !== null,
+    )
+    check(
+      'getPnlReport still works with no subscription (reports are open to every plan)',
+      (await refusal(() => getPnlReport(ctx, range))) === null,
     )
   }
 

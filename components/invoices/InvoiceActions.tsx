@@ -302,7 +302,7 @@ function VoidDialog({
       // M25 #4: the whole point of voiding here is usually to fix a mistake
       // and re-bill — send staff straight to where that happens instead of
       // leaving them on the now-voided invoice to find their own way back.
-      if (bookingId) router.push(`/pos/${bookingId}`)
+      if (bookingId) router.push(`/dashboard/pos/${bookingId}`)
       else router.refresh()
     })
   }

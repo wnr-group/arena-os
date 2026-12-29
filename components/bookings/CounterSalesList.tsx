@@ -114,7 +114,7 @@ export function CounterSalesList({
           {/* lg and up: table (the Actions column needs the room beside the sidebar) */}
           <div className="mt-3 hidden overflow-x-auto rounded-lg border border-border lg:block">
             <table className="w-full min-w-[40rem] table-auto text-sm">
-              <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 font-semibold">Bill</th>
                   <th className="px-3 py-2 font-semibold">Customer</th>

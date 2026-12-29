@@ -50,7 +50,7 @@ export function BookingsRangeView({
             Refresh
           </button>
           <Link
-            href="/bookings/new"
+            href="/dashboard/bookings/new"
             className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-base font-medium text-primary-foreground transition hover:opacity-90"
           >
             <Plus size={16} /> New booking

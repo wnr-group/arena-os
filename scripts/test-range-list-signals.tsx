@@ -77,7 +77,7 @@ const render = (rows: RangeRow[]) =>
 // The text of one booking's row button, so assertions can't be satisfied by another row.
 const rowHtml = (html: string, n: string) => html.split('<button').find((b) => b.includes(`View booking B-${n}`)) ?? ''
 
-// 09:00 UTC = 14:30 IST
+// 09:00 UTC = 2:30 PM IST
 const html = render([
   row('refund', 'cancelled', { depositReviewRequired: true, cancellationReason: 'Customer cancelled' }),
   row('plain', 'cancelled'),
@@ -89,7 +89,7 @@ const html = render([
 check('cancelled + paid deposit → refund pill', rowHtml(html, 'refund').includes(REFUND_REQUIRED_LABEL), rowHtml(html, 'refund'))
 check('plain cancelled row → no refund pill', !rowHtml(html, 'plain').includes(REFUND_REQUIRED_LABEL))
 check('refund pill appears exactly once across the list', count(html, REFUND_REQUIRED_LABEL) === 1, count(html, REFUND_REQUIRED_LABEL))
-check('pending_payment with a hold → "(expires 14:30)" in the tenant timezone', rowHtml(html, 'hold').includes('Awaiting payment (expires 14:30)'), rowHtml(html, 'hold'))
+check('pending_payment with a hold → "(expires 2:30 PM)" in the tenant timezone', rowHtml(html, 'hold').includes('Awaiting payment (expires 2:30 PM)'), rowHtml(html, 'hold'))
 check('pending_payment without a hold → no expiry text', !rowHtml(html, 'nohold').includes('expires'))
 check('non-pending row never shows an expiry', !rowHtml(html, 'conf').includes('expires'))
 check(

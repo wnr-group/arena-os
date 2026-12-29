@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, Building2, CalendarDays, MapPin, Users } from 'lucide-react'
+import { ArrowLeft, CalendarDays, MapPin, Users } from 'lucide-react'
 import { currentTenantSlug } from '@/lib/tenant/context'
 import { getPublicTenantBySlug, type PublicTenant } from '@/lib/tenant/public'
 import { getPublicBranch } from '@/lib/booking/public-availability'
@@ -19,10 +19,10 @@ import { formatEventWindow } from '@/lib/events/format'
 import { formatMoney } from '@/lib/format'
 import { getCurrentCustomer } from '@/lib/auth/customer-session'
 import { CUSTOMER_LOGIN_PATH } from '@/lib/auth/customer-guard'
-import { INDUSTRY_ICONS, INDUSTRY_LABELS } from '@/components/public-booking/TenantHome'
 import { SitePageShell } from '@/components/public-booking/SitePageShell'
 import { PublicFooter } from '@/components/public-booking/PublicFooter'
 import { EventRegisterPanel } from '@/components/events/EventRegisterPanel'
+import { industryIcon, industryLabel as labelForIndustry } from '@/lib/industries/config'
 
 /**
  * The registration page (M15 #3) — where the Register CTA on the event detail
@@ -96,8 +96,8 @@ export default async function EventRegisterPage({
       : Promise.resolve([]),
   ])
 
-  const industryLabel = INDUSTRY_LABELS[tenant.industry] ?? 'Business'
-  const Icon = INDUSTRY_ICONS[tenant.industry] ?? Building2
+  const industryLabel = labelForIndustry(tenant.industry)
+  const Icon = industryIcon(tenant.industry)
   const hasMenu = menu.some((c) => c.items.length > 0)
 
   const free = Number(event.entryFee) === 0

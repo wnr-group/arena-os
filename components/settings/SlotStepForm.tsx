@@ -45,7 +45,8 @@ export function SlotStepForm({ initialMinutes }: { initialMinutes: number }) {
     <SettingsCard
       icon={Timer}
       title="Booking time interval"
-      description="How often a booking can start, for customers and staff. A smaller interval gives more choice but can leave small gaps nobody can book. Existing bookings stay the same."
+      description="How often a booking can start."
+      note="A smaller interval gives more choice but can leave small gaps nobody can book. Existing bookings stay the same."
       footer={
         <SaveBar
           onSave={submit}

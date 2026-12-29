@@ -17,7 +17,8 @@ import {
   businessProfiles,
 } from '@/db/schema'
 import { requireManager, AuthError } from '@/lib/auth/guard'
-import { EntitlementError, checkLimitIn } from '@/lib/platform/entitlement-guard'
+import { WEEKDAY_WEEKEND_KEY } from '@/lib/platform/features/registry'
+import { EntitlementError, checkLimitIn, hasEntitlement, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { countResources, lockTenantUsage } from '@/lib/platform/usage'
 import { uploadImage, deleteImage, validateUpload, sniffImageMime, IMAGE_POLICY } from '@/lib/storage/s3'
 import { MAX_SETUP_IMAGES } from '@/lib/booking/setup-images'
@@ -127,7 +128,15 @@ const resourceTypeInput = z.object({
 export async function upsertResourceType(input: z.input<typeof resourceTypeInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const v = resourceTypeInput.parse(input)
+    // Weekday / weekend pricing is a plan feature. Without it the weekend rates
+    // cannot be set or changed; the stored ones are left exactly as they are.
+    const weekendPricing = await hasEntitlement(ctx, WEEKDAY_WEEKEND_KEY)
+    const weekendIncoming = (v.weekendRate ?? null) !== null || (v.extraPlayerWeekendRate ?? null) !== null
+    if (!weekendPricing && weekendIncoming) {
+      throw new EntitlementError('Weekday / weekend pricing is not included in your plan. Upgrade your plan to enable it.', WEEKDAY_WEEKEND_KEY)
+    }
     const newImageUrl = v.imageUrl || null
     let oldImageUrl: string | null = null
     await withUser(ctx.user.id, async (tx) => {
@@ -185,6 +194,11 @@ export async function upsertResourceType(input: z.input<typeof resourceTypeInput
             ? v.extraPlayerWeekendRate.toFixed(2)
             : null,
       }
+      // Not entitled: never write the weekend columns (an edit must not wipe
+      // rates the business configured while its plan included the feature).
+      const { weekendRate: _wr, extraPlayerWeekendRate: _ew, ...withoutWeekend } = values
+      void _wr
+      void _ew
       if (v.id) {
         const [existing] = await tx
           .select({ imageUrl: resourceTypes.imageUrl })
@@ -194,20 +208,20 @@ export async function upsertResourceType(input: z.input<typeof resourceTypeInput
         if (existing && existing.imageUrl !== newImageUrl) oldImageUrl = existing.imageUrl
         await tx
           .update(resourceTypes)
-          .set(values)
+          .set(weekendPricing ? values : withoutWeekend)
           .where(and(eq(resourceTypes.id, v.id), eq(resourceTypes.tenantId, ctx.tenant.id)))
       } else {
         await tx.insert(resourceTypes).values(values)
       }
     })
     if (oldImageUrl) void deleteImage(oldImageUrl, ctx.tenant.id)
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     // A type's own rate/pricingMode/minPlayers feed straight into the New
     // Booking wizard (listResources() joins resourceTypes) — without this,
     // switching a type to per_head here left the wizard showing stale data
     // (no Players field) until a hard reload, same reasoning upsertResource
     // below already applies to a single unit's own rate/status.
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -217,6 +231,7 @@ export async function upsertResourceType(input: z.input<typeof resourceTypeInput
 export async function deleteResourceType(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const [row] = await withUser(ctx.user.id, async (tx) => {
       const existing = await tx
         .select({ imageUrl: resourceTypes.imageUrl })
@@ -227,7 +242,7 @@ export async function deleteResourceType(id: string): Promise<Result> {
       return existing
     })
     if (row) void deleteImage(row.imageUrl, ctx.tenant.id)
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     return {}
   } catch (e) {
     return fail(e) // e.g. restrict violation if resources reference it
@@ -238,6 +253,7 @@ export async function deleteResourceType(id: string): Promise<Result> {
 export async function uploadResourceTypeImage(formData: FormData): Promise<{ url?: string; error?: string }> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const file = formData.get('file')
     if (!(file instanceof File)) return { error: 'No file provided.' }
     const url = await uploadImage(file, `tenants/${ctx.tenant.id}/resource-types`)
@@ -286,6 +302,7 @@ const resourceInput = z.object({
 export async function upsertResource(input: z.input<typeof resourceInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const v = resourceInput.parse(input)
     const newImageUrl = v.imageUrl || null
     let oldImageUrl: string | null = null
@@ -336,8 +353,8 @@ export async function upsertResource(input: z.input<typeof resourceInput>): Prom
       }
     })
     if (oldImageUrl) void deleteImage(oldImageUrl, ctx.tenant.id)
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -347,6 +364,7 @@ export async function upsertResource(input: z.input<typeof resourceInput>): Prom
 export async function deleteResource(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     // A station held by a live event cannot be deleted either — name the event
     // rather than the generic "existing bookings" (booking_slots_resource_id_fkey
     // is the same constraint for a booking's slot and an event's block).
@@ -388,8 +406,8 @@ export async function deleteResource(id: string): Promise<Result> {
       void deleteImage(row.imageUrl, ctx.tenant.id)
       await deleteImages(row.setupImageUrls, ctx.tenant.id)
     }
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -430,6 +448,7 @@ const resourceSetupInput = z.object({
 export async function upsertResourceSetup(input: z.input<typeof resourceSetupInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     // M24: Setups is scoped to a handful of studio-type industries — gated
     // here, not just by hiding the button in ResourcesManager, same
     // "hiding a button is convenience, never a guard" discipline
@@ -469,11 +488,11 @@ export async function upsertResourceSetup(input: z.input<typeof resourceSetupInp
         await tx.insert(resourceSetups).values(values)
       }
     })
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     // A setup feeds straight into the New Booking wizard's setup picker
     // (M24 #4) — same reasoning upsertResource/upsertResourceType already
     // apply to their own rate/status changes.
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -483,6 +502,7 @@ export async function upsertResourceSetup(input: z.input<typeof resourceSetupInp
 export async function deleteResourceSetup(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     // M35 #8: photo rows cascade with the setup; collect their storage URLs
     // first and remove the objects only after the DB delete has succeeded.
     const urls = await withUser(ctx.user.id, async (tx) => {
@@ -494,8 +514,8 @@ export async function deleteResourceSetup(id: string): Promise<Result> {
       return images.map((i) => i.url)
     })
     await deleteImages(urls, ctx.tenant.id)
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     revalidateSetupPages()
     return {}
   } catch (e) {
@@ -559,6 +579,7 @@ export async function uploadSetupImage(
   let uploadTenantId: string | null = null
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     uploadTenantId = ctx.tenant.id
     requireStudio(ctx.tenant.industry)
     const id = z.string().uuid().parse(setupId)
@@ -619,7 +640,7 @@ export async function uploadSetupImage(
       return row
     })
     uploadedUrl = null // persisted — no longer an orphan candidate
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     revalidateSetupPages()
     return { id: saved.id, url, position: saved.position }
   } catch (e) {
@@ -632,6 +653,7 @@ export async function uploadSetupImage(
 export async function removeSetupImage(imageId: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     requireStudio(ctx.tenant.industry)
     const id = z.string().uuid().parse(imageId)
     const removedUrl = await withUser(ctx.user.id, async (tx) => {
@@ -661,7 +683,7 @@ export async function removeSetupImage(imageId: string): Promise<Result> {
       return img.url
     })
     await deleteImages([removedUrl], ctx.tenant.id)
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     revalidateSetupPages()
     return {}
   } catch (e) {
@@ -678,6 +700,7 @@ const reorderInput = z.object({
 export async function reorderSetupImages(setupId: string, orderedImageIds: string[]): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     requireStudio(ctx.tenant.industry)
     const v = reorderInput.parse({ setupId, orderedImageIds })
     await withUser(ctx.user.id, async (tx) => {
@@ -700,7 +723,7 @@ export async function reorderSetupImages(setupId: string, orderedImageIds: strin
         .insert(resourceSetupImages)
         .values(v.orderedImageIds.map((imageId, i) => ({ ...byId.get(imageId)!, position: i + 1 })))
     })
-    revalidatePath('/settings/resources')
+    revalidatePath('/dashboard/settings/resources')
     revalidateSetupPages()
     return {}
   } catch (e) {
@@ -733,6 +756,7 @@ const holidayRateInput = z.object({
 export async function upsertHolidayRate(input: z.input<typeof holidayRateInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const v = holidayRateInput.parse(input)
     await withUser(ctx.user.id, async (tx) => {
       // The resource type must belong to THIS tenant — re-checked here,
@@ -779,8 +803,8 @@ export async function upsertHolidayRate(input: z.input<typeof holidayRateInput>)
           })
       }
     })
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -790,11 +814,12 @@ export async function upsertHolidayRate(input: z.input<typeof holidayRateInput>)
 export async function deleteHolidayRate(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     await withUser(ctx.user.id, (tx) =>
       tx.delete(holidayRates).where(and(eq(holidayRates.id, id), eq(holidayRates.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -817,6 +842,7 @@ const hoursInput = z.object({
 export async function saveWorkingHours(input: z.input<typeof hoursInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
     const v = hoursInput.parse(input)
     for (const d of v.days) {
       if (d.isClosed && d.open24h) {
@@ -846,8 +872,8 @@ export async function saveWorkingHours(input: z.input<typeof hoursInput>): Promi
           })
       }
     })
-    revalidatePath('/settings/hours')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/hours')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -869,6 +895,8 @@ const weekendDaysInput = z.array(z.number().int().min(0).max(6)).max(7)
 export async function saveWeekendDays(input: number[]): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.resources')
+    await requireEntitlement(ctx, WEEKDAY_WEEKEND_KEY)
     const days = [...new Set(weekendDaysInput.parse(input))].sort((a, b) => a - b)
     await withUser(ctx.user.id, (tx) =>
       tx
@@ -876,8 +904,8 @@ export async function saveWeekendDays(input: number[]): Promise<Result> {
         .values({ tenantId: ctx.tenant.id, weekendDays: days })
         .onConflictDoUpdate({ target: businessProfiles.tenantId, set: { weekendDays: days } }),
     )
-    revalidatePath('/settings/resources')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/settings/resources')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)

@@ -3,7 +3,7 @@
  * checks still cover, in every split mode (even / seat / item); and the generic
  * order-line edit/remove refuses takeaway and delivery orders.
  *
- *   npx tsx scripts/test-split-void-orders.ts
+ *   npx tsx --import ./scripts/server-only-hook.mjs scripts/test-split-void-orders.ts
  */
 import { Pool } from 'pg'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'

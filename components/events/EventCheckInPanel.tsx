@@ -1,5 +1,6 @@
 'use client'
 
+import { localTime12 } from '@/lib/format'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -99,7 +100,7 @@ export function EventCheckInPanel({
   }
 
   const time = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : ''
+    iso ? localTime12(iso) : ''
 
   return (
     <section className="mt-6 rounded-xl border border-border bg-card p-4 shadow-sm">

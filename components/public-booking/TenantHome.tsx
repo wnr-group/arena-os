@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Building2, Gamepad2, Glasses, Music4, Mic2, Radio, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { industryIcon, industryLabel as labelForIndustry } from '@/lib/industries/config'
 import type { PublicTenant } from '@/lib/tenant/public'
 import { withPublicTenant } from '@/db'
 import { getReservationSettingsCore } from '@/lib/reservations/settings'
@@ -25,26 +25,6 @@ const MENU_HIGHLIGHT_LIMIT = 8
 /** The default homepage promotes a handful of events — one row on desktop. */
 const EVENT_PROMO_LIMIT = 3
 
-export const INDUSTRY_LABELS: Record<string, string> = {
-  gaming_cafe: 'Gaming Cafe',
-  recording_studio: 'Recording Studio',
-  podcast_studio: 'Podcast Studio',
-  dance_studio: 'Dance Studio',
-  vr_centre: 'VR Centre',
-  restaurant: 'Restaurant',
-  other: 'Business',
-}
-
-export const INDUSTRY_ICONS: Record<string, LucideIcon> = {
-  gaming_cafe: Gamepad2,
-  recording_studio: Mic2,
-  podcast_studio: Radio,
-  dance_studio: Music4,
-  vr_centre: Glasses,
-  restaurant: UtensilsCrossed,
-  other: Building2,
-}
-
 /**
  * The tenant's public-facing homepage — served at "/" on a tenant subdomain
  * (and, via a redirect, at the legacy /book path). No session required.
@@ -54,8 +34,8 @@ export async function TenantHome({ tenant }: { tenant: PublicTenant }) {
   const resourceTypes = branch ? await getPublicResourceTypes(tenant.id, branch.id) : []
   const open = branch !== null && resourceTypes.length > 0
 
-  const industryLabel = INDUSTRY_LABELS[tenant.industry] ?? 'Business'
-  const Icon = INDUSTRY_ICONS[tenant.industry] ?? Building2
+  const industryLabel = labelForIndustry(tenant.industry)
+  const Icon = industryIcon(tenant.industry)
   // Restaurant tenants order dine-in via the table QR flow, not a
   // "browse the menu" entry point off the public homepage — the homepage
   // itself is enough for them, so neither the navbar's Menu link nor a

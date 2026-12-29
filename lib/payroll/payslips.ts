@@ -114,15 +114,24 @@ export async function listPayslipsForPeriod(ctx: ActiveContext, period: string) 
  * (migration 0030) scopes this to the caller's own membership_id. Removing the
  * plan check does not widen who can see what by one row.
  */
-export async function listMyPayslips(ctx: ActiveContext) {
+export const MY_PAYSLIPS_PAGE_SIZE = 12
+
+export async function listMyPayslips(ctx: ActiveContext, opts: { page?: number; pageSize?: number } = {}) {
+  const pageSize = opts.pageSize ?? MY_PAYSLIPS_PAGE_SIZE
   return withUser(ctx.user.id, async (tx) => {
+    const mine = and(eq(payslips.tenantId, ctx.tenant.id), eq(payslips.membershipId, ctx.membershipId))
+    const [{ n: total }] = await tx.select({ n: sql<number>`count(*)::int` }).from(payslips).where(mine)
+    const pageCount = Math.max(1, Math.ceil(total / pageSize))
+    const page = Math.min(Math.max(1, opts.page ?? 1), pageCount)
     const rows = await tx
       .select(payslipColumns)
       .from(payslips)
       .innerJoin(memberships, eq(memberships.id, payslips.membershipId))
-      .where(and(eq(payslips.tenantId, ctx.tenant.id), eq(payslips.membershipId, ctx.membershipId)))
-      .orderBy(desc(payslips.period))
-    return rows as PayslipRow[]
+      .where(mine)
+      .orderBy(desc(payslips.period), desc(payslips.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize)
+    return { rows: rows as PayslipRow[], total, page, pageSize, pageCount }
   })
 }
 

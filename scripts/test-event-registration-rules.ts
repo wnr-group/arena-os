@@ -15,6 +15,7 @@
  */
 import { Pool } from 'pg'
 import { loadEnv } from './env'
+import { entitleTenant } from './entitle-fixture'
 
 let pass = 0
 let fail = 0
@@ -50,6 +51,8 @@ async function main() {
       [slug, `${slug} co`],
     )
     const tenantId = t.rows[0].id
+    // The events report reader enforces module.events (fail-closed without a plan).
+    await entitleTenant(owner, tenantId)
     await owner.query('delete from events where tenant_id=$1', [tenantId])
     await owner.query('delete from customers where tenant_id=$1', [tenantId])
     await owner.query('delete from branches where tenant_id=$1', [tenantId])

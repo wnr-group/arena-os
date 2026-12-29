@@ -105,7 +105,7 @@ export async function changeSubscriptionPlan(
   input: z.input<typeof subscribeInput>,
 ): Promise<SubscribeActionResult> {
   try {
-    const ctx = await requireOwner()
+    const ctx = await requireOwner({ allowLocked: true })
     const v = subscribeInput.parse(input)
 
     const result = await subscribeTenantToPlan({
@@ -116,7 +116,7 @@ export async function changeSubscriptionPlan(
       billingPeriod: v.billingPeriod,
     })
 
-    revalidatePath('/settings/billing')
+    revalidatePath('/dashboard/settings/billing')
     return { checkoutUrl: result.checkoutUrl ?? undefined }
   } catch (e) {
     return fail(e, 'change plan')
@@ -145,7 +145,7 @@ export async function previewPlanChange(
   input: z.input<typeof subscribeInput>,
 ): Promise<PreviewActionResult> {
   try {
-    const ctx = await requireOwner()
+    const ctx = await requireOwner({ allowLocked: true })
     const v = subscribeInput.parse(input)
     const preview = await previewPlanChangeFor(ctx.tenant.id, v.planId, v.billingPeriod)
     return { preview }
@@ -168,7 +168,7 @@ export type PaymentMethodActionResult = Result & { url?: string; gatewayStatus?:
  */
 export async function createPaymentMethodUpdateFlow(): Promise<PaymentMethodActionResult> {
   try {
-    const ctx = await requireOwner()
+    const ctx = await requireOwner({ allowLocked: true })
     const flow = await paymentMethodUpdateFlow(ctx.tenant.id)
     return { url: flow.url, gatewayStatus: flow.gatewayStatus }
   } catch (e) {
@@ -187,9 +187,9 @@ export type CancelActionResult = Result & { atPeriodEnd?: boolean; endsAt?: stri
  */
 export async function cancelSubscription(): Promise<CancelActionResult> {
   try {
-    const ctx = await requireOwner()
+    const ctx = await requireOwner({ allowLocked: true })
     const result = await cancelTenantSubscription(ctx.tenant.id)
-    revalidatePath('/settings/billing')
+    revalidatePath('/dashboard/settings/billing')
     return {
       atPeriodEnd: result.atPeriodEnd,
       endsAt: result.currentPeriodEnd.toISOString(),

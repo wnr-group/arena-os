@@ -97,6 +97,7 @@ async function main() {
     await owner.query('delete from invoices where tenant_id=$1', [T.tenantId])
     await owner.query('delete from bookings where tenant_id=$1', [T.tenantId])
     await owner.query('delete from attendance where tenant_id=$1', [T.tenantId])
+    await owner.query('delete from shifts where tenant_id=$1', [T.tenantId])
   }
   for (const T of Object.values(tenants)) await wipe(T)
 
@@ -260,6 +261,59 @@ async function main() {
     check('later refund is charged to the original cashier, as a negative in its own range', get(cashier.membershipId) === -20 && get(recep.membershipId) === 0)
     get = await read(day, later)
     check('range spanning both: 130 − 20', get(cashier.membershipId) === 110)
+  }
+
+  // ══ 2c. days absent (rostered, no clock-in) ═══════════════════════════════
+  console.log('\n── days absent ──')
+  {
+    const T = tenants.ist
+    const c = cashierOf('ist')
+    const mgr = users.ist.find((u) => u.role === 'manager')!
+    const mon = '2020-02-03'
+    const shift = (date: string, kind: string, status = 'scheduled') =>
+      owner.query(
+        `insert into shifts (tenant_id,branch_id,membership_id,shift_date,kind,status,type,starts,ends,shift_name)
+         values ($1,$2,$3,$4,$5,$6,'morning',$7,$8,'Morning')`,
+        [T.tenantId, T.branchId, c.membershipId, date, kind, status, kind === 'work' ? '09:00' : null, kind === 'work' ? '17:00' : null],
+      )
+    const clock = (date: string, withClockIn: boolean) =>
+      owner.query(
+        `insert into attendance (tenant_id,branch_id,membership_id,work_date,clock_in) values ($1,$2,$3,$4,$5)`,
+        [T.tenantId, T.branchId, c.membershipId, date, withClockIn ? zonedTimeToUtc(date, '09:05', T.tz) : null],
+      )
+    await shift(mon, 'work') //                        Mon  worked, clocked in      → present
+    await clock(mon, true)
+    await shift(addDays(mon, 1), 'work') //            Tue  rostered, no attendance → ABSENT
+    await shift(addDays(mon, 2), 'work', 'cancelled') // Wed cancelled shift         → not absent
+    await shift(addDays(mon, 3), 'weekly_off') //      Thu  weekly off               → not absent
+    await shift(addDays(mon, 4), 'work') //            Fri  rostered, row but no clock-in → ABSENT
+    await clock(addDays(mon, 4), false)
+    //                                                 Sat  nothing rostered (unassigned) → not absent
+    const rows = await getEmployeeAnalytics(ctxFor(T, mgr, 'manager'), mon, addDays(mon, 6))
+    const mine = rows.find((r) => r.membershipId === c.membershipId)!
+    check('absent = rostered working days with no clock-in (Tue + Fri)', mine.daysAbsent === 2)
+    check('…alongside the days actually present', mine.daysPresent === 1)
+    check('employees with no roster are never absent', rows.filter((r) => r.membershipId !== c.membershipId).every((r) => r.daysAbsent === 0))
+
+    // today (still in progress) and future days are never absent
+    const { todayInZone } = await import('../lib/booking/time')
+    const today = todayInZone(T.tz)
+    await shift(today, 'work')
+    await shift(addDays(today, 1), 'work')
+    const live = await getEmployeeAnalytics(ctxFor(T, mgr, 'manager'), today, addDays(today, 2))
+    check('today and future rostered days are not counted absent', live.find((r) => r.membershipId === c.membershipId)!.daysAbsent === 0)
+
+    // another tenant's roster never leaks in
+    const O = tenants.other
+    await owner.query(
+      `insert into shifts (tenant_id,branch_id,membership_id,shift_date,kind,status,type,starts,ends,shift_name)
+       values ($1,$2,$3,$4,'work','scheduled','morning','09:00','17:00','Morning')`,
+      [O.tenantId, O.branchId, cashierOf('other').membershipId, addDays(mon, 1)],
+    )
+    const again = await getEmployeeAnalytics(ctxFor(T, mgr, 'manager'), mon, addDays(mon, 6))
+    check('another tenant’s roster is not counted', again.reduce((n, r) => n + r.daysAbsent, 0) === 2)
+    await wipe(T)
+    await wipe(O)
   }
 
   // ══ 3. roles ═════════════════════════════════════════════════════════════

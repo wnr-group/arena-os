@@ -153,7 +153,7 @@ async function main() {
     (await refusal(() => requireEntitlement(ctx, 'module.expenses'))) !== null,
   )
   check(
-    'reports are REFUSED (lib/reports/*.ts gate)',
+    'a module.reports entitlement row is REFUSED before the backfill (the key is still granted to grandfathered tenants)',
     (await refusal(() => requireEntitlement(ctx, 'module.reports'))) !== null,
   )
   check(
@@ -184,7 +184,7 @@ async function main() {
     (await refusal(() => requireEntitlement(ctx, 'module.expenses'))) === null,
   )
   check(
-    'reports are GRANTED',
+    'a module.reports entitlement row is GRANTED after the backfill',
     (await refusal(() => requireEntitlement(ctx, 'module.reports'))) === null,
   )
 

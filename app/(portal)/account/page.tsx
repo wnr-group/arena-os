@@ -1,3 +1,4 @@
+import { hasPublicEntitlement } from '@/lib/platform/entitlement-guard'
 import { CalendarDays, Sparkles, Wallet } from 'lucide-react'
 import { getPortalSummary } from '@/lib/portal/account'
 import { portalTenant } from '@/lib/portal/tenant'
@@ -47,6 +48,7 @@ import { todayInZone } from '@/lib/booking/time'
 export default async function AccountPage() {
   const [tenant, summary] = await Promise.all([portalTenant(), getPortalSummary()])
   const currency = tenant.currency
+  const loyaltyOn = await hasPublicEntitlement(tenant.id, 'customers.loyalty')
   const tz = tenant.timezone
 
   /** An instant → the venue's calendar date, worded as the rest of the portal words it. */
@@ -63,7 +65,7 @@ export default async function AccountPage() {
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className={loyaltyOn ? 'grid gap-3 sm:grid-cols-3' : 'grid gap-3 sm:grid-cols-2'}>
         <StatCard
           icon={<CalendarDays size={18} />}
           label="Upcoming bookings"
@@ -75,11 +77,13 @@ export default async function AccountPage() {
           label="Wallet balance"
           value={formatMoney(summary.walletBalance, currency)}
         />
-        <StatCard
-          icon={<Sparkles size={18} />}
-          label="Loyalty points"
-          value={String(summary.loyaltyPoints)}
-        />
+        {loyaltyOn && (
+          <StatCard
+            icon={<Sparkles size={18} />}
+            label="Loyalty points"
+            value={String(summary.loyaltyPoints)}
+          />
+        )}
       </div>
 
       {summary.membership && (

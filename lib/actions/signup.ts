@@ -1,5 +1,6 @@
 'use server'
 
+import { INDUSTRY_VALUES } from '@/lib/industries/config'
 import { headers } from 'next/headers'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -8,6 +9,7 @@ import { tenants } from '@/db/schema'
 import { listPublicPlans, type PublicPlan } from '@/lib/platform/plans/public'
 import { normalizeSlug, slugProblem, slugProblemMessage } from '@/lib/platform/slug'
 import { selfServeSignup, SignupError } from '@/lib/signup/service'
+import { AccountExistsError, createAccountAndSignIn } from '@/lib/signup/account'
 import { rateLimit } from '@/lib/security/rate-limit'
 import { ipFromHeaders } from '@/lib/security/ip'
 import { publicTenantUrl } from '@/lib/tenant/subdomain'
@@ -144,23 +146,27 @@ const DEFAULT_TIMEZONE = 'Asia/Kolkata'
 const signupInput = z.object({
   companyName: z.string().trim().min(1, 'Enter your business name.').max(120),
   slug: z.string().trim().min(1, 'Choose a workspace address.').max(80),
-  industry: z.enum([
-    'gaming_cafe',
-    'recording_studio',
-    'podcast_studio',
-    'dance_studio',
-    'vr_centre',
-    'restaurant',
-    'other',
-  ]),
-  ownerName: z.string().trim().min(1, 'Enter your name.').max(120),
+  industry: z.enum(INDUSTRY_VALUES),
+  ownerName: z.string().trim().min(1, 'Enter your full name.').max(120),
   ownerEmail: z.string().trim().toLowerCase().email('Enter a valid email address.').max(255),
+  // The +91 is fixed in the form, so only the 10 digits arrive; an Indian mobile starts with 6–9.
+  ownerPhone: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[\s-]/g, ''))
+    .pipe(z.string().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number.')),
   // Same floor as createCompany() and addCompanyMember(), so a self-registered
   // owner is held to exactly the password rule an admin-created one is.
   ownerPassword: z.string().min(8, 'Use at least 8 characters.').max(200),
-  planId: z.string().uuid('Choose a plan.'),
-  billingPeriod: z.enum(['monthly', 'annual']),
-  intent: z.enum(['trial', 'paid']),
+  ownerPasswordConfirm: z.string().max(200),
+  // Optional: only present when the visitor came from a pricing card. Otherwise the owner chooses a plan
+  // inside the workspace.
+  planId: z.string().uuid('Choose a plan.').optional(),
+  billingPeriod: z.enum(['monthly', 'annual']).default('monthly'),
+  intent: z.enum(['trial', 'paid']).default('trial'),
+}).refine((v) => v.ownerPassword === v.ownerPasswordConfirm, {
+  message: 'The two passwords do not match.',
+  path: ['ownerPasswordConfirm'],
 })
 
 export type SignupActionResult = {
@@ -226,6 +232,7 @@ export async function submitSignup(raw: unknown): Promise<SignupActionResult> {
       timezone: DEFAULT_TIMEZONE,
       ownerName: v.ownerName,
       ownerEmail: v.ownerEmail,
+      ownerPhone: `+91${v.ownerPhone}`,
       ownerPassword: v.ownerPassword,
       planId: v.planId,
       billingPeriod: v.billingPeriod,
@@ -242,5 +249,73 @@ export async function submitSignup(raw: unknown): Promise<SignupActionResult> {
     if (e instanceof SignupError) return { error: e.message, field: e.field ?? null }
     console.error('[signup] failed:', e)
     return { error: 'Could not create your workspace. Please try again.' }
+  }
+}
+
+
+// ── account-only signup (the "Book a demo" path) ─────────────────────────────
+
+const accountInput = z
+  .object({
+    ownerName: z.string().trim().min(1, 'Enter your full name.').max(120),
+    ownerEmail: z.string().trim().toLowerCase().email('Enter a valid email address.').max(255),
+    ownerPhone: z
+      .string()
+      .trim()
+      .transform((v) => v.replace(/[\s-]/g, ''))
+      .pipe(z.string().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number.')),
+    ownerPassword: z.string().min(8, 'Use at least 8 characters.').max(200),
+    ownerPasswordConfirm: z.string().max(200),
+  })
+  .refine((v) => v.ownerPassword === v.ownerPasswordConfirm, {
+    message: 'The two passwords do not match.',
+    path: ['ownerPasswordConfirm'],
+  })
+
+export type AccountSignupResult = {
+  ok?: true
+  error?: string
+  field?: 'ownerEmail' | null
+  /** Where the browser goes next — always the booking form, never caller-supplied. */
+  next?: string
+}
+
+/**
+ * Create a plain ACCOUNT — a person, not a business — and sign them in.
+ *
+ * Used when someone signs up from "Book a demo": they only need an identity to hold their request, so
+ * there is no business step and no workspace, branch or plan is created. Only the `users` row exists.
+ * (A workspace can be created later, from the normal signup, with the same email.)
+ *
+ * Unlike workspace signup this one DOES sign the person in: the account lives on the root domain, where
+ * the demo form is, so the host-only session cookie is exactly right. The destination is a constant,
+ * never taken from the request, so it cannot be turned into a redirect.
+ */
+export async function registerAccount(raw: unknown): Promise<AccountSignupResult> {
+  // Validate first so a typo never burns the visitor's allowance.
+  const parsed = accountInput.safeParse(raw)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    return { error: issue?.message ?? zodErrorMessage(parsed.error) }
+  }
+  const v = parsed.data
+
+  const ip = await callerIp()
+  if (!rateLimit(`signup:account:${ip}`, 5, 60 * 60_000).ok || !rateLimit(`signup:account-email:${v.ownerEmail}`, 3, 60 * 60_000).ok) {
+    return { error: RATE_LIMIT_MESSAGE }
+  }
+
+  try {
+    await createAccountAndSignIn({
+      fullName: v.ownerName,
+      email: v.ownerEmail,
+      phone: `+91${v.ownerPhone}`,
+      password: v.ownerPassword,
+    })
+    return { ok: true, next: '/?demo=1' }
+  } catch (e) {
+    if (e instanceof AccountExistsError) return { error: e.message, field: 'ownerEmail' }
+    console.error('[signup] account signup failed:', e)
+    return { error: 'Could not create your account. Please try again.' }
   }
 }

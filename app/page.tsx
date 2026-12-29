@@ -1,21 +1,28 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { currentTenantSlug } from '@/lib/tenant/context'
-import { getMarketingViewer } from '@/components/marketing/viewer'
+import { getDemoViewer, getMarketingViewer } from '@/components/marketing/viewer'
 import { getPublicTenantBySlug } from '@/lib/tenant/public'
 import { getLiveHappyHourBanner } from '@/lib/happy-hours/public'
 import { listPublicPlans, type PublicPlan } from '@/lib/platform/plans/public'
+import { listPublicAddons, type PublicAddon } from '@/lib/platform/plans/addons'
 import { publicSiteFont } from '@/lib/fonts'
 import { TenantHome } from '@/components/public-booking/TenantHome'
 import { HappyHourFloatingWidget } from '@/components/public-booking/HappyHourFloatingWidget'
 import { MarketingNavbar } from '@/components/marketing/MarketingNavbar'
+import { DemoProvider } from '@/components/marketing/BookDemo'
 import { MarketingFooter } from '@/components/marketing/MarketingFooter'
 import { Hero } from '@/components/marketing/sections/Hero'
+import { PosCarousel } from '@/components/marketing/sections/PosCarousel'
 import { IndustriesStrip } from '@/components/marketing/sections/IndustriesStrip'
+import { ModuleCards } from '@/components/marketing/sections/ModuleCards'
 import { FeatureShowcase } from '@/components/marketing/sections/FeatureShowcase'
 import { BentoGrid } from '@/components/marketing/sections/BentoGrid'
 import { WhyBand } from '@/components/marketing/sections/WhyBand'
+import { CustomerStories } from '@/components/marketing/sections/CustomerStories'
 import { HowItWorks } from '@/components/marketing/sections/HowItWorks'
+import { getPublicComparison } from '@/lib/platform/plans/comparison'
+import type { PublicGroup } from '@/lib/platform/plans/comparison-layout'
 import { PricingSection } from '@/components/marketing/sections/PricingSection'
 import { Faq } from '@/components/marketing/sections/Faq'
 import { FinalCta } from '@/components/marketing/sections/FinalCta'
@@ -67,32 +74,45 @@ async function PlatformHome() {
   // Pricing is a display nicety on a marketing page — if the catalogue can't be
   // read, the page must still render (the section falls back to a sign-up prompt).
   let plans: PublicPlan[] = []
+  let addons: PublicAddon[] = []
+  let groups: PublicGroup[] = []
   try {
-    plans = await listPublicPlans()
+    const [p, a, comparison] = await Promise.all([listPublicPlans(), listPublicAddons(), getPublicComparison()])
+    plans = p
+    addons = a
+    groups = comparison.groups
   } catch {
     plans = []
+    addons = []
+    groups = []
   }
 
   // Who is looking, for the Sign in / Admin panel buttons (real session lookup; degrades to signed out).
   const viewer = await getMarketingViewer()
+  const demoViewer = await getDemoViewer()
 
   return (
+    <DemoProvider viewer={demoViewer}>
     <div className={`marketing-root flex min-h-screen flex-col overflow-x-clip bg-background ${publicSiteFont.className}`}>
       <MarketingNavbar viewer={viewer} />
 
       <main className="flex-1">
-        <Hero />
+        <Hero signedIn={!!viewer} />
+        <PosCarousel />
         <IndustriesStrip />
         <FeatureShowcase />
+        <ModuleCards />
         <BentoGrid />
         <WhyBand />
+        <CustomerStories />
         <HowItWorks />
-        <PricingSection plans={plans} />
+        <PricingSection plans={plans} addons={addons} groups={groups} />
         <Faq />
         <FinalCta viewer={viewer} />
       </main>
 
       <MarketingFooter viewer={viewer} />
     </div>
+    </DemoProvider>
   )
 }

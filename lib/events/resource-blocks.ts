@@ -1,3 +1,4 @@
+import { localTime12 } from '@/lib/format'
 import 'server-only'
 import { and, eq, inArray, ne, sql } from 'drizzle-orm'
 import type { DB } from '@/db'
@@ -278,7 +279,7 @@ export async function findBlockConflicts(
 /** Human sentence for a set of conflicts — the manager-facing refusal. */
 function conflictMessage(conflicts: BlockConflict[]): string {
   const fmt = (d: Date) =>
-    d.toLocaleString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
+    localTime12(d)
   const first = conflicts[0]
   const held = first.heldBy === 'event' ? 'another event' : 'a booking'
   const more =

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Toaster } from 'sonner'
 import { ConfirmDialogProvider } from '@/components/ui/ConfirmDialog'
+import { SignedOutToast } from '@/components/ui/SignedOutToast'
 import { dashboardFallbackFont } from '@/lib/fonts'
 import './globals.css'
 
@@ -22,6 +23,7 @@ export default function RootLayout({
         <ConfirmDialogProvider>
           {children}
           <Toaster richColors closeButton position="top-right" />
+          <SignedOutToast />
         </ConfirmDialogProvider>
       </body>
     </html>

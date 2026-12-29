@@ -42,7 +42,7 @@ export async function saveBusinessProfile(
 
     await withUser(ctx.user.id, (tx) => upsertBusinessProfile(tx, ctx.tenant.id, v))
 
-    revalidatePath('/settings/business')
+    revalidatePath('/dashboard/settings/business')
     return { success: true }
   } catch (e) {
     return fail(e)

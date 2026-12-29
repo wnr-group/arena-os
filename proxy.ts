@@ -23,6 +23,8 @@ export function proxy(request: NextRequest) {
   }
 
   const { pathname } = request.nextUrl
+  // Lets a server layout know which page it is wrapping (a layout is not handed the path). Read-only context; never a decision input for the proxy.
+  request.headers.set('x-pathname', pathname)
   const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/auth')
 
   // ── the customer portal (AROS-88) ─────────────────────────────────────────
@@ -50,7 +52,7 @@ export function proxy(request: NextRequest) {
     pathname === '/reserve' ||
     // Public events listing and detail (M15 #2). Safe to open WHOLESALE because
     // /events is now exclusively public — the manager screen lives at
-    // /settings/events, behind the staff gate below. Visibility of individual
+    // /dashboard/settings/events, behind the staff gate below. Visibility of individual
     // events is not this gate's job: events_public_select (0125) admits only
     // published/registration_open rows of the subdomain's own tenant.
     pathname === '/events' ||

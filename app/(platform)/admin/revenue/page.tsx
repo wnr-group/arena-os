@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { Settings2 } from 'lucide-react'
+import { PageHeader } from '@/components/platform/ui/primitives'
 import { getCurrentUser } from '@/lib/auth/session'
 import { requirePlatformAdmin } from '@/lib/platform/guard'
 import {
@@ -80,21 +82,18 @@ export default async function PlatformRevenuePage({
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-semibold">Platform billing</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            What every business pays Arena OS — recurring revenue, subscription mix, churn and
-            collections. Figures are in the supplier&rsquo;s timezone ({PLATFORM_TIMEZONE}).
-          </p>
-        </div>
-        <Link
-          href="/admin/billing"
-          className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted"
-        >
-          Gateway settings
-        </Link>
-      </div>
+      <PageHeader
+        title="Platform billing"
+        description={`What every business pays Arena OS — recurring revenue, subscription mix, churn and collections. Figures are in the supplier’s timezone (${PLATFORM_TIMEZONE}).`}
+        actions={
+          <Link
+            href="/admin/billing"
+            className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3.5 py-2 text-sm font-semibold transition-colors hover:bg-muted"
+          >
+            <Settings2 size={15} aria-hidden /> Gateway settings
+          </Link>
+        }
+      />
 
       <BillingDashboard
         basePath="/admin/revenue"

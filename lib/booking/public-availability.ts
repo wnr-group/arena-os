@@ -5,7 +5,7 @@ import { branches, resourceTypes, resources, resourceSetups, holidayRates, worki
 import { availableStartTimes, dayWindow, type Interval } from './availability'
 import { weekdayInZone, zonedTimeToUtc } from './time'
 import { resolveDayRate } from './rate'
-import { loadWeekendDays } from '@/lib/settings/business-profile'
+import { loadWeekendDays } from '@/lib/settings/weekend-days'
 import { getActiveBookingForResource } from './attribution'
 import { industryHasStudioSetups } from './studio-setups'
 import { loadSetupImages } from './setup-images'

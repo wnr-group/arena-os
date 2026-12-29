@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { auditLog, menuCategories, menuItems, taxRates, menuItemModifierGroups, modifierGroups } from '@/db/schema'
 import { requireContext, requireManager, AuthError } from '@/lib/auth/guard'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { canManageKitchen } from '@/lib/auth/roles'
 import { uploadImage, deleteImage } from '@/lib/storage/s3'
 import { zodErrorMessage, pgError } from '@/lib/utils/errors'
@@ -13,6 +14,7 @@ import { zodErrorMessage, pgError } from '@/lib/utils/errors'
 type Result = { error?: string }
 
 function fail(e: unknown): Result {
+  if (e instanceof EntitlementError) return { error: e.message }
   if (e instanceof AuthError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
   const { code, constraint } = pgError(e)
@@ -42,6 +44,7 @@ const categoryInput = z.object({
 export async function upsertMenuCategory(input: z.input<typeof categoryInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.menu')
     const v = categoryInput.parse(input)
     await withUser(ctx.user.id, async (tx) => {
       if (v.id) {
@@ -66,8 +69,8 @@ export async function upsertMenuCategory(input: z.input<typeof categoryInput>): 
         })
       }
     })
-    revalidatePath('/menu/categories')
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/categories')
+    revalidatePath('/dashboard/menu/items')
     return {}
   } catch (e) {
     return fail(e)
@@ -77,11 +80,12 @@ export async function upsertMenuCategory(input: z.input<typeof categoryInput>): 
 export async function deleteMenuCategory(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.menu')
     await withUser(ctx.user.id, (tx) =>
       tx.delete(menuCategories).where(and(eq(menuCategories.id, id), eq(menuCategories.tenantId, ctx.tenant.id))),
     )
-    revalidatePath('/menu/categories')
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/categories')
+    revalidatePath('/dashboard/menu/items')
     return {}
   } catch (e) {
     return fail(e) // restrict violation if items still reference this category
@@ -110,6 +114,7 @@ const menuItemInput = z.object({
 export async function upsertMenuItem(input: z.input<typeof menuItemInput>): Promise<Result & { id?: string }> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.menu')
     const v = menuItemInput.parse(input)
     const itemId = await withUser(ctx.user.id, async (tx) => {
       // categoryId/taxRateId are foreign keys, but neither is scoped to
@@ -203,7 +208,7 @@ export async function upsertMenuItem(input: z.input<typeof menuItemInput>): Prom
 
       return id
     })
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/items')
     return { id: itemId }
   } catch (e) {
     return fail(e)
@@ -263,10 +268,10 @@ export async function setMenuItemAvailability(input: z.input<typeof availability
       return rows
     })
     if (updated.length === 0) return { error: 'Item not found, or it is hidden from the menu.' }
-    revalidatePath('/menu/items')
-    revalidatePath('/kitchen')
-    revalidatePath('/floor')
-    revalidatePath('/bookings')
+    revalidatePath('/dashboard/menu/items')
+    revalidatePath('/dashboard/kitchen')
+    revalidatePath('/dashboard/floor')
+    revalidatePath('/dashboard/bookings')
     return {}
   } catch (e) {
     return fail(e)
@@ -276,6 +281,7 @@ export async function setMenuItemAvailability(input: z.input<typeof availability
 export async function deleteMenuItem(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.menu')
     const [row] = await withUser(ctx.user.id, async (tx) => {
       const existing = await tx
         .select({ imageUrl: menuItems.imageUrl })
@@ -286,7 +292,7 @@ export async function deleteMenuItem(id: string): Promise<Result> {
       return existing
     })
     if (row) void deleteImage(row.imageUrl, ctx.tenant.id)
-    revalidatePath('/menu/items')
+    revalidatePath('/dashboard/menu/items')
     return {}
   } catch (e) {
     return fail(e)
@@ -297,6 +303,7 @@ export async function deleteMenuItem(id: string): Promise<Result> {
 export async function uploadMenuItemImage(formData: FormData): Promise<{ url?: string; error?: string }> {
   try {
     const ctx = await requireManager()
+      await requireEntitlement(ctx, 'module.menu')
     const file = formData.get('file')
     if (!(file instanceof File)) return { error: 'No file provided.' }
     const url = await uploadImage(file, `tenants/${ctx.tenant.id}/menu-items`)

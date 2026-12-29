@@ -38,7 +38,7 @@ export function RangePresetBar({ active, todayActive }: { active: RangePreset | 
       <ul className="flex w-max gap-2">
         <li>
           <Link
-            href="/bookings"
+            href="/dashboard/bookings"
             aria-current={todayActive ? 'page' : undefined}
             className={`${chipBase} ${todayActive ? chipOn : chipOff}`}
           >
@@ -48,7 +48,7 @@ export function RangePresetBar({ active, todayActive }: { active: RangePreset | 
         {RANGE_PRESETS.map((p) => (
           <li key={p}>
             <Link
-              href={`/bookings?range=${p}`}
+              href={`/dashboard/bookings?range=${p}`}
               aria-current={active === p ? 'page' : undefined}
               className={`${chipBase} ${active === p ? chipOn : chipOff}`}
             >

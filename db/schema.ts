@@ -62,6 +62,8 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
   fullName: text('full_name'),
+  /** 0198: optional mobile, E.164 (+919876543210). Set by account-only signup. */
+  phone: text('phone'),
   isPlatformAdmin: boolean('is_platform_admin').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -683,6 +685,76 @@ export const rosters = pgTable(
   (t) => [unique('rosters_branch_week_key').on(t.branchId, t.weekStart)],
 )
 
+// Reusable named shifts (migration 0189). A shift snapshots these values when it is created, so
+// editing or deactivating a template never rewrites existing assignments.
+export const shiftTemplates = pgTable(
+  'shift_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    branchId: uuid('branch_id').references(() => branches.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    type: shiftType('type').notNull().default('morning'),
+    starts: time('starts').notNull(),
+    ends: time('ends').notNull(),
+    breakMinutes: integer('break_minutes').notNull().default(0),
+    breakPaid: boolean('break_paid').notNull().default(false),
+    description: text('description'),
+    color: text('color'),
+    isActive: boolean('is_active').notNull().default(true),
+    createdBy: uuid('created_by').references(() => memberships.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => memberships.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_shift_templates_tenant').on(t.tenantId, t.isActive)],
+)
+
+export const recurringSchedules = pgTable(
+  'recurring_schedules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    branchId: uuid('branch_id')
+      .notNull()
+      .references(() => branches.id, { onDelete: 'restrict' }),
+    membershipId: uuid('membership_id')
+      .notNull()
+      .references(() => memberships.id, { onDelete: 'cascade' }),
+    effectiveFrom: date('effective_from').notNull(),
+    effectiveTo: date('effective_to'),
+    status: text('status').$type<'active' | 'paused' | 'ended'>().notNull().default('active'),
+    note: text('note'),
+    createdBy: uuid('created_by').references(() => memberships.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => memberships.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_recurring_schedules_member').on(t.tenantId, t.membershipId, t.status)],
+)
+
+export const recurringScheduleDays = pgTable(
+  'recurring_schedule_days',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    scheduleId: uuid('schedule_id')
+      .notNull()
+      .references(() => recurringSchedules.id, { onDelete: 'cascade' }),
+    /** ISO weekday: 1 = Monday … 7 = Sunday. */
+    weekday: smallint('weekday').notNull(),
+    kind: text('kind').$type<'shift' | 'off'>().notNull(),
+    templateId: uuid('template_id').references(() => shiftTemplates.id, { onDelete: 'restrict' }),
+  },
+  (t) => [unique('recurring_schedule_days_schedule_id_weekday_key').on(t.scheduleId, t.weekday)],
+)
+
 export const shifts = pgTable(
   'shifts',
   {
@@ -698,13 +770,60 @@ export const shifts = pgTable(
       .references(() => memberships.id, { onDelete: 'cascade' }),
     rosterId: uuid('roster_id').references(() => rosters.id, { onDelete: 'set null' }),
     shiftDate: date('shift_date').notNull(),
-    type: shiftType('type').notNull(),
-    starts: time('starts').notNull(),
-    ends: time('ends').notNull(),
+    /** Colour family; null for a Weekly Off. */
+    type: shiftType('type'),
+    /** Null for a Weekly Off. `ends <= starts` means the shift ends the next day. */
+    starts: time('starts'),
+    ends: time('ends'),
+    /** 'work' or 'weekly_off' — a Weekly Off is a deliberate row, distinct from an empty day. */
+    kind: text('kind').$type<'work' | 'weekly_off'>().notNull().default('work'),
+    status: text('status').$type<'scheduled' | 'cancelled'>().notNull().default('scheduled'),
+    source: text('source').$type<'manual' | 'recurring' | 'copy' | 'bulk'>().notNull().default('manual'),
+    templateId: uuid('template_id').references(() => shiftTemplates.id, { onDelete: 'set null' }),
+    shiftName: text('shift_name'),
+    breakMinutes: integer('break_minutes').notNull().default(0),
+    breakPaid: boolean('break_paid').notNull().default(false),
+    note: text('note'),
+    overrideReason: text('override_reason'),
+    recurringScheduleId: uuid('recurring_schedule_id').references(() => recurringSchedules.id, {
+      onDelete: 'set null',
+    }),
+    createdBy: uuid('created_by').references(() => memberships.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => memberships.id, { onDelete: 'set null' }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: uuid('cancelled_by').references(() => memberships.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('idx_shifts_member_date').on(t.membershipId, t.shiftDate)],
+  (t) => [
+    index('idx_shifts_member_date').on(t.membershipId, t.shiftDate),
+    index('idx_shifts_branch_date').on(t.tenantId, t.branchId, t.shiftDate),
+  ],
+)
+
+// Append-only trail of every change to a shift (select + insert only for arena_app).
+export const shiftHistory = pgTable(
+  'shift_history',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    shiftId: uuid('shift_id'),
+    membershipId: uuid('membership_id'),
+    branchId: uuid('branch_id'),
+    shiftDate: date('shift_date'),
+    action: text('action').notNull(),
+    before: jsonb('before').$type<Record<string, unknown> | null>(),
+    after: jsonb('after').$type<Record<string, unknown> | null>(),
+    reason: text('reason'),
+    actorMembershipId: uuid('actor_membership_id').references(() => memberships.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_shift_history_shift').on(t.tenantId, t.shiftId, t.createdAt),
+    index('idx_shift_history_member').on(t.tenantId, t.membershipId, t.shiftDate),
+  ],
 )
 
 // ── tasks (migration 0008) ───────────────────────────────────────────────────
@@ -2752,6 +2871,24 @@ export const plans = pgTable(
     annualPrice: numeric('annual_price', { precision: 10, scale: 2 }).notNull().default('0'),
     currency: text('currency').notNull().default('INR'),
     active: boolean('active').notNull().default(true),
+    /** Stable lowercase identifier (migration 0191). Never shown as a label. */
+    code: text('code'),
+    description: text('description'),
+    /**
+     * Position on the cumulative ladder (migration 0191). A tenant on tier N
+     * receives the entitlements of every plan with tier <= N. NULL = off the
+     * ladder: inherits nothing, is inherited by nothing.
+     */
+    tier: integer('tier'),
+    trialDays: integer('trial_days').notNull().default(0),
+    isPopular: boolean('is_popular').notNull().default(false),
+    /** Human-readable card bullets (migration 0192). Descriptive only — never read to authorise. */
+    /** Action button on the plan card (migration 0194). Navigational only. */
+    /** Heading above the card points (migration 0195). Null = automatic "Everything in X, plus". */
+    ctaLabel: text('cta_label'),
+    ctaUrl: text('cta_url'),
+    /** Display order on pricing pages; independent of `tier`. */
+    sortOrder: integer('sort_order').notNull().default(0),
     /**
      * The gateway these plan references belong to (migration 0080) — the
      * PLATFORM's own account, never a tenant's. 'razorpay' today.
@@ -2804,6 +2941,95 @@ export const planEntitlements = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique('plan_entitlements_plan_key_key').on(t.planId, t.key)],
+)
+
+/**
+ * Module keys every LIVE subscription receives regardless of plan (migration
+ * 0191). Boolean-only: presence of the row means "granted".
+ */
+export const universalEntitlements = pgTable('universal_entitlements', {
+  key: text('key').primaryKey(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/**
+ * Optional add-on packs shown under the pricing cards (migration 0196).
+ * Display only — nothing reads these to authorise or price anything.
+ */
+export const planAddons = pgTable('plan_addons', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  /** "What's included" line. */
+  description: text('description'),
+  monthlyPrice: numeric('monthly_price', { precision: 10, scale: 2 }).notNull().default('0'),
+  currency: text('currency').notNull().default('INR'),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** Plans that bundle an add-on pack at no extra cost (migration 0196). */
+export const planAddonInclusions = pgTable(
+  'plan_addon_inclusions',
+  {
+    addonId: uuid('addon_id')
+      .notNull()
+      .references(() => planAddons.id, { onDelete: 'cascade' }),
+    planId: uuid('plan_id')
+      .notNull()
+      .references(() => plans.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.addonId, t.planId] })],
+)
+
+/**
+ * How the public pricing comparison is organised (migration 0206): a category
+ * heading, and the feature rows under it. Display only — a row names an
+ * entitlement key but never creates, renames or alters one, and nothing reads
+ * these tables to authorise anything.
+ */
+export const planDisplayGroups = pgTable('plan_display_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: text('title').notNull(),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const planDisplayItems = pgTable('plan_display_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  groupId: uuid('group_id')
+    .notNull()
+    .references(() => planDisplayGroups.id, { onDelete: 'cascade' }),
+  /** The registry feature key shown. Not a foreign key: keys live in code. */
+  featureKey: text('feature_key').notNull(),
+  /** Null = the feature's own name. */
+  label: text('label'),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/**
+ * Custom text for a feature row under one plan in the pricing comparison
+ * (migration 0209). Display only, and only ever shown for a plan that really
+ * includes the feature.
+ */
+export const planDisplayItemTexts = pgTable(
+  'plan_display_item_texts',
+  {
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => planDisplayItems.id, { onDelete: 'cascade' }),
+    planId: uuid('plan_id')
+      .notNull()
+      .references(() => plans.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.planId] })],
 )
 
 export const tenantSubscriptions = pgTable(
@@ -4049,3 +4275,165 @@ export const messagingCreditLedger = pgTable(
   },
   (t) => [index('idx_ledger_tenant').on(t.tenantId, t.createdAt.desc())],
 )
+
+// ── "Book a demo" (migration 0197) ───────────────────────────────────────────
+// Platform data: RLS on with no policy and no grant to arena_app, so only the
+// owner connection (platform-admin actions, or the requester's own-row check)
+// can touch these. The no-overlap exclusion constraint lives in the migration.
+
+/** What the visitor answered. Every key is optional; the whole object is null when the survey was skipped. */
+export type DemoSurvey = {
+  venueTypes?: string[]
+  problem?: string
+  currentSystem?: string
+  automateFirst?: string
+  scale?: string
+}
+
+export const demoBookings = pgTable(
+  'demo_bookings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reference: text('reference').notNull().unique(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    fullName: text('full_name').notNull(),
+    email: text('email').notNull(),
+    phone: text('phone').notNull(),
+    /** '10_12' | '14_16' | '18_20' — when to CALL, not an appointment. */
+    preferredWindow: text('preferred_window').notNull(),
+    /** What "Book a demo" was clicked from (a module name, say). Optional. */
+    interest: text('interest'),
+    survey: jsonb('survey').$type<DemoSurvey | null>(),
+    /** pending | confirmed | rescheduled | completed | cancelled | no_show */
+    status: text('status').notNull().default('pending'),
+    scheduledStart: timestamp('scheduled_start', { withTimezone: true }),
+    scheduledEnd: timestamp('scheduled_end', { withTimezone: true }),
+    /** scheduledEnd + buffer: the range the no-overlap constraint protects. */
+    holdEnd: timestamp('hold_end', { withTimezone: true }),
+    durationMinutes: integer('duration_minutes'),
+    representativeId: uuid('representative_id').references(() => users.id, { onDelete: 'set null' }),
+    adminNotes: text('admin_notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_demo_bookings_user').on(t.userId, t.createdAt),
+    index('idx_demo_bookings_status').on(t.status, t.createdAt),
+  ],
+)
+
+export const demoBookingHistory = pgTable(
+  'demo_booking_history',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => demoBookings.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    fromStatus: text('from_status'),
+    toStatus: text('to_status'),
+    detail: jsonb('detail').$type<Record<string, unknown> | null>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_demo_history_booking').on(t.bookingId, t.createdAt)],
+)
+
+export const demoAvailabilitySettings = pgTable('demo_availability_settings', {
+  id: boolean('id').primaryKey().default(true),
+  timezone: text('timezone').notNull().default('Asia/Kolkata'),
+  /** 0 = Sunday .. 6 = Saturday */
+  workingDays: smallint('working_days').array().notNull(),
+  workStart: time('work_start').notNull(),
+  workEnd: time('work_end').notNull(),
+  durationMinutes: integer('duration_minutes').notNull().default(15),
+  bufferMinutes: integer('buffer_minutes').notNull().default(0),
+  minNoticeHours: integer('min_notice_hours').notNull().default(2),
+  maxAdvanceDays: integer('max_advance_days').notNull().default(30),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const demoBlockedDates = pgTable('demo_blocked_dates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  onDate: date('on_date').notNull().unique(),
+  reason: text('reason'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const demoBlockedSlots = pgTable(
+  'demo_blocked_slots',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    onDate: date('on_date').notNull(),
+    startTime: time('start_time').notNull(),
+    endTime: time('end_time').notNull(),
+    reason: text('reason'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_demo_blocked_slots_date').on(t.onDate)],
+)
+
+export const demoRepAvailability = pgTable(
+  'demo_rep_availability',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    representativeId: uuid('representative_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    dayOfWeek: smallint('day_of_week').notNull(),
+    startTime: time('start_time').notNull(),
+    endTime: time('end_time').notNull(),
+  },
+  (t) => [unique('demo_rep_availability_unique').on(t.representativeId, t.dayOfWeek, t.startTime)],
+)
+
+// ── onboarding, demo clock, auth handoff (migration 0199) ────────────────────
+/**
+ * One row per user on the way to a workspace. Owner connection only (no grant to
+ * arena_app), like users/sessions. Step 1 is the users row; the business step is
+ * `businessCompletedAt`; the workspace step is `tenantId`.
+ */
+export const onboardingProgress = pgTable('onboarding_progress', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  businessName: text('business_name'),
+  industry: tenantIndustry('industry'),
+  /** E.164, e.g. +919876543210. */
+  contactPhone: text('contact_phone'),
+  city: text('city'),
+  address: text('address'),
+  slug: text('slug'),
+  businessCompletedAt: timestamp('business_completed_at', { withTimezone: true }),
+  tenantId: uuid('tenant_id')
+    .unique()
+    .references(() => tenants.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** The demo clock. Written once by the server; a trigger makes started/expires immutable. */
+export const workspaceDemos = pgTable('workspace_demos', {
+  tenantId: uuid('tenant_id')
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  durationSeconds: integer('duration_seconds').notNull(),
+  convertedAt: timestamp('converted_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** Single-use hashed tokens carrying a session from the root domain to a workspace subdomain. */
+export const authHandoffs = pgTable('auth_handoffs', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})

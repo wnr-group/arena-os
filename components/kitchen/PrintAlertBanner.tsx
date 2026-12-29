@@ -32,7 +32,7 @@ export function PrintAlertBanner({ alert }: { alert: PrintAlert | null }) {
         </p>
       </div>
       <Link
-        href="/kitchen/printers"
+        href="/dashboard/kitchen/printers"
         className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-red-600 px-4 font-semibold text-white shadow-sm transition hover:bg-red-700"
       >
         <Printer size={15} /> Check printers
