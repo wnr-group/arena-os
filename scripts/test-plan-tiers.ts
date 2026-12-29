@@ -127,9 +127,33 @@ import { FEATURE_MODULES, getFeature } from '../lib/platform/features/registry'
   const tabKeys = SECTION_TABS.flatMap((s) => s.tabs.flatMap((t) => (t.module ? [t.module].flat() : [])))
   for (const k of tabKeys) assert.ok(getFeature(k), `tab uses unknown ${k}`)
   // Only these sidebar entries are always on.
-  const open = NAV_ITEMS.filter((i) => !i.module).map((i) => i.label).sort()
+  const open = NAV_ITEMS.filter((i) => !i.module && !i.section).map((i) => i.label).sort()
   assert.deepEqual(open, ['Billing', 'Business Profile', 'My Payslips', 'Overview'])
   console.log('registry mirrors the sidebar')
+}
+
+// ── reports: one independent feature per report page ────────────────────────
+import { REPORT_PAGES, REPORT_KEYS } from '../lib/reports/catalogue'
+import { featuresInGroup, RETIRED_FEATURE_KEYS } from '../lib/platform/features/registry'
+{
+  assert.deepEqual([...REPORT_KEYS].sort(), featuresInGroup('reports').map((f) => f.key).sort(), 'every report page has a registry feature and vice versa')
+  assert.equal(new Set(REPORT_PAGES.map((r) => r.href)).size, REPORT_PAGES.length, 'one page per report')
+  for (const r of REPORT_PAGES) {
+    assert.ok(requiredKeys(r.key).length === 0, `${r.key} must not depend on another feature: reports are independent`)
+    assert.ok(!/^module\./.test(r.key), 'report keys use their own namespace')
+  }
+  // Each report tab is gated by exactly its own key.
+  const tabs = SECTION_TABS.find((s) => s.id === 'reports')!.tabs
+  for (const r of REPORT_PAGES) assert.equal(tabs.find((t) => t.href === r.href)?.module, r.key, `${r.href} tab uses ${r.key}`)
+  // The legacy all-in-one switch is retired, and nothing in the catalogue grants it.
+  assert.ok(RETIRED_FEATURE_KEYS.has('module.reports') && !getFeature('module.reports'))
+  // Expenses and Other income are separate features.
+  assert.ok(getFeature('module.expenses') && getFeature('module.other_income'))
+  // Any combination resolves independently through the real resolver.
+  const p = plan('p-r', 1, { 'reports.profit_loss': true, 'reports.employees': true })
+  const g = grantedModules(eff(p).entitlements)
+  assert.deepEqual([...g].filter((k) => k.startsWith('reports.')).sort(), ['reports.employees', 'reports.profit_loss'])
+  console.log('reports are independent features')
 }
 
 // ── card points: warn when a sentence promises something the plan lacks ─────

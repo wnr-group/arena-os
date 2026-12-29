@@ -1,4 +1,5 @@
 import { industriesWhere } from '@/lib/industries/config'
+import { REPORT_PAGES } from '@/lib/reports/catalogue'
 import {
   AlarmClock,
   Ban,
@@ -74,6 +75,13 @@ export type NavItem = {
   industries?: string[]
   /** Plan module(s) the entry needs (e.g. 'module.expenses'); a list means every one of them. */
   module?: string | string[]
+  /**
+   * The id of a SECTION_TABS section this entry fronts. The entry is shown only
+   * while at least one of that section's tabs is visible to the member, and
+   * links to the first such tab, so a plan that includes one report still
+   * reaches it from the sidebar and a plan with none sees no entry.
+   */
+  section?: string
   /** Extra path prefixes that keep this entry lit (the pages behind its tabs). */
   match?: string[]
 }
@@ -120,9 +128,9 @@ const NON_RESTAURANT: string[] = industriesWhere((c) => c.nav.walkinSessions)
 export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard', label: 'Overview', icon: Gauge, group: 'dashboard' },
   { href: '/dashboard/customers', label: 'Customers', icon: Contact, group: 'dashboard', can: canViewCustomers, module: 'module.customers' },
-  { href: '/dashboard/reports', label: 'Reports', icon: BarChart3, group: 'dashboard', can: isManager, module: 'module.reports' },
+  { href: '/dashboard/reports', label: 'Reports', icon: BarChart3, group: 'dashboard', can: isManager, section: 'reports', match: ['/dashboard/reports'] },
   { href: '/dashboard/expenses', label: 'Expenses', icon: Wallet, group: 'dashboard', can: isManager, module: 'module.expenses' },
-  { href: '/dashboard/income', label: 'Other Income', icon: PiggyBank, group: 'dashboard', can: isManager, module: 'module.expenses' },
+  { href: '/dashboard/income', label: 'Other Income', icon: PiggyBank, group: 'dashboard', can: isManager, module: 'module.other_income' },
 
   // ── Booking Management ──────────────────────────────────────────────────
   { href: '/dashboard/bookings', label: 'Bookings', icon: CalendarDays, group: 'booking', module: 'module.bookings' },
@@ -214,9 +222,21 @@ function visible(entry: Gated, { role, industry, enabledModules }: NavContext) {
   )
 }
 
+/** The visible tabs of one section, in order. */
+function visibleTabs(sectionId: string, ctx: NavContext): SectionTab[] {
+  return (SECTION_TABS.find((s) => s.id === sectionId)?.tabs ?? []).filter((t) => visible(t, ctx))
+}
+
 /** Sidebar sections for this member, in display order, empty sections dropped. */
 export function visibleNavGroups(ctx: NavContext) {
-  const items = NAV_ITEMS.filter((i) => visible(i, ctx))
+  const items = NAV_ITEMS.flatMap((i) => {
+    if (!visible(i, ctx)) return []
+    if (!i.section) return [i]
+    // A section entry stands for its tabs: hidden when none is available, and
+    // pointing at the first one that is.
+    const first = visibleTabs(i.section, ctx)[0]
+    return first ? [{ ...i, href: first.href, match: [...(i.match ?? []), i.href] }] : []
+  })
   return NAV_GROUPS.map((g) => ({
     ...g,
     // A dropdown limited to some industries falls back to a plain headed list for the rest.
@@ -300,14 +320,14 @@ export const SECTION_TABS: { id: string; label: string; tabs: SectionTab[] }[] =
     id: 'reports',
     label: 'Reports',
     tabs: [
-      { href: '/dashboard/reports', label: 'Revenue & bookings' },
-      { href: '/dashboard/reports/sales', label: 'Food & memberships' },
-      { href: '/dashboard/reports/restaurant', label: 'Restaurant', industries: RESTAURANT },
-      { href: '/dashboard/reports/tips', label: 'Tips', industries: RESTAURANT, module: 'module.tips' },
-      { href: '/dashboard/reports/pnl', label: 'Profit & loss' },
-      { href: '/dashboard/reports/employees', label: 'Employees' },
-      { href: '/dashboard/reports/payroll', label: 'Payroll cost' },
-      { href: '/dashboard/reports/events', label: 'Events', module: 'module.events' },
+      // One tab per report, each gated by its own plan feature (lib/reports/catalogue.ts).
+      ...REPORT_PAGES.flatMap((r): SectionTab[] => {
+        const tab: SectionTab = { href: r.href, label: r.label, module: r.key }
+        if (r.key === 'reports.restaurant') {
+          return [{ ...tab, industries: RESTAURANT }, { href: '/dashboard/reports/tips', label: 'Tips', industries: RESTAURANT, module: 'module.tips' }]
+        }
+        return [tab]
+      }),
     ],
   },
   {

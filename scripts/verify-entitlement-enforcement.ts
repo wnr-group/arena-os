@@ -294,9 +294,8 @@ async function main() {
     // reader is allowed to produce them at all.
     const range = { start: '2019-06-01', end: '2019-06-30' }
 
-    // Plan present, Expenses and Events OFF. module.reports is deliberately set
-    // false too: reports are open to every plan, so it must change nothing.
-    await setEntitlements({ 'module.expenses': false, 'module.events': false, 'module.reports': false })
+    // Plan present, Expenses, Events and the P&L and Events reports OFF.
+    await setEntitlements({ 'module.expenses': false, 'module.events': false, 'reports.profit_loss': false, 'reports.events': false })
     await subscribe('active', 30)
 
     check(
@@ -312,34 +311,34 @@ async function main() {
       (await refusal(() => listVendorOptions(ctx))) !== null,
     )
     check(
-      'getPnlReport is NOT refused when module.reports is false (reports are open to every plan)',
-      (await refusal(() => getPnlReport(ctx, range))) === null,
+      'getPnlReport is refused when reports.profit_loss is false',
+      (await refusal(() => getPnlReport(ctx, range))) !== null,
     )
     check(
-      'getEventReport is refused when module.events is false',
+      'getEventReport is refused when reports.events is false',
       (await refusal(() => getEventReport(ctx, range))) !== null,
     )
     check(
-      '…and the refusal is an EntitlementError for module.events, not an access error',
+      '…and the refusal is an EntitlementError for reports.events, not an access error',
       await (async () => {
         try {
           await getEventReport(ctx, range)
           return false
         } catch (e) {
-          return e instanceof EntitlementError && e.key === 'module.events'
+          return e instanceof EntitlementError && e.key === 'reports.events'
         }
       })(),
     )
 
     // Same tenant, same role, modules ON — so the refusals above are the PLAN
     // talking and not the owner's authorization or an unrelated failure.
-    await setEntitlements({ 'module.expenses': true, 'module.events': true })
+    await setEntitlements({ 'module.expenses': true, 'module.events': true, 'reports.profit_loss': true, 'reports.events': true })
     check(
       'listExpenses succeeds once the plan includes Expenses',
       (await refusal(() => listExpenses(ctx))) === null,
     )
     check(
-      'getEventReport succeeds once the plan includes Events',
+      'getEventReport succeeds once the plan includes the Events report',
       (await refusal(() => getEventReport(ctx, range))) === null,
     )
 

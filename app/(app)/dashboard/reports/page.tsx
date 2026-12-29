@@ -3,6 +3,7 @@ import { StatCard } from '@/components/ui/StatCard'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { CalendarDays, Clock, IndianRupee, Percent } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { getRevenueDashboard } from '@/lib/reports/revenue'
 import type { DailyRevenueTotals } from '@/lib/reports/daily-revenue'
@@ -36,6 +37,7 @@ export default async function RevenueReportPage({ searchParams }: { searchParams
   const ctx = await getActiveContext()
   if (!ctx) return null // the layout already guards a missing session
   if (!isManager(ctx.role)) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'reports.revenue_bookings')
 
   const tz = ctx.tenant.timezone
   const currency = ctx.tenant.currency

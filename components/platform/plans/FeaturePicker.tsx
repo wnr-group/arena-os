@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Check, ChevronDown, Lock, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
-import { FEATURE_MODULES, FEATURES, type FeatureDef } from '@/lib/platform/features/registry'
+import { FEATURE_GROUPS, FEATURE_MODULES, FEATURES, type FeatureDef } from '@/lib/platform/features/registry'
 
 /**
  * The searchable, grouped feature catalogue used by the plan editor and the
@@ -174,43 +174,48 @@ export function FeaturePicker({
 
                 {open && (
                   <ul id={`mod-${module.id}`} className="divide-y border-t">
-                    {states.map(({ f, s }) => (
+                    {/* Ungrouped features, then each parent group (Reports) with its independent children. */}
+                    {states.filter(({ f }) => !f.group).map(({ f, s }) => (
                       <li key={f.key}>
-                        <label
-                          className={cn(
-                            'flex items-start gap-3 px-4 py-3 text-sm',
-                            s.locked ? 'cursor-default bg-muted/30' : 'cursor-pointer hover:bg-muted/40',
-                          )}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={s.checked}
-                            disabled={s.locked}
-                            onChange={() => onToggle(f)}
-                            className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                              <span className={cn('font-medium', s.locked && 'text-foreground/80')}>{f.label}</span>
-                              {s.note && (
-                                <span
-                                  className={cn(
-                                    'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
-                                    s.tone === 'universal'
-                                      ? 'bg-sky-50 text-sky-700'
-                                      : 'bg-muted text-muted-foreground',
-                                  )}
-                                >
-                                  {s.locked ? <Lock size={10} aria-hidden /> : <Check size={10} aria-hidden />}
-                                  {s.note}
-                                </span>
-                              )}
-                            </span>
-                            <span className="mt-0.5 block text-xs text-muted-foreground">{f.description}</span>
-                          </span>
-                        </label>
+                        <FeatureRow f={f} s={s} onToggle={onToggle} />
                       </li>
                     ))}
+                    {FEATURE_GROUPS.map((group) => {
+                      const kids = states.filter(({ f }) => f.group === group.id)
+                      if (kids.length === 0) return null
+                      const kidsEditable = kids.filter((x) => !x.s.locked)
+                      const kidsOn = kids.filter((x) => x.s.checked).length
+                      const allKidsOn = kidsEditable.length > 0 && kidsEditable.every((x) => x.s.checked)
+                      return (
+                        <li key={group.id} aria-label={group.label}>
+                          <div className="flex items-center gap-2 bg-muted/30 px-4 py-2">
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-semibold">{group.label}</span>
+                              <span className="block truncate text-xs text-muted-foreground">{group.description}</span>
+                            </span>
+                            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                              {kidsOn} of {kids.length}
+                            </span>
+                            {kidsEditable.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => onSetMany(kidsEditable.map((x) => x.f), !allKidsOn)}
+                                className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                              >
+                                {allKidsOn ? 'Deselect all' : 'Select all'}
+                              </button>
+                            )}
+                          </div>
+                          <ul className="divide-y border-l-4 border-l-primary/20">
+                            {kids.map(({ f, s }) => (
+                              <li key={f.key}>
+                                <FeatureRow f={f} s={s} onToggle={onToggle} child />
+                              </li>
+                            ))}
+                          </ul>
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </section>
@@ -219,5 +224,42 @@ export function FeaturePicker({
         </div>
       )}
     </div>
+  )
+}
+
+function FeatureRow({ f, s, onToggle, child }: { f: FeatureDef; s: RowState; onToggle: (f: FeatureDef) => void; child?: boolean }) {
+  return (
+    <label
+      className={cn(
+        'flex items-start gap-3 py-3 text-sm',
+        child ? 'pl-6 pr-4' : 'px-4',
+        s.locked ? 'cursor-default bg-muted/30' : 'cursor-pointer hover:bg-muted/40',
+      )}
+    >
+      <input
+        type="checkbox"
+        checked={s.checked}
+        disabled={s.locked}
+        onChange={() => onToggle(f)}
+        className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]"
+      />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className={cn('font-medium', s.locked && 'text-foreground/80')}>{child ? (f.shortLabel ?? f.label) : f.label}</span>
+          {s.note && (
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
+                s.tone === 'universal' ? 'bg-sky-50 text-sky-700' : 'bg-muted text-muted-foreground',
+              )}
+            >
+              {s.locked ? <Lock size={10} aria-hidden /> : <Check size={10} aria-hidden />}
+              {s.note}
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">{f.description}</span>
+      </span>
+    </label>
   )
 }

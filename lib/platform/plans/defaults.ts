@@ -70,11 +70,14 @@ export const KNOWN_ENTITLEMENT_KEYS = [
  * plan carries them; higher tiers inherit them, so only Starter lists them.
  */
 const ENTRY_SIDEBAR_MODULES = [
-  'module.customers', 'module.reports', 'module.bookings', 'module.sessions', 'module.resources',
+  'module.customers', 'module.bookings', 'module.sessions', 'module.resources',
   'module.checkin_scan', 'module.staff', 'module.attendance', 'module.roster', 'module.tasks',
   'module.performance', 'module.menu', 'module.kitchen', 'module.incoming_orders', 'module.take_order',
   'module.void_requests', 'module.pricing_offers', 'module.working_hours', 'module.payments_setup',
   'module.website', 'module.messaging', 'module.memberships', 'module.google_reviews',
+  // One feature per report, and Other income apart from Expenses (migration 0201).
+  'reports.revenue_bookings', 'reports.food_memberships', 'reports.restaurant', 'reports.profit_loss',
+  'reports.employees', 'reports.payroll_cost',
 ] as const
 
 export const DEFAULT_PLANS: readonly PlanSeed[] = [
@@ -88,7 +91,9 @@ export const DEFAULT_PLANS: readonly PlanSeed[] = [
       max_resources: 10,
       'module.payroll': false,
       'module.expenses': false,
+      'module.other_income': false,
       'module.events': false,
+      'reports.events': false,
       'module.kitchen_display': false,
       'module.printing': false,
       'module.table_reservations': false,
@@ -113,7 +118,9 @@ export const DEFAULT_PLANS: readonly PlanSeed[] = [
       max_resources: null,
       'module.payroll': true,
       'module.expenses': true,
+      'module.other_income': true,
       'module.events': true,
+      'reports.events': true,
       'module.kitchen_display': true,
       'module.printing': true,
       'module.table_reservations': true,
@@ -138,7 +145,9 @@ export const DEFAULT_PLANS: readonly PlanSeed[] = [
       max_resources: null,
       'module.payroll': true,
       'module.expenses': true,
+      'module.other_income': true,
       'module.events': true,
+      'reports.events': true,
       'module.kitchen_display': true,
       'module.printing': true,
       'module.table_reservations': true,

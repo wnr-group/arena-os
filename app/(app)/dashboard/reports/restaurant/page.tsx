@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Armchair, Ban, Clock3, Scale, UserRound, UtensilsCrossed } from 'lucide-react'
 import { foodCostBand } from '@/lib/inventory/rules'
 import { getActiveContext } from '@/lib/tenant/context'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { getRestaurantReport } from '@/lib/reports/restaurant'
 import { resolveDateRange } from '@/lib/reports/date-range'
@@ -26,6 +27,7 @@ export default async function RestaurantReportPage({ searchParams }: { searchPar
   const ctx = await getActiveContext()
   if (!ctx) return null
   if (!isManager(ctx.role) || ctx.tenant.industry !== 'restaurant') redirect('/dashboard')
+  await requireFeaturePage(ctx, 'reports.restaurant')
 
   const tz = ctx.tenant.timezone
   const sp = await searchParams

@@ -110,7 +110,7 @@ async function main() {
     check('A excludes B', a.rows.every((x) => x.amount !== '7777.77'))
   }
 
-  console.log('\n── module.expenses off → refused ──')
+  console.log('\n── module.other_income off → refused ──')
   {
     let listErr = ''
     try {
@@ -123,7 +123,7 @@ async function main() {
     // after requireManager().
     let gateErr = ''
     try {
-      await requireEntitlement(ctxN, 'module.expenses')
+      await requireEntitlement(ctxN, 'module.other_income')
     } catch (e) {
       gateErr = (e as Error).name
     }

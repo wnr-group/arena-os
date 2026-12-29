@@ -70,6 +70,28 @@ Enforcement per feature: sidebar entry hidden, page redirects to the restricted-
 
 Migration 0191 writes every newly selectable feature onto the entry tier and onto off-ladder plans, so nothing changes for existing businesses until the Super Admin un-ticks features on the entry plan.
 
+### Reports and ledgers (migration 0201)
+
+Reports are not one switch. Each report page is its own feature, defined once in `lib/reports/catalogue.ts` (route ↔ key) and listed in the registry under a **Reports** group, which is only a heading in the plan editor — it has no key and grants nothing:
+
+| Key | Page |
+| --- | --- |
+| `reports.revenue_bookings` | `/dashboard/reports` |
+| `reports.food_memberships` | `/dashboard/reports/sales` |
+| `reports.restaurant` | `/dashboard/reports/restaurant` (restaurants only) |
+| `reports.profit_loss` | `/dashboard/reports/pnl` |
+| `reports.employees` | `/dashboard/reports/employees` |
+| `reports.payroll_cost` | `/dashboard/reports/payroll` |
+| `reports.events` | `/dashboard/reports/events` |
+
+The Tips report keeps its own gate (`module.tips`). The Expenses ledger (`module.expenses`) and the Other income ledger (`module.other_income`) are separate features.
+
+Enforcement, per report: the tab and sidebar entry are hidden (the Reports entry appears only while at least one report is available, and links to the first), the page redirects to the restricted-access screen, and the reader refuses with `EntitlementError`. The dashboard Overview shows revenue/bookings figures only with `reports.revenue_bookings` and the month's net only with `reports.profit_loss`; it uses the un-gated `load*` readers after checking those keys itself. The opening balance on the P&L is saved under `reports.profit_loss`.
+
+**Adding a report:** one row in `REPORT_PAGES`, one `FEATURES` entry with `group: 'reports'`, the page gate and the reader gate. The plan editor, comparison table, billing page and sidebar need no change; `scripts/test-plan-tiers.ts` fails if the catalogue and registry drift apart.
+
+**Compatibility:** 0201 gives every plan (and the universal list) the matching new keys wherever it held `module.reports` (six reports), `module.events` (`reports.events`) or `module.expenses` (`module.other_income`), so nobody loses access. The legacy `module.reports` rows stay in place, unread (`RETIRED_FEATURE_KEYS`), so rolling the code back needs no data restore.
+
 ## 5. Super Admin
 
 * `/admin/plans` — tier ladder (reorder with arrows), live subscriber count, effective feature count, comparison matrix of what each plan really includes, Razorpay linking.

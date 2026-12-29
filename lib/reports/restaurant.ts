@@ -3,6 +3,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { withUser } from '@/db'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
+import { requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { ReportAccessError } from './daily-revenue'
 import { getSalesReport, type FoodSalesRow } from './sales'
 import { loadTipsByRecipient } from '@/lib/tips/service'
@@ -190,6 +191,8 @@ export async function getRestaurantReport(
 ): Promise<RestaurantReport> {
   if (!isManager(ctx.role)) throw new ReportAccessError('Only owners and managers can view reports.')
   if (ctx.tenant.industry !== 'restaurant') throw new ReportAccessError('Restaurant reports are for restaurant venues.')
+
+  await requireEntitlement(ctx, 'reports.restaurant')
 
   const { range, branchId } = options
   const tenantId = ctx.tenant.id

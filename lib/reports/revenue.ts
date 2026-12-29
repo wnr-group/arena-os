@@ -1,5 +1,6 @@
 import 'server-only'
 import type { ActiveContext } from '@/lib/tenant/context'
+import { requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { getDailyRevenue, sumDailyRevenue, type DailyRevenueRow, type DailyRevenueTotals } from './daily-revenue'
 import { getBookingMetrics, type BookingMetrics } from './bookings'
 import { toCsv, type CsvColumn } from './csv'
@@ -75,6 +76,19 @@ export type RevenueDashboard = {
 }
 
 export async function getRevenueDashboard(
+  ctx: ActiveContext,
+  options: { range: DateRange; branchId?: string | null; channel?: 'walkin' | 'reserved' | null },
+): Promise<RevenueDashboard> {
+  await requireEntitlement(ctx, 'reports.revenue_bookings')
+  return loadRevenueDashboard(ctx, options)
+}
+
+/**
+ * The same data WITHOUT the plan check, for the dashboard Overview, which is
+ * always on and applies its own entitlement before calling (lib/dashboard/overview.ts).
+ * Never call this from a report page or an endpoint: use getRevenueDashboard().
+ */
+export async function loadRevenueDashboard(
   ctx: ActiveContext,
   options: { range: DateRange; branchId?: string | null; channel?: 'walkin' | 'reserved' | null },
 ): Promise<RevenueDashboard> {

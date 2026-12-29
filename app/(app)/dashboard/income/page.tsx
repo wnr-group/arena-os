@@ -26,9 +26,9 @@ export default async function IncomePage({ searchParams }: { searchParams: Promi
   const ctx = await getActiveContext()
   if (!ctx) return null // the layout already guards a missing session
   if (!isManager(ctx.role)) redirect('/dashboard')
-  // Plan gate — the same module.expenses toggle covers both ledgers.
+  // Plan gate — Other income is its own feature, separate from Expenses.
   // PRESENTATION ONLY: listIncome() and every action call requireEntitlement().
-  await requireFeaturePage(ctx, 'module.expenses')
+  await requireFeaturePage(ctx, 'module.other_income')
 
   const tz = ctx.tenant.timezone
   const sp = await searchParams

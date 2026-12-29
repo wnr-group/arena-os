@@ -13,8 +13,15 @@ import { FEATURES, type FeatureDef } from './registry'
 /** Words a sentence might use for a feature, besides its catalogue name. */
 const ALIASES: Record<string, string[]> = {
   'module.customers': ['crm', 'customer list', 'customer profile'],
-  'module.reports': ['report', 'analytics', 'p&l', 'profit'],
-  'module.expenses': ['expense', 'gstin', 'other income'],
+  'reports.revenue_bookings': ['revenue', 'occupancy', 'peak hour'],
+  'reports.food_memberships': ['food sales', 'membership sales'],
+  'reports.restaurant': ['restaurant report', 'food cost'],
+  'reports.profit_loss': ['p&l', 'profit'],
+  'reports.employees': ['employee report', 'staff report'],
+  'reports.payroll_cost': ['payroll cost', 'wage bill'],
+  'reports.events': ['event report', 'events report'],
+  'module.expenses': ['expense', 'gstin'],
+  'module.other_income': ['other income'],
   'module.bookings': ['booking', 'calendar', 'slot'],
   'module.sessions': ['session', 'timer', 'walk-in', 'walk in'],
   'module.resources': ['station', 'resource', 'floor setup'],

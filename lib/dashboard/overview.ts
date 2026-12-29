@@ -5,8 +5,9 @@ import { withUser } from '@/db'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
 import { addDays, todayInZone, zonedTimeToUtc } from '@/lib/booking/time'
-import { getRevenueDashboard } from '@/lib/reports/revenue'
-import { getPnlReport } from '@/lib/reports/pnl'
+import { loadRevenueDashboard } from '@/lib/reports/revenue'
+import { loadPnlReport } from '@/lib/reports/pnl'
+import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 
 /**
  * The Overview page's data (first version).
@@ -51,11 +52,11 @@ export type MoneyKpis = {
   /** 24 entries, hour 0–23, bookings starting that hour. */
   peakHours: { hour: number; bookings: number }[]
   topResources: { name: string; type: string; hours: number; bookings: number }[]
-  /** Month-to-date P&L line, after expenses, other income and payroll. */
-  monthNet: number
-  monthRevenue: number
-  monthExpenses: number
-  monthOtherIncome: number
+  /**
+   * Month-to-date P&L line, after expenses, other income and payroll. Null when
+   * the plan does not include the Profit & loss report.
+   */
+  month: { net: number; revenue: number; expenses: number; otherIncome: number } | null
 }
 
 export type LiveRow = {
@@ -104,13 +105,20 @@ const MONEY_KPI_CACHE_SECONDS = 60
  */
 export async function getMoneyKpis(ctx: ActiveContext, period: Period = 7): Promise<MoneyKpis | null> {
   if (!isManager(ctx.role)) return null
+  // The Overview shows figures from two reports, so it needs the same plan
+  // features those reports do: no revenue report, no money section at all.
+  const [revenueOk, pnlOk] = await Promise.all([
+    hasEntitlement(ctx, 'reports.revenue_bookings'),
+    hasEntitlement(ctx, 'reports.profit_loss'),
+  ])
+  if (!revenueOk) return null
   const today = todayInZone(ctx.tenant.timezone)
-  return unstable_cache(() => computeMoneyKpis(ctx, period), ['dashboard-money-kpis', ctx.tenant.id, ctx.user.id, String(period), today], {
+  return unstable_cache(() => computeMoneyKpis(ctx, period, pnlOk), ['dashboard-money-kpis', ctx.tenant.id, ctx.user.id, String(period), String(pnlOk), today], {
     revalidate: MONEY_KPI_CACHE_SECONDS,
   })()
 }
 
-async function computeMoneyKpis(ctx: ActiveContext, period: Period): Promise<MoneyKpis> {
+async function computeMoneyKpis(ctx: ActiveContext, period: Period, withPnl: boolean): Promise<MoneyKpis> {
   const tz = ctx.tenant.timezone
   const today = todayInZone(tz)
   const start = addDays(today, -(period - 1))
@@ -120,9 +128,9 @@ async function computeMoneyKpis(ctx: ActiveContext, period: Period): Promise<Mon
 
   // Sequential on purpose — each reader opens its own transaction on the small
   // shared pool (see getRevenueDashboard).
-  const cur = await getRevenueDashboard(ctx, { range: { start, end: today } })
-  const prev = await getRevenueDashboard(ctx, { range: { start: prevStart, end: prevEnd } })
-  const pnl = await getPnlReport(ctx, { start: monthStart, end: today })
+  const cur = await loadRevenueDashboard(ctx, { range: { start, end: today } })
+  const prev = await loadRevenueDashboard(ctx, { range: { start: prevStart, end: prevEnd } })
+  const pnl = withPnl ? await loadPnlReport(ctx, { start: monthStart, end: today }) : null
 
   const pt = (d: { day: string; net: number; bookings: number }): TrendPoint => ({ day: d.day, net: d.net, bookings: d.bookings })
   const days = cur.days.map(pt)
@@ -153,10 +161,12 @@ async function computeMoneyKpis(ctx: ActiveContext, period: Period): Promise<Mon
       hours: Math.round((r.minutes / 60) * 10) / 10,
       bookings: r.bookings,
     })),
-    monthNet: pnl.netProfit,
-    monthRevenue: pnl.revenue.net,
-    monthExpenses: pnl.expenses.total,
-    monthOtherIncome: pnl.otherIncome.total,
+    month: pnl && {
+      net: pnl.netProfit,
+      revenue: pnl.revenue.net,
+      expenses: pnl.expenses.total,
+      otherIncome: pnl.otherIncome.total,
+    },
   }
 }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { featureLabel } from '@/lib/platform/features/registry'
+import { featureLabel, RETIRED_FEATURE_KEYS } from '@/lib/platform/features/registry'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BadgeIndianRupee, ChevronLeft, ChevronRight, Layers, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
@@ -19,7 +19,7 @@ const LIMITS: [string, string][] = [
 
 const MODULES: Record<string, string> = {
   'module.payroll': 'Payroll & payslips',
-  'module.expenses': 'Expenses & P&L',
+  'module.expenses': 'Expenses',
   'module.events': 'Tournaments & events',
 }
 
@@ -28,7 +28,7 @@ const MODULES: Record<string, string> = {
  * are open to every plan, so a stale `module.reports: false` must not render as
  * a missing feature on the pricing cards.
  */
-const RETIRED_KEYS = new Set<string>()
+const RETIRED_KEYS: ReadonlySet<string> = RETIRED_FEATURE_KEYS
 
 /** A plan's entitlements as display rows. Unknown keys are shown, not dropped. */
 function featureRows(ent: Record<string, PublicEntitlementValue>) {

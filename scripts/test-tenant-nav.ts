@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { REPORT_PAGES, REPORT_KEYS } from '../lib/reports/catalogue'
 import {
   NAV_ITEMS,
   NAV_MODULE_KEYS,
@@ -10,7 +11,7 @@ import {
 } from '../lib/nav/tenant-nav'
 
 // The 13 modules that were plan-gated before the sidebar became selectable: still off unless a test grants them.
-const ORIGINALLY_GATED = ['module.payroll', 'module.expenses', 'module.events', 'module.kitchen_display', 'module.printing', 'module.table_reservations', 'module.waitlist', 'module.floor_sections', 'module.inventory', 'module.tips', 'module.takeaway_delivery', 'module.counter_orders']
+const ORIGINALLY_GATED = ['module.payroll', 'module.expenses', 'module.other_income', 'module.events', 'reports.events', 'module.kitchen_display', 'module.printing', 'module.table_reservations', 'module.waitlist', 'module.floor_sections', 'module.inventory', 'module.tips', 'module.takeaway_delivery', 'module.counter_orders']
 // Everything else in the sidebar is on by default, so those tests keep asserting role/industry rules.
 const DEFAULT_ON = NAV_MODULE_KEYS.filter((k) => !ORIGINALLY_GATED.includes(k))
 const ctx = (role: NavContext['role'], industry = 'gaming_cafe', enabledModules: string[] = []): NavContext => ({ role, industry, enabledModules: [...new Set([...DEFAULT_ON, ...enabledModules])] })
@@ -59,7 +60,7 @@ const everything = [...hrefs(ctx('owner', 'restaurant', NAV_MODULE_KEYS)), ...hr
 assert.ok(gated.every((i) => everything.includes(i.href)), 'all gated entries visible with every module')
 // Reports are open to every plan; only the events report also needs the events module.
 assert.ok(none.includes('/dashboard/reports'), 'Reports is shown on every plan')
-assert.ok(sectionTabsFor('/dashboard/reports', ctx('owner', 'restaurant', ['module.events']))?.tabs.some((t) => t.label === 'Events'))
+assert.ok(sectionTabsFor('/dashboard/reports', ctx('owner', 'restaurant', ['reports.events']))?.tabs.some((t) => t.label === 'Events'))
 const cashier = hrefs(ctx('cashier'))
 assert.ok(!cashier.includes('/dashboard/reports') && !cashier.includes('/dashboard/settings/team') && cashier.includes('/dashboard/customers') && cashier.includes('/dashboard/attendance'))
 
@@ -135,7 +136,7 @@ assert.equal(sectionTabsFor('/dashboard/menu/items', ctx('owner'))?.tabs.length,
 assert.equal(sectionTabsFor('/dashboard/settings/loyalty', ctx('manager'))?.tabs.length, 4)
 // Reports: one sidebar entry, a tab strip for the pages (restaurant-only and plan-gated tabs filtered).
 assert.equal(sectionTabsFor('/dashboard/reports/pnl', ctx('owner'))?.tabs.length, 5)
-assert.equal(sectionTabsFor('/dashboard/reports', ctx('owner', 'restaurant', ['module.tips', 'module.events']))?.tabs.length, 8)
+assert.equal(sectionTabsFor('/dashboard/reports', ctx('owner', 'restaurant', ['module.tips', 'reports.events']))?.tabs.length, 8)
 assert.ok(!sectionTabsFor('/dashboard/reports', ctx('owner', 'restaurant'))?.tabs.some((t) => t.label === 'Tips' || t.label === 'Events'))
 assert.equal(resolveActiveItem('/dashboard/reports/pnl', all)?.label, 'Reports')
 
@@ -148,5 +149,42 @@ assert.deepEqual(
   ['Dashboard', 'Customers', 'Details'],
 )
 assert.equal(breadcrumbsFor('/dashboard/reports/pnl').at(-1)?.href, undefined)
+
+// ── Reports: one plan feature per report, the sidebar entry follows them ────
+{
+  const labelsOf = (c: NavContext) => visibleNavGroups(c).flatMap((g) => g.items).map((i) => i.label)
+  const reportsHref = (c: NavContext) => visibleNavGroups(c).flatMap((g) => g.items).find((i) => i.label === 'Reports')?.href
+  const tabsOf = (path: string, c: NavContext) => sectionTabsFor(path, c)?.tabs.map((t) => t.label) ?? []
+
+  // No report feature: no sidebar entry at all.
+  assert.ok(!labelsOf(ctxOnly('owner', [])).includes('Reports'), 'no report → no Reports entry')
+  // One report: the entry links straight to it, wherever it sits in the order.
+  assert.equal(reportsHref(ctxOnly('owner', ['reports.profit_loss'])), '/dashboard/reports/pnl')
+  assert.equal(reportsHref(ctxOnly('owner', ['reports.payroll_cost'])), '/dashboard/reports/payroll')
+  // Several: the first entitled one, and the tab strip lists only the entitled ones.
+  const some = ctxOnly('owner', ['reports.employees', 'reports.revenue_bookings', 'reports.events'])
+  assert.equal(reportsHref(some), '/dashboard/reports')
+  assert.deepEqual(tabsOf('/dashboard/reports', some), ['Revenue & bookings', 'Employees', 'Events'])
+  // Each key unlocks only its own tab.
+  for (const r of REPORT_PAGES.filter((r) => r.key !== 'reports.restaurant')) {
+    const only = ctxOnly('owner', [r.key])
+    assert.equal(reportsHref(only), r.href, `${r.key} alone reaches ${r.href}`)
+    for (const other of REPORT_PAGES) if (other.key !== r.key) assert.ok(!hrefs(only).includes(other.href) || other.href === r.href)
+  }
+  // The restaurant report is restaurant-only even when entitled.
+  assert.ok(!labelsOf(ctxOnly('owner', ['reports.restaurant'], 'gaming_cafe')).includes('Reports'))
+  assert.equal(reportsHref(ctxOnly('owner', ['reports.restaurant'], 'restaurant')), '/dashboard/reports/restaurant')
+  // The Tips report keeps its own gate (Tip payouts).
+  assert.equal(reportsHref(ctxOnly('owner', ['module.tips'], 'restaurant')), '/dashboard/reports/tips')
+  // A cashier never sees Reports, whatever the plan grants.
+  assert.ok(!labelsOf(ctxOnly('cashier' as NavContext['role'], REPORT_KEYS as string[])).includes('Reports'))
+  // Highlighting: any report page lights the single Reports entry.
+  const items = visibleNavGroups(ctxOnly('owner', ['reports.profit_loss'])).flatMap((g) => g.items)
+  assert.equal(resolveActiveItem('/dashboard/reports/pnl', items)?.label, 'Reports')
+  // Expenses and Other income are gated separately.
+  assert.ok(labelsOf(ctxOnly('owner', ['module.expenses'])).includes('Expenses') && !labelsOf(ctxOnly('owner', ['module.expenses'])).includes('Other Income'))
+  assert.ok(labelsOf(ctxOnly('owner', ['module.other_income'])).includes('Other Income') && !labelsOf(ctxOnly('owner', ['module.other_income'])).includes('Expenses'))
+  console.log('tenant-nav: reports + ledgers gated independently')
+}
 
 console.log('tenant-nav: all assertions passed')

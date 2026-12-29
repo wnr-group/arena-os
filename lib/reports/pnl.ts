@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, lte, sql } from 'drizzle-orm'
 import { withUser } from '@/db'
 import { expenseCategories, expenses, income, payslips } from '@/db/schema'
 import type { ActiveContext } from '@/lib/tenant/context'
+import { requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { readFinancialSettings, type OpeningBalance } from './financial-settings'
 import { ReportAccessError } from './daily-revenue'
@@ -174,6 +175,17 @@ export type PnlReport = {
  * the breakdown, and the numbers on screen would not add up.
  */
 export async function getPnlReport(ctx: ActiveContext, range: DateRange): Promise<PnlReport> {
+  requireReportAccess(ctx)
+  await requireEntitlement(ctx, 'reports.profit_loss')
+  return loadPnlReport(ctx, range)
+}
+
+/**
+ * The same statement WITHOUT the plan check, for the dashboard Overview, which
+ * is always on and applies its own entitlement first (lib/dashboard/overview.ts).
+ * Never call this from a report page or an endpoint: use getPnlReport().
+ */
+export async function loadPnlReport(ctx: ActiveContext, range: DateRange): Promise<PnlReport> {
   requireReportAccess(ctx)
 
   const periods = monthsOverlapping(range)

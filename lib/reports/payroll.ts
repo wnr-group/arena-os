@@ -4,6 +4,7 @@ import { withUser } from '@/db'
 import { memberships, payslips } from '@/db/schema'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
+import { requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { ReportAccessError } from './daily-revenue'
 
 export type PayrollCostRow = {
@@ -65,6 +66,7 @@ export async function getPayrollCostReport(ctx: ActiveContext, fromPeriod: strin
   // but a reader callable from anywhere should refuse on its own account rather
   // than relying on every caller being careful.
   requireReportAccess(ctx)
+  await requireEntitlement(ctx, 'reports.payroll_cost')
 
   return withUser(ctx.user.id, async (tx) => {
     const rows = await tx

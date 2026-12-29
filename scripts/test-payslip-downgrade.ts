@@ -122,7 +122,9 @@ async function main() {
     for (const [k, v] of [
       ['module.payroll', payroll ? 'true' : 'false'],
       ['module.expenses', 'true'],
-      ['module.reports', 'true'],
+      ['reports.payroll_cost', 'true'],
+      ['reports.profit_loss', 'true'],
+      ['module.other_income', 'true'],
       ['max_branches', 'null'],
       ['max_staff', 'null'],
       ['max_resources', 'null'],

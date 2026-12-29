@@ -182,7 +182,7 @@ async function main() {
   }
 
   // ═══ 1 · ENTITLEMENT — fail closed ═══════════════════════════════════════════
-  console.log('\n── 1 · module.expenses: only an explicit boolean true grants ──')
+  console.log('\n── 1 · module.other_income: only an explicit boolean true grants ──')
   async function setPlan(tenantId: string, variant: 'true' | 'false' | 'null' | 'missing' | 'string-true' | 'none') {
     await q(`delete from tenant_subscriptions where tenant_id=$1`, [tenantId])
     if (variant === 'none') return
@@ -193,10 +193,10 @@ async function main() {
     )
     const planId = plan.rows[0].id
     await q(`delete from plan_entitlements where plan_id=$1`, [planId])
-    await q(`insert into plan_entitlements (plan_id,key,value) values ($1,'module.reports','true'::jsonb)`, [planId])
+    await q(`insert into plan_entitlements (plan_id,key,value) values ($1,'reports.profit_loss','true'::jsonb)`, [planId])
     if (variant !== 'missing') {
       const json = variant === 'string-true' ? '"true"' : variant
-      await q(`insert into plan_entitlements (plan_id,key,value) values ($1,'module.expenses',$2::jsonb)`, [planId, json])
+      await q(`insert into plan_entitlements (plan_id,key,value) values ($1,'module.other_income',$2::jsonb)`, [planId, json])
     }
     await q(
       `insert into tenant_subscriptions (tenant_id,plan_id,status,current_period_start,current_period_end)

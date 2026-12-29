@@ -18,7 +18,7 @@ import {
 import { decideLimit, moduleGranted, type Resolved } from '@/lib/platform/entitlement-guard'
 import { countActiveStaff, countBranches, countResources } from '@/lib/platform/usage'
 import { loadCatalogueSnapshot } from '@/lib/platform/features/catalogue'
-import { FEATURES, featureLabel, getFeatureModule } from '@/lib/platform/features/registry'
+import { FEATURES, RETIRED_FEATURE_KEYS, featureLabel, getFeatureModule } from '@/lib/platform/features/registry'
 import { resolveEffective } from '@/lib/platform/features/resolve'
 import { LIVE_STATUSES } from './lifecycle'
 import { accessHasEnded, deadlinesFor } from './dunning-policy'
@@ -403,7 +403,7 @@ export async function getBillingPortal(ctx: ActiveContext): Promise<BillingPorta
     // effective grants — so the page can say what an upgrade would unlock.
     const registryKeys = new Set(FEATURES.map((f) => f.key))
     const extraKeys = Object.keys(entitled.entitlements).filter(
-      (k) => k.startsWith('module.') && !registryKeys.has(k),
+      (k) => k.startsWith('module.') && !registryKeys.has(k) && !RETIRED_FEATURE_KEYS.has(k),
     )
     const sellable = catalogue.filter((p) => p.active && p.tier !== null).sort((a, b) => a.tier! - b.tier!)
     const sellableEffective = sellable.map((p) => ({ name: p.name, effective: effectiveOf(p) }))

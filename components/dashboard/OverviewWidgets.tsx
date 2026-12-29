@@ -166,13 +166,15 @@ async function Content({ ctx, enabledModules, period }: { ctx: ActiveContext; en
             hint={kpis.occupancyPercent === null ? 'No bookable hours in this period' : vs}
             tint="mint"
           />
-          <Kpi
-            icon={<TrendingUp size={18} aria-hidden />}
-            label="Net this month"
-            value={money0(kpis.monthNet)}
-            hint={`${money(kpis.monthRevenue)} in + ${money(kpis.monthOtherIncome)} other − ${money(kpis.monthExpenses)} expenses, after payroll`}
-            tint={kpis.monthNet >= 0 ? 'mint' : 'amber'}
-          />
+          {kpis.month && (
+            <Kpi
+              icon={<TrendingUp size={18} aria-hidden />}
+              label="Net this month"
+              value={money0(kpis.month.net)}
+              hint={`${money(kpis.month.revenue)} in + ${money(kpis.month.otherIncome)} other − ${money(kpis.month.expenses)} expenses, after payroll`}
+              tint={kpis.month.net >= 0 ? 'mint' : 'amber'}
+            />
+          )}
         </section>
       ) : (
         <section aria-label="Key figures" className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

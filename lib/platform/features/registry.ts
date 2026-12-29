@@ -54,6 +54,17 @@ export const FEATURE_MODULES: readonly FeatureModule[] = [
   { id: 'configuration', label: 'Configuration', description: 'Pricing, hours, memberships, events, payments and messaging.' },
 ]
 
+export type FeatureGroupId = 'reports'
+
+/**
+ * A parent heading for related features. It is NOT an entitlement: it grants
+ * nothing and has no key, so there is no all-or-nothing switch to fall out of
+ * step with its children. Add a feature to a group with `group: '<id>'`.
+ */
+export const FEATURE_GROUPS: readonly { id: FeatureGroupId; label: string; description: string }[] = [
+  { id: 'reports', label: 'Reports', description: 'Each report is its own feature; include any combination.' },
+]
+
 export type FeatureDef = {
   /** The entitlement key the guard checks. Never shown to an administrator. */
   key: string
@@ -63,6 +74,13 @@ export type FeatureDef = {
   module: FeatureModuleId
   /** Another key that must also be effective for this one to work. */
   requires?: string[]
+  /**
+   * A parent category inside the module (see FEATURE_GROUPS): the children are
+   * independent entitlements, the group is only how the editor lays them out.
+   */
+  group?: FeatureGroupId
+  /** Label under its group, where the group heading already says what it is ("Profit & loss"). */
+  shortLabel?: string
   /**
    * Not a sidebar entry of its own: a capability inside another page (the
    * kitchen screens, printing, floor sections, the waitlist). Everything else
@@ -74,8 +92,17 @@ export type FeatureDef = {
 export const FEATURES: readonly FeatureDef[] = [
   // ── Dashboard ─────────────────────────────────────────────────────────────
   { key: 'module.customers', label: 'Customers', description: 'Customer list, profiles, notes and history.', module: 'dashboard' },
-  { key: 'module.reports', label: 'Reports', description: 'Revenue, bookings, sales, employee and profit & loss reports.', module: 'dashboard' },
-  { key: 'module.expenses', label: 'Expenses & other income', description: 'Record expenses and other income, track vendors and see profit & loss.', module: 'dashboard' },
+  { key: 'module.expenses', label: 'Expenses', description: 'Record expenses, track vendors and categories.', module: 'dashboard' },
+  { key: 'module.other_income', label: 'Other income', description: 'Record income that is not a sale, such as rent received or interest.', module: 'dashboard' },
+
+  // Reports: one feature per report (REPORT_PAGES in lib/reports/catalogue.ts maps each to its page).
+  { key: 'reports.revenue_bookings', label: 'Revenue & bookings report', shortLabel: 'Revenue & bookings', description: 'Revenue, bookings, occupancy and peak hours.', module: 'dashboard', group: 'reports', inPage: true },
+  { key: 'reports.food_memberships', label: 'Food & memberships report', shortLabel: 'Food & memberships', description: 'Food and membership sales.', module: 'dashboard', group: 'reports', inPage: true },
+  { key: 'reports.restaurant', label: 'Restaurant report', shortLabel: 'Restaurant', description: 'Tables, covers, voids and food cost for restaurants.', module: 'dashboard', group: 'reports', inPage: true },
+  { key: 'reports.profit_loss', label: 'Profit & loss report', shortLabel: 'Profit & loss', description: 'Revenue, other income, expenses and payroll in one statement.', module: 'dashboard', group: 'reports', inPage: true },
+  { key: 'reports.employees', label: 'Employees report', shortLabel: 'Employees', description: 'Hours and performance for each team member.', module: 'dashboard', group: 'reports', inPage: true },
+  { key: 'reports.payroll_cost', label: 'Payroll cost report', shortLabel: 'Payroll cost', description: 'The wage bill by period, from posted payslips.', module: 'dashboard', group: 'reports', inPage: true },
+  { key: 'reports.events', label: 'Events report', shortLabel: 'Events', description: 'Registrations and revenue for events.', module: 'dashboard', group: 'reports', inPage: true },
 
   // ── Booking Management ────────────────────────────────────────────────────
   { key: 'module.bookings', label: 'Bookings', description: 'Create and manage bookings, walk-ins and the booking calendar.', module: 'booking' },
@@ -152,6 +179,13 @@ export const LIMITS: readonly LimitDef[] = [
   },
 ]
 
+/**
+ * Keys that old plan rows still carry but nothing reads any more. They are
+ * left in the database on purpose (see migration 0201) and must not surface as
+ * "unknown feature" rows in billing or pricing.
+ */
+export const RETIRED_FEATURE_KEYS: ReadonlySet<string> = new Set(['module.reports'])
+
 /** Where a refused page sends the user: the "not in your plan" screen. */
 export const UPGRADE_PATH = '/dashboard/upgrade'
 export const upgradeHref = (key: string): string => `${UPGRADE_PATH}?feature=${encodeURIComponent(key)}`
@@ -169,6 +203,9 @@ export const getFeature = (key: string): FeatureDef | undefined => FEATURE_BY_KE
 export const getLimit = (key: string): LimitDef | undefined => LIMIT_BY_KEY.get(key)
 export const getFeatureModule = (id: FeatureModuleId): FeatureModule | undefined =>
   MODULE_BY_ID.get(id)
+/** A group's children, in catalogue order. */
+export const featuresInGroup = (id: FeatureGroupId): FeatureDef[] => FEATURES.filter((f) => f.group === id)
+
 export const isFeatureKey = (key: string): boolean => FEATURE_BY_KEY.has(key)
 export const isLimitKey = (key: string): boolean => LIMIT_BY_KEY.has(key)
 

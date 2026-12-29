@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { Info, TrendingDown, TrendingUp } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { hasEntitlement, requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { getPnlReport, pnlCsvRows } from '@/lib/reports/pnl'
 import { resolveDateRange } from '@/lib/reports/date-range'
 import { formatMoney } from '@/lib/format'
@@ -35,6 +35,7 @@ export default async function PnlReportPage({ searchParams }: { searchParams: Pr
   const ctx = await getActiveContext()
   if (!ctx) return null // the layout already guards a missing session
   if (!isManager(ctx.role)) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'reports.profit_loss')
 
   const tz = ctx.tenant.timezone
   const currency = ctx.tenant.currency
@@ -43,9 +44,13 @@ export default async function PnlReportPage({ searchParams }: { searchParams: Pr
   const range = resolveDateRange({ start: sp.from, end: sp.to }, { timeZone: tz })
 
   const report = await getPnlReport(ctx, range)
-  // Editing the balance and linking to the income ledger ride the module.expenses
-  // toggle (presentation only — saveOpeningBalance() re-checks it).
-  const hasLedgers = await hasEntitlement(ctx, 'module.expenses')
+  // Editing the balance rides this report's own feature; the links into the
+  // ledgers need the ledger's feature (presentation only — saveOpeningBalance()
+  // and the ledger pages re-check).
+  const [canLinkIncome, canLinkExpenses] = await Promise.all([
+    hasEntitlement(ctx, 'module.other_income'),
+    hasEntitlement(ctx, 'module.expenses'),
+  ])
   const money = (n: number) => formatMoney(n, currency)
   const profitable = report.netProfit >= 0
 
@@ -85,7 +90,7 @@ export default async function PnlReportPage({ searchParams }: { searchParams: Pr
         asOf={report.openingBalance?.asOf ?? null}
         currency={currency}
         timeZone={tz}
-        canEdit={hasLedgers}
+        canEdit
       />
 
       {/* ── the statement ───────────────────────────────────────────────── */}
@@ -107,13 +112,14 @@ export default async function PnlReportPage({ searchParams }: { searchParams: Pr
           value={`+ ${money(report.otherIncome.total)}`}
           positive
           tinted
-          href={hasLedgers ? '/dashboard/income' : undefined}
+          href={canLinkIncome ? '/dashboard/income' : undefined}
         />
         <Line
           label="Expenses"
           hint={`${report.expenses.count} expense${report.expenses.count === 1 ? '' : 's'} recorded`}
           value={`− ${money(report.expenses.total)}`}
           negative
+          href={canLinkExpenses ? '/dashboard/expenses' : undefined}
         />
         <Line
           label="Payroll"

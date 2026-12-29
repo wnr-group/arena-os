@@ -3,6 +3,7 @@ import { StatCard } from '@/components/ui/StatCard'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Users, TrendingUp, TrendingDown, Wallet } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { isManager, ROLE_LABELS, type MemberRole } from '@/lib/auth/roles'
 import { getPayrollCostReport } from '@/lib/reports/payroll'
 import { formatMoney, formatPayrollPeriod, shiftPayrollPeriod } from '@/lib/format'
@@ -22,6 +23,7 @@ export default async function PayrollCostReportPage({ searchParams }: { searchPa
   // Presentation only — getPayrollCostReport() is read-only and tenant-scoped
   // by payslips_manager_select RLS (0030) regardless of this gate.
   if (!isManager(ctx.role)) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'reports.payroll_cost')
 
   const sp = await searchParams
   const currentPeriod = todayInZone(ctx.tenant.timezone).slice(0, 7)

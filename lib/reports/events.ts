@@ -122,7 +122,7 @@ export type EventReport = {
  */
 export async function getEventReport(ctx: ActiveContext, range: DateRange): Promise<EventReport> {
   requireReportAccess(ctx)
-  await requireEntitlement(ctx, 'module.events')
+  await requireEntitlement(ctx, 'reports.events')
 
   const tz = ctx.tenant.timezone
 

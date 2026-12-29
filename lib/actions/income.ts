@@ -85,7 +85,7 @@ function toValues(v: z.output<typeof incomeInput>) {
 export async function createIncome(input: z.input<typeof incomeInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
-    await requireEntitlement(ctx, 'module.expenses')
+    await requireEntitlement(ctx, 'module.other_income')
     const v = incomeInput.parse(input)
 
     await withUser(ctx.user.id, (tx) =>
@@ -104,7 +104,7 @@ export async function createIncome(input: z.input<typeof incomeInput>): Promise<
 export async function updateIncome(id: string, input: z.input<typeof incomeInput>): Promise<Result> {
   try {
     const ctx = await requireManager()
-    await requireEntitlement(ctx, 'module.expenses')
+    await requireEntitlement(ctx, 'module.other_income')
     const target = incomeId.parse(id)
     const v = incomeInput.parse(input)
 
@@ -131,7 +131,7 @@ export async function updateIncome(id: string, input: z.input<typeof incomeInput
 export async function deleteIncome(id: string): Promise<Result> {
   try {
     const ctx = await requireManager()
-    await requireEntitlement(ctx, 'module.expenses')
+    await requireEntitlement(ctx, 'module.other_income')
     const target = incomeId.parse(id)
 
     await withUser(ctx.user.id, (tx) =>

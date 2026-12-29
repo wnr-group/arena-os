@@ -3,6 +3,7 @@ import { StatCard } from '@/components/ui/StatCard'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { BadgeCheck, UtensilsCrossed } from 'lucide-react'
 import { getActiveContext } from '@/lib/tenant/context'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { isManager } from '@/lib/auth/roles'
 import { getSalesReport } from '@/lib/reports/sales'
 import { resolveDateRange } from '@/lib/reports/date-range'
@@ -25,6 +26,7 @@ export default async function SalesReportPage({ searchParams }: { searchParams: 
   const ctx = await getActiveContext()
   if (!ctx) return null // the layout already guards a missing session
   if (!isManager(ctx.role)) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'reports.food_memberships')
 
   const tz = ctx.tenant.timezone
   const currency = ctx.tenant.currency

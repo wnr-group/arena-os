@@ -30,8 +30,8 @@ export default async function EventsReportPage({ searchParams }: { searchParams:
   const ctx = await getActiveContext()
   if (!ctx) return null
   if (!isManager(ctx.role)) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'reports.events')
   // Presentation only — the actions/readers enforce the plan module themselves.
-  await requireFeaturePage(ctx, 'module.events')
 
   const tz = ctx.tenant.timezone
   const currency = ctx.tenant.currency

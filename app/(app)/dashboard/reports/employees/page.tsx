@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
+import { requireFeaturePage } from '@/lib/platform/entitlement-guard'
 import { isManager, ROLE_LABELS, type MemberRole } from '@/lib/auth/roles'
 import { getEmployeeAnalytics } from '@/lib/reports/employees'
 import { formatMoney } from '@/lib/format'
@@ -16,6 +17,7 @@ export default async function EmployeeReportPage({ searchParams }: { searchParam
   // Presentation only — getEmployeeAnalytics() is read-only and tenant-scoped
   // by RLS regardless; this just keeps the page off non-managers' nav.
   if (!isManager(ctx.role)) redirect('/dashboard')
+  await requireFeaturePage(ctx, 'reports.employees')
 
   const tz = ctx.tenant.timezone
   const sp = await searchParams

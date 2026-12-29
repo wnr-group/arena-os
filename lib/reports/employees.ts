@@ -4,6 +4,7 @@ import { withUser } from '@/db'
 import { attendance, bookings, memberships, payments, refunds, shifts } from '@/db/schema'
 import type { ActiveContext } from '@/lib/tenant/context'
 import { isManager } from '@/lib/auth/roles'
+import { requireEntitlement } from '@/lib/platform/entitlement-guard'
 import { ReportAccessError } from './daily-revenue'
 import { addDays, todayInZone, zonedTimeToUtc } from '@/lib/booking/time'
 import { ensureTenantRoster } from '@/lib/roster/ensure'
@@ -39,6 +40,7 @@ export async function getEmployeeAnalytics(ctx: ActiveContext, from: string, to:
   // Defence in depth, matching the rest of lib/reports — the page redirects a
   // non-manager, but this reader refuses on its own account too.
   requireReportAccess(ctx)
+  await requireEntitlement(ctx, 'reports.employees')
 
   // The absence count reads generated shifts, so make sure they exist (no cron).
   await ensureTenantRoster(ctx.tenant.id)
