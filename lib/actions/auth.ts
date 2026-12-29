@@ -74,7 +74,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 /** Sign out from the public marketing site: back to the home page rather than the staff login. */
 export async function signOutToHome(): Promise<void> {
   await destroySession()
-  redirect('/')
+  redirect('/?signedout=1')
 }
 
 export async function signOut(): Promise<void> {
@@ -83,5 +83,5 @@ export async function signOut(): Promise<void> {
   // page keeps showing the visitor as signed in. The root domain sends them back to this workspace's login.
   const slug = await currentTenantSlug()
   if (slug) redirect(`${publicRootUrl('/auth/signout')}?from=${encodeURIComponent(slug)}`)
-  redirect('/login')
+  redirect('/login?signedout=1')
 }

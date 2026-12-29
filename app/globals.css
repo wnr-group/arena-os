@@ -862,6 +862,13 @@ html:has(.marketing-root) {
 .pos-carousel-card[data-offset='2'] {
   transform: translateX(calc(-50% + 365px)) scale(0.75);
 }
+/* With an even number of slides one card sits three places away. Keep it out of sight, ready to slide in. */
+.pos-carousel-card[data-offset='3'] {
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(calc(-50% + 480px)) scale(0.65);
+}
 .pos-carousel-card[data-offset='-1']:hover,
 .pos-carousel-card[data-offset='1']:hover {
   filter: brightness(0.98) saturate(1);

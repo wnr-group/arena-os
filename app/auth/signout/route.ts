@@ -16,13 +16,13 @@ import { publicTenantUrl, sameHostUrl } from '@/lib/tenant/subdomain'
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
-  if (await currentTenantSlug()) return NextResponse.redirect(sameHostUrl(request.headers, '/login', request.nextUrl.host))
+  if (await currentTenantSlug()) return NextResponse.redirect(sameHostUrl(request.headers, '/login?signedout=1', request.nextUrl.host))
 
   await destroySession()
 
   const from = request.nextUrl.searchParams.get('from')
   const res = NextResponse.redirect(
-    from && /^[a-z0-9-]{1,63}$/.test(from) ? publicTenantUrl(from, '/login') : sameHostUrl(request.headers, '/', request.nextUrl.host),
+    from && /^[a-z0-9-]{1,63}$/.test(from) ? publicTenantUrl(from, '/login?signedout=1') : sameHostUrl(request.headers, '/?signedout=1', request.nextUrl.host),
   )
   res.headers.set('Cache-Control', 'no-store')
   return res
