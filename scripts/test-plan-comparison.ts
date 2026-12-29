@@ -7,6 +7,8 @@ import {
   defaultLayout,
   displayableFeatures,
   filterGroups,
+  getDisplayFeature,
+  isLimitKey,
   levelFor,
   levelIdFor,
   layoutProblem,
@@ -74,7 +76,40 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
   const lone: ComparisonLayout = [{ id: 'x', title: 'Only', active: true, items: [{ id: 'y', featureKey: displayableFeatures()[0].key, label: null, active: true }] }]
   const all = placeUnassigned(lone)
   assert.equal(all.added.length, displayableFeatures().length - 1)
-  assert.equal(all.layout.length, 1)
+  // The usage limits are not features of a module: they get a category of their own, last.
+  assert.equal(all.layout.length, 2)
+  assert.equal(all.layout[1].title, 'Usage limits')
+  assert.deepEqual(all.layout[1].items.map((i) => i.featureKey), ['max_branches', 'max_staff', 'max_resources'])
+}
+
+// ── usage limits are rows: editable, movable, hideable, and shown as values ───
+{
+  const d = defaultLayout()
+  assert.equal(d[d.length - 1].title, 'Usage limits', 'the default layout ends with the limits')
+  assert.deepEqual(d.slice(0, -1).flatMap((g) => g.items).filter((i) => isLimitKey(i.featureKey)), [], 'a limit is in no feature category')
+  assert.ok(getDisplayFeature('max_staff'), 'a limit is a valid row')
+  assert.equal(layoutProblem(d), null)
+  // Relabel, move into another category and hide: it all survives into the public rows as a limit row.
+  const moved: ComparisonLayout = d.map((g) => ({ ...g, items: [...g.items] }))
+  const limits = moved[moved.length - 1]
+  const staff = limits.items.find((i) => i.featureKey === 'max_staff')!
+  limits.items = limits.items.filter((i) => i !== staff)
+  moved[0].items.push({ ...staff, label: 'Team logins' })
+  limits.items.find((i) => i.featureKey === 'max_branches')!.active = false
+  assert.equal(layoutProblem(moved), null)
+  const pub = publicGroups(moved)
+  const staffRow = pub[0].rows.find((r) => r.key === 'max_staff')
+  assert.equal(staffRow?.label, 'Team logins')
+  assert.equal(staffRow?.kind, 'limit')
+  assert.deepEqual(pub[pub.length - 1].rows.map((r) => r.key), ['max_resources'], 'a hidden limit is not shown')
+  // A saved layout that predates limit rows: the editor adds a "Usage limits" category, nothing else changes.
+  const old = d.slice(0, -1)
+  const fixed = placeUnassigned(old)
+  assert.deepEqual(fixed.added, ['max_branches', 'max_staff', 'max_resources'])
+  assert.equal(fixed.layout[fixed.layout.length - 1].title, 'Usage limits')
+  // Limits never carry custom text (there is no tick to replace).
+  const withText = publicGroups([{ id: 'g', title: 'T', active: true, items: [{ id: 'i', featureKey: 'max_staff', label: null, active: true, texts: { p: 'x' } }] }])
+  assert.equal(withText[0].rows[0].texts, undefined)
 }
 
 // ── the dashboard is one row: Basic / Business / Advanced / Executive ─────────

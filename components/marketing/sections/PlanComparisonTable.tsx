@@ -91,7 +91,11 @@ export function PlanComparisonTable({
     return () => window.clearInterval(id)
   }, [suggestions.length])
 
-  // Usage limits (branches, staff, resources) are values, not ticks: their own category, last.
+  // Usage limits (branches, staff, resources) are values, not ticks. They are ordinary rows of the
+  // layout (placed, renamed or hidden in the admin editor). A layout saved before that existed has
+  // none, and then they show as a category of their own, last, as they always did.
+  const layoutHasLimits = groups.some((g) => g.rows.some((r) => r.kind === 'limit'))
+  const hasLimitValue = (key: string) => plans.some((p) => limitCell(p.entitlements, key) !== null)
   const limitRows = useMemo(
     () =>
       LIMITS.filter((l) => plans.some((p) => limitCell(p.entitlements, l.key) !== null)).map((l) => ({
@@ -104,11 +108,18 @@ export function PlanComparisonTable({
 
   const shownGroups = useMemo(() => filterGroups(groups, { query }), [groups, query])
   const q = query.trim().toLowerCase()
-  const shownLimits = limitRows.filter((r) => {
+  const shownLimits = (layoutHasLimits ? [] : limitRows).filter((r) => {
     return q === '' || 'usage limits'.includes(q) || r.label.toLowerCase().includes(q)
   })
   const sections = [
-    ...shownGroups.map((g) => ({ id: g.id, title: g.title, rows: g.rows.map((r): SectionRow => ({ key: r.key, label: r.label, kind: r.kind, texts: r.texts })) })),
+    ...shownGroups
+      .map((g) => ({
+        id: g.id,
+        title: g.title,
+        // A limit no plan sets has nothing to show.
+        rows: g.rows.filter((r) => r.kind !== 'limit' || hasLimitValue(r.key)).map((r): SectionRow => ({ key: r.key, label: r.label, kind: r.kind, texts: r.texts })),
+      }))
+      .filter((g) => g.rows.length > 0),
     ...(shownLimits.length > 0
       ? [{ id: LIMIT_GROUP_ID, title: 'Usage limits', rows: shownLimits.map((r) => ({ key: r.key, label: r.label, kind: 'limit' as const })) }]
       : []),

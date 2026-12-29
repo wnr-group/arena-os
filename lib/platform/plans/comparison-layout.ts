@@ -11,7 +11,7 @@
  * No `server-only`, no React: the admin editor, the public table, the server
  * action's validation and the tests all use the same rules.
  */
-import { FEATURES, FEATURE_MODULES, RETIRED_FEATURE_KEYS, featureLabel, getFeature, type FeatureDef } from '@/lib/platform/features/registry'
+import { FEATURES, FEATURE_MODULES, LIMITS, RETIRED_FEATURE_KEYS, featureLabel, getFeature, getLimit, isLimitKey, type FeatureDef } from '@/lib/platform/features/registry'
 import { OVERVIEW_PRESETS, dashboardLevelId } from '@/lib/dashboard/widgets'
 import { customerLevelFor } from '@/lib/customers/features'
 
@@ -78,10 +78,21 @@ export const isSummaryKey = (key: string): boolean => SUMMARY_KEYS.has(key)
 /** The dashboard's widgets and the customer features are summarised by their rows above. */
 const isSummarised = (f: FeatureDef) => f.group === 'overview' || f.group === 'customers'
 
-/** What a row may point at: a catalogue feature (not retired, not an individual dashboard widget) or the dashboard level row. */
+/**
+ * A usage limit (branches, staff, resources) is shown as a row too: a value per plan
+ * ("3", "Unlimited") rather than a tick. Display only, like every row: the number is
+ * read from the plan's own limit and nothing here sets it.
+ */
+export const LIMITS_GROUP_TITLE = 'Usage limits'
+const limitFeatures = (): FeatureDef[] => LIMITS.map((l) => ({ key: l.key, label: l.label, description: l.description, module: 'configuration' }))
+export { isLimitKey }
+
+/** What a row may point at: a catalogue feature (not retired, not an individual dashboard widget), a usage limit, or a summary row. */
 export const getDisplayFeature = (key: string): FeatureDef | undefined => {
   if (key === DASHBOARD_LEVEL_KEY) return DASHBOARD_LEVEL_FEATURE
   if (key === CUSTOMER_LEVEL_KEY) return CUSTOMER_LEVEL_FEATURE
+  const lim = getLimit(key)
+  if (lim) return { key: lim.key, label: lim.label, description: lim.description, module: 'configuration' }
   const f = getFeature(key)
   return f && !RETIRED_FEATURE_KEYS.has(key) && !isSummarised(f) ? f : undefined
 }
@@ -95,6 +106,7 @@ export const displayableFeatures = (): FeatureDef[] => [
   ...FEATURES.filter((f) => !RETIRED_FEATURE_KEYS.has(f.key) && !isSummarised(f)),
   DASHBOARD_LEVEL_FEATURE,
   CUSTOMER_LEVEL_FEATURE,
+  ...limitFeatures(),
 ]
 
 /**
@@ -103,14 +115,17 @@ export const displayableFeatures = (): FeatureDef[] => [
  * stored, so a new feature appears here by itself.
  */
 export function defaultLayout(): ComparisonLayout {
-  return FEATURE_MODULES.map((m) => ({
+  const modules = FEATURE_MODULES.map((m) => ({
     id: `default:${m.id}`,
     title: m.label,
     active: true,
     items: displayableFeatures()
-      .filter((f) => f.module === m.id)
+      .filter((f) => f.module === m.id && !isLimitKey(f.key))
       .map((f) => ({ id: `default:${f.key}`, featureKey: f.key, label: null, active: true })),
   })).filter((g) => g.items.length > 0)
+  // The usage limits are their own category, last.
+  const limits = LIMITS.map((l) => ({ id: `default:${l.key}`, featureKey: l.key, label: null, active: true }))
+  return limits.length > 0 ? [...modules, { id: 'default:limits', title: LIMITS_GROUP_TITLE, active: true, items: limits }] : modules
 }
 
 /** Catalogue features that no row (active or hidden) points at, so a new feature is never forgotten. */
@@ -131,6 +146,15 @@ export function placeUnassigned(layout: ComparisonLayout): { layout: ComparisonL
   if (missing.length === 0 || layout.length === 0) return { layout, added: [] }
   const next = layout.map((g) => ({ ...g, items: [...g.items] }))
   for (const f of missing) {
+    if (isLimitKey(f.key)) {
+      let limitsHome = next.find((g) => g.items.some((i) => isLimitKey(i.featureKey)))
+      if (!limitsHome) {
+        limitsHome = { id: 'placed:limits', title: LIMITS_GROUP_TITLE, active: true, items: [] }
+        next.push(limitsHome)
+      }
+      limitsHome.items.push({ id: `placed:${f.key}`, featureKey: f.key, label: null, active: true })
+      continue
+    }
     const score = (g: LayoutGroup) => g.items.filter((i) => getDisplayFeature(i.featureKey)?.module === f.module).length
     const home = next.reduce((best, g) => (score(g) > score(best) ? g : best), next[next.length - 1])
     home.items.push({ id: `placed:${f.key}`, featureKey: f.key, label: null, active: true })
@@ -176,11 +200,11 @@ export function layoutProblem(layout: ComparisonLayout): string | null {
 
 // ── what the public table renders ───────────────────────────────────────────
 
-/** `tick` = included or not; `level` = the dashboard version, shown as words. */
+/** `tick` = included or not; `level` = the dashboard version, shown as words; `limit` = a number or "Unlimited". */
 export type PublicRow = {
   key: string
   label: string
-  kind: 'tick' | 'level'
+  kind: 'tick' | 'level' | 'limit'
   /** Custom words by plan id, replacing the tick for a plan that includes the feature. */
   texts?: Record<string, string>
 }
@@ -201,8 +225,9 @@ export function publicGroups(layout: ComparisonLayout): PublicGroup[] {
         .filter((i) => i.active && getDisplayFeature(i.featureKey))
         .map((i): PublicRow => {
           const level = isSummaryKey(i.featureKey)
-          const texts = Object.fromEntries(Object.entries(i.texts ?? {}).flatMap(([plan, t]) => (t.trim() ? [[plan, t.trim()]] : [])))
-          return { key: i.featureKey, label: rowLabel(i), kind: level ? 'level' : 'tick', ...(Object.keys(texts).length > 0 ? { texts } : {}) }
+          const limit = isLimitKey(i.featureKey)
+          const texts = limit ? {} : Object.fromEntries(Object.entries(i.texts ?? {}).flatMap(([plan, t]) => (t.trim() ? [[plan, t.trim()]] : [])))
+          return { key: i.featureKey, label: rowLabel(i), kind: limit ? 'limit' : level ? 'level' : 'tick', ...(Object.keys(texts).length > 0 ? { texts } : {}) }
         }),
     }))
     .filter((g) => g.rows.length > 0)

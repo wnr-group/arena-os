@@ -11,7 +11,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { saveComparisonLayout } from '@/lib/actions/plan-comparison'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
 import { cn } from '@/lib/utils/cn'
-import { LIMITS_OF_LAYOUT, isSummaryKey, displayName, getDisplayFeature, layoutProblem, type ComparisonLayout, type LayoutGroup, type LayoutItem } from '@/lib/platform/plans/comparison-layout'
+import { LIMITS_OF_LAYOUT, isLimitKey, isSummaryKey, displayName, getDisplayFeature, layoutProblem, type ComparisonLayout, type LayoutGroup, type LayoutItem } from '@/lib/platform/plans/comparison-layout'
 import type { AdminComparison } from '@/lib/platform/plans/comparison'
 
 /**
@@ -273,7 +273,8 @@ function ItemRow({
   const name = displayName(item.featureKey)
   const known = !!getDisplayFeature(item.featureKey)
   const [textsOpen, setTextsOpen] = useState(false)
-  const canText = plans.length > 0
+  // A limit shows a number per plan, so there is no tick to replace with words.
+  const canText = plans.length > 0 && !isLimitKey(item.featureKey)
   const setCount = Object.values(item.texts ?? {}).filter((t) => t.trim() !== '').length
   return (
     <li
@@ -294,7 +295,7 @@ function ItemRow({
           aria-label={`Display label for ${name}`}
         />
         <p className="mt-0.5 truncate px-1 text-[11px] text-muted-foreground" title="The plan feature this row shows. It cannot be changed here; only the words on the page can.">
-          Feature: {name}{!known && ' · no longer in the plan system'}
+          {isLimitKey(item.featureKey) ? 'Usage limit' : 'Feature'}: {name}{!known && ' · no longer in the plan system'}
         </p>
       </div>
       {others.length > 0 && (
