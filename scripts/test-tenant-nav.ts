@@ -191,7 +191,7 @@ assert.equal(breadcrumbsFor('/dashboard/reports/pnl').at(-1)?.href, undefined)
 {
   const entry = (c: NavContext) => visibleNavGroups(c).flatMap((g) => g.items).find((i) => i.label === 'Pricing & Offers')
   const tabsOf = (c: NavContext) => sectionTabsFor('/dashboard/settings/tax-rates', c)?.tabs.map((t) => t.label) ?? []
-  const PRICING = { 'pricing.tax_rates': '/dashboard/settings/tax-rates', 'pricing.happy_hours': '/dashboard/settings/happy-hours', 'pricing.promo_codes': '/dashboard/settings/promo-codes', 'pricing.loyalty': '/dashboard/settings/loyalty' }
+  const PRICING = { 'pricing.tax_rates': '/dashboard/settings/tax-rates', 'pricing.happy_hours': '/dashboard/settings/happy-hours', 'pricing.promo_codes': '/dashboard/settings/promo-codes', 'customers.loyalty': '/dashboard/settings/loyalty' }
   assert.equal(entry(ctxOnly('owner', [])), undefined, 'no pricing feature → no entry')
   // Each feature alone shows the entry, linked to its own page, and unlocks only that page.
   for (const [key, href] of Object.entries(PRICING)) {
@@ -201,12 +201,33 @@ assert.equal(breadcrumbsFor('/dashboard/reports/pnl').at(-1)?.href, undefined)
     assert.equal(resolveActiveItem(href, visibleNavGroups(only).flatMap((g) => g.items))?.label, 'Pricing & Offers')
   }
   // Any combination: the strip lists exactly the ones included, in order.
-  assert.deepEqual(tabsOf(ctxOnly('owner', ['pricing.loyalty', 'pricing.tax_rates'])), ['Tax rates', 'Loyalty'])
+  assert.deepEqual(tabsOf(ctxOnly('owner', ['customers.loyalty', 'pricing.tax_rates'])), ['Tax rates', 'Loyalty'])
   assert.deepEqual(tabsOf(ctxOnly('manager', Object.keys(PRICING))), ['Tax rates', 'Happy hours', 'Promo codes', 'Loyalty'])
   assert.equal(entry(ctxOnly('owner', ['pricing.happy_hours', 'pricing.promo_codes']))?.href, '/dashboard/settings/happy-hours')
   // The weekday/weekend feature is not a sidebar page and does not light the entry.
   assert.equal(entry(ctxOnly('owner', ['pricing.weekday_weekend'])), undefined)
   console.log('tenant-nav: pricing features gated independently')
+}
+
+// ── Customer Management: every combination of the three features ──────────
+{
+  const customersHref = '/dashboard/customers'
+  const loyaltyHref = '/dashboard/settings/loyalty'
+  const all = ['customers.basic_list', 'customers.crm', 'customers.loyalty']
+  for (let mask = 0; mask < 8; mask++) {
+    const chosen = all.filter((_, i) => mask & (1 << i))
+    for (const role of ['owner', 'manager'] as NavContext['role'][]) {
+      const h = hrefs(ctxOnly(role, chosen))
+      const name = `${role}: ${chosen.join('+') || 'none'}`
+      // The directory entry follows the list feature alone — CRM or Loyalty never add it.
+      assert.equal(h.includes(customersHref), chosen.includes('customers.basic_list'), `${name}: customers entry`)
+      // The loyalty settings page follows the loyalty feature alone.
+      assert.equal(h.includes(loyaltyHref), chosen.includes('customers.loyalty'), `${name}: loyalty entry`)
+    }
+  }
+  // Customers is for staff roles only, whatever the plan grants.
+  assert.ok(!hrefs(ctxOnly('kitchen' as NavContext['role'], all)).includes(customersHref))
+  console.log('tenant-nav: customer management gated independently')
 }
 
 console.log('tenant-nav: all assertions passed')

@@ -139,7 +139,7 @@ import { WEEKDAY_WEEKEND_KEY } from '../lib/platform/features/registry'
   assert.equal(WEEKDAY_WEEKEND_KEY, 'pricing.weekday_weekend')
   assert.ok(f && f.group === 'pricing' && f.inPage, 'listed under Pricing, as an in-page capability')
   assert.deepEqual(requiredKeys(WEEKDAY_WEEKEND_KEY), [], 'independent of every other feature')
-  for (const k of ['pricing.tax_rates', 'pricing.happy_hours', 'pricing.promo_codes', 'pricing.loyalty']) {
+  for (const k of ['pricing.tax_rates', 'pricing.happy_hours', 'pricing.promo_codes']) {
     assert.ok(featuresInGroup('pricing').some((x) => x.key === k), `${k} is in the Pricing group`)
     assert.deepEqual(requiredKeys(k), [], `${k} is independent`)
   }
@@ -151,6 +151,41 @@ import { WEEKDAY_WEEKEND_KEY } from '../lib/platform/features/registry'
   assert.ok(!grantedModules(eff(plan('p-x', 1, {})).entitlements).has(WEEKDAY_WEEKEND_KEY))
   assert.ok(grantedModules(eff(without, [], [withIt]).entitlements).has(WEEKDAY_WEEKEND_KEY), 'a higher tier inherits it')
   console.log('weekday/weekend pricing is a standalone feature')
+}
+
+// ── customers: three independent features, any combination ────────────────
+import { CUSTOMER_FEATURES } from '../lib/customers/features'
+{
+  const { basicList, crm, loyalty } = CUSTOMER_FEATURES
+  assert.deepEqual([basicList, crm, loyalty], ['customers.basic_list', 'customers.crm', 'customers.loyalty'])
+  assert.deepEqual(featuresInGroup('customers').map((f) => f.key), [basicList, crm, loyalty])
+  assert.ok(!getFeature('module.customers') && RETIRED_FEATURE_KEYS.has('module.customers'), 'the single switch is retired')
+  assert.ok(!getFeature('pricing.loyalty') && RETIRED_FEATURE_KEYS.has('pricing.loyalty'), 'loyalty has one key, not two')
+
+  // The ONE dependency, stated in the registry: a profile is reached through the list.
+  assert.deepEqual(requiredKeys(crm), [basicList])
+  assert.deepEqual(requiredKeys(basicList), [])
+  assert.deepEqual(requiredKeys(loyalty), [], 'loyalty works without the list or CRM')
+
+  // All eight combinations, through the real resolver and dependency check.
+  const all = [basicList, crm, loyalty]
+  for (let mask = 0; mask < 8; mask++) {
+    const chosen = all.filter((_, i) => mask & (1 << i))
+    const p = plan('p-c', 1, Object.fromEntries(chosen.map((k) => [k, true])))
+    const granted = grantedModules(eff(p, [], [p]).entitlements)
+    const got = all.filter((k) => granted.has(k))
+    // Nothing is ever granted implicitly: exactly what was chosen is effective.
+    assert.deepEqual(got, chosen, `combination ${chosen.join('+') || 'none'} grants exactly itself`)
+    const problems = unmetDependencies(granted).map((x) => x.key)
+    // Only "CRM without the list" is an invalid combination.
+    assert.deepEqual(problems, chosen.includes(crm) && !chosen.includes(basicList) ? [crm] : [], `dependencies for ${chosen.join('+') || 'none'}`)
+  }
+  // Inheritance never turns one on from another.
+  const lower = plan('p-l', 1, { [basicList]: true })
+  const upper = plan('p-u', 2, { [loyalty]: true })
+  const g = grantedModules(eff(upper, [], [lower, upper]).entitlements)
+  assert.ok(g.has(basicList) && g.has(loyalty) && !g.has(crm))
+  console.log('customer management features are independent')
 }
 
 // ── reports: one independent feature per report page ────────────────────────

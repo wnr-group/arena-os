@@ -4,6 +4,7 @@ import { portalTenant } from '@/lib/portal/tenant'
 import { LedgerList } from '@/components/portal/LedgerList'
 import { TierCard } from '@/components/portal/TierCard'
 import { formatMoney } from '@/lib/format'
+import { hasPublicEntitlement } from '@/lib/platform/entitlement-guard'
 
 /**
  * Wallet & rewards — read-only.
@@ -19,6 +20,8 @@ import { formatMoney } from '@/lib/format'
  */
 export default async function PortalWalletPage() {
   const [tenant, data] = await Promise.all([portalTenant(), getPortalWallet()])
+  // Loyalty is a plan feature (customers.loyalty): without it the venue has no points programme to show.
+  const loyaltyOn = await hasPublicEntitlement(tenant.id, 'customers.loyalty')
 
   return (
     <div className="space-y-6">
@@ -29,20 +32,20 @@ export default async function PortalWalletPage() {
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className={loyaltyOn ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
         <BalanceCard
           icon={<Wallet size={18} />}
           label="Wallet balance"
           value={formatMoney(data.walletBalance, tenant.currency)}
         />
-        <BalanceCard
+        {loyaltyOn && <BalanceCard
           icon={<Sparkles size={18} />}
           label="Loyalty points"
           value={`${data.loyaltyPoints} ${data.loyaltyPoints === 1 ? 'point' : 'points'}`}
-        />
+        />}
       </div>
 
-      <TierCard standing={data.tier} />
+      {loyaltyOn && <TierCard standing={data.tier} />}
 
       <LedgerList
         title="Wallet activity"
@@ -53,14 +56,14 @@ export default async function PortalWalletPage() {
         kind="money"
       />
 
-      <LedgerList
+      {loyaltyOn && <LedgerList
         title="Loyalty activity"
         entries={data.loyalty}
         emptyMessage="No loyalty activity yet."
         timeZone={tenant.timezone}
         currency={tenant.currency}
         kind="points"
-      />
+      />}
 
       <p className="text-xs text-muted-foreground">
         Balances are worked out from your full history at this venue and always match what the

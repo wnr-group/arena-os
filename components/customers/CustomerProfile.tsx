@@ -65,7 +65,7 @@ export function CustomerProfile({
   memberships: MembershipRow[];
   membershipPlans: PlanOption[];
 }) {
-  const { customer: c, stats } = data;
+  const { customer: c, stats, access } = data;
   const day = (d: Date) => prettyDate(todayInZone(timeZone, d), timeZone);
   // Notes need the time of day too — several can land on one date. Formatting
   // here (not in the client component) keeps the tenant timezone server-side,
@@ -108,12 +108,14 @@ export function CustomerProfile({
               <Mail size={14} aria-hidden /> {c.email || "No email"}
             </span>
           </p>
-          <CustomerTags customerId={c.id} tags={c.tags} canManage={canManage} />
+          {access.crm && <CustomerTags customerId={c.id} tags={c.tags} canManage={canManage} />}
         </div>
       </div>
 
       {/* ── summary cards ──────────────────────────────────────────────── */}
+      {(access.crm || access.loyalty) && (
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {access.crm && (<>
         <Stat
           icon={CalendarDays}
           label="Total bookings"
@@ -129,17 +131,22 @@ export function CustomerProfile({
           label="Wallet balance"
           value={formatMoney(stats.walletBalance, currency)}
         />
+        </>)}
+        {access.loyalty && (
         <Stat
           icon={Coins}
           label="Loyalty points"
           value={String(stats.loyaltyPoints)}
         />
+        )}
       </div>
+      )}
 
       {/* ── main + sidebar ───────────────────────────────────────────── */}
       <div className="mt-2 grid gap-x-6 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
           {/* ── booking history ────────────────────────────────────────────── */}
+          {access.crm && (<>
           <Section title="Booking history">
             {data.bookings.length === 0 ? (
               <Empty>
@@ -231,9 +238,11 @@ export function CustomerProfile({
               }))}
             />
           </Section>
+          </>)}
         </div>
 
         <aside className="min-w-0">
+          {access.crm && (<>
           <Section title="Details">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-4 rounded-xl border bg-card p-4 text-sm">
               <Field label="Phone" value={c.phone} />
@@ -294,6 +303,8 @@ export function CustomerProfile({
               </ul>
             )}
           </Section>
+          </>)}
+          {access.loyalty && (
           <Section title="Loyalty">
             <LedgerTotal
               label="Current points"
@@ -330,6 +341,7 @@ export function CustomerProfile({
               </ul>
             )}
           </Section>
+          )}
         </aside>
       </div>
 

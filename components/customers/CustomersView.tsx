@@ -28,6 +28,7 @@ export function CustomersView({
   pageCount,
   pageSize,
   query,
+  showTags,
   highlightId,
 }: {
   rows: CustomerRow[]
@@ -37,6 +38,8 @@ export function CustomersView({
   pageCount: number
   pageSize: number
   query: string
+  /** Plan feature: tags are part of Full CRM. */
+  showTags: boolean
   highlightId: string | null
 }) {
   const router = useRouter()
@@ -163,7 +166,7 @@ export function CustomersView({
                   <th className="px-4 py-2.5 font-medium">Phone</th>
                   <th className="px-4 py-2.5 font-medium">Email</th>
                   <th className="px-4 py-2.5 font-medium">Membership</th>
-                  <th className="px-4 py-2.5 font-medium">Tags</th>
+                  {showTags && <th className="px-4 py-2.5 font-medium">Tags</th>}
                   <th className="px-4 py-2.5 text-right font-medium">Added</th>
                 </tr>
               </thead>

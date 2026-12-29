@@ -115,7 +115,7 @@ export type LoyaltySettingsInput = {
 export async function updateLoyaltySettings(input: LoyaltySettingsInput): Promise<Result> {
   try {
     const ctx = await requireManager()
-      await requireEntitlement(ctx, 'pricing.loyalty')
+      await requireEntitlement(ctx, 'customers.loyalty')
     const v = loyaltySettingsInput.parse(input)
 
     await withUser(ctx.user.id, async (tx) => {

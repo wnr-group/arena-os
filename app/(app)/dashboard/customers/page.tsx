@@ -49,6 +49,7 @@ async function CustomersList({ search }: { search: Search }) {
       pageCount={result.pageCount}
       pageSize={PAGE_SIZE}
       query={q}
+      showTags={result.showTags}
       highlightId={search.highlight ?? null}
     />
   )

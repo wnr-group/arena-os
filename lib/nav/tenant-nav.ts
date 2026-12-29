@@ -127,7 +127,7 @@ const NON_RESTAURANT: string[] = industriesWhere((c) => c.nav.walkinSessions)
 
 export const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard', label: 'Overview', icon: Gauge, group: 'dashboard' },
-  { href: '/dashboard/customers', label: 'Customers', icon: Contact, group: 'dashboard', can: canViewCustomers, module: 'module.customers' },
+  { href: '/dashboard/customers', label: 'Customers', icon: Contact, group: 'dashboard', can: canViewCustomers, module: 'customers.basic_list' },
   { href: '/dashboard/reports', label: 'Reports', icon: BarChart3, group: 'dashboard', can: isManager, section: 'reports', match: ['/dashboard/reports'] },
   { href: '/dashboard/expenses', label: 'Expenses', icon: Wallet, group: 'dashboard', can: isManager, module: 'module.expenses' },
   { href: '/dashboard/income', label: 'Other Income', icon: PiggyBank, group: 'dashboard', can: isManager, module: 'module.other_income' },
@@ -319,7 +319,7 @@ export const SECTION_TABS: { id: string; label: string; tabs: SectionTab[] }[] =
       { href: '/dashboard/settings/tax-rates', label: 'Tax rates', module: 'pricing.tax_rates' },
       { href: '/dashboard/settings/happy-hours', label: 'Happy hours', module: 'pricing.happy_hours' },
       { href: '/dashboard/settings/promo-codes', label: 'Promo codes', module: 'pricing.promo_codes' },
-      { href: '/dashboard/settings/loyalty', label: 'Loyalty', module: 'pricing.loyalty' },
+      { href: '/dashboard/settings/loyalty', label: 'Loyalty', module: 'customers.loyalty' },
     ],
   },
   {

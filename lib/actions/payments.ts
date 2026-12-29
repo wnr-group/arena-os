@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { withUser } from '@/db'
 import { requireContext, AuthError } from '@/lib/auth/guard'
 import { canBill } from '@/lib/auth/roles'
+import { EntitlementError, requireEntitlement } from '@/lib/platform/entitlement-guard'
+import { CUSTOMER_FEATURES } from '@/lib/customers/features'
 import { and, eq } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type * as schema from '@/db/schema'
@@ -233,7 +235,7 @@ type WalletResult = {
 }
 
 function failWallet(e: unknown, op: string): WalletResult {
-  if (e instanceof AuthError || e instanceof WalletError || e instanceof PaymentError) {
+  if (e instanceof AuthError || e instanceof WalletError || e instanceof PaymentError || e instanceof EntitlementError) {
     return { error: e.message }
   }
   if (e instanceof BillingError) return { error: e.message }
@@ -259,6 +261,8 @@ export async function topUpCustomerWallet(
     if (!canBill(ctx.role)) {
       throw new AuthError('You do not have permission to take payments.')
     }
+    // The wallet lives on the CRM profile, so staff top-ups need that feature.
+    await requireEntitlement(ctx, CUSTOMER_FEATURES.crm)
     const v = topUpWalletInputSchema.parse(input)
 
     const result = await withUser(ctx.user.id, async (tx) => {

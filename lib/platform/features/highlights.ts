@@ -12,7 +12,9 @@ import { FEATURES, type FeatureDef } from './registry'
 
 /** Words a sentence might use for a feature, besides its catalogue name. */
 const ALIASES: Record<string, string[]> = {
-  'module.customers': ['crm', 'customer list', 'customer profile'],
+  'customers.basic_list': ['customer list'],
+  'customers.crm': ['crm', 'customer profile', 'customer notes'],
+  'customers.loyalty': ['loyalty', 'reward points'],
   'reports.revenue_bookings': ['revenue', 'occupancy', 'peak hour'],
   'reports.food_memberships': ['food sales', 'membership sales'],
   'reports.restaurant': ['restaurant report', 'food cost'],
@@ -52,7 +54,6 @@ const ALIASES: Record<string, string[]> = {
   'pricing.tax_rates': ['tax rate'],
   'pricing.happy_hours': ['happy hour'],
   'pricing.promo_codes': ['promo'],
-  'pricing.loyalty': ['loyalty'],
   'module.working_hours': ['working hours', 'opening hours'],
   'module.memberships': ['membership', 'prepaid'],
   'module.events': ['event', 'tournament', 'league', 'bracket'],

@@ -70,10 +70,10 @@ export const KNOWN_ENTITLEMENT_KEYS = [
  * plan carries them; higher tiers inherit them, so only Starter lists them.
  */
 const ENTRY_SIDEBAR_MODULES = [
-  'module.customers', 'module.bookings', 'module.sessions', 'module.resources',
+  'customers.basic_list', 'customers.crm', 'customers.loyalty', 'module.bookings', 'module.sessions', 'module.resources',
   'module.checkin_scan', 'module.staff', 'module.attendance', 'module.roster', 'module.tasks',
   'module.performance', 'module.menu', 'module.kitchen', 'module.incoming_orders', 'module.take_order',
-  'module.void_requests', 'pricing.tax_rates', 'pricing.happy_hours', 'pricing.promo_codes', 'pricing.loyalty', 'module.working_hours', 'module.payments_setup',
+  'module.void_requests', 'pricing.tax_rates', 'pricing.happy_hours', 'pricing.promo_codes', 'module.working_hours', 'module.payments_setup',
   'module.website', 'module.messaging', 'module.memberships', 'module.google_reviews',
   // One feature per report, and Other income apart from Expenses (migration 0201).
   'reports.revenue_bookings', 'reports.food_memberships', 'reports.restaurant', 'reports.profit_loss',

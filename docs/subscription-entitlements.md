@@ -92,9 +92,25 @@ Enforcement, per report: the tab and sidebar entry are hidden (the Reports entry
 
 **Compatibility:** 0201 gives every plan (and the universal list) the matching new keys wherever it held `module.reports` (six reports), `module.events` (`reports.events`) or `module.expenses` (`module.other_income`), so nobody loses access. The legacy `module.reports` rows stay in place, unread (`RETIRED_FEATURE_KEYS`), so rolling the code back needs no data restore.
 
+### Customer Management (migration 0204)
+
+Three independent features under a **Customer Management** group (a heading only; it has no key): `customers.basic_list`, `customers.crm`, `customers.loyalty` (`lib/customers/features.ts` names them).
+
+| Feature | What it unlocks |
+| --- | --- |
+| `customers.basic_list` | The Customers sidebar entry and directory, name/phone search, quick-create, and a profile showing name and contact. |
+| `customers.crm` | The rest of the profile: details, booking history, visit and spending stats, wallet history and top-up, notes, tags (and the Tags column in the directory). |
+| `customers.loyalty` | The loyalty settings page, earning and redeeming points on bills, the Loyalty block on a profile, and the points shown in the customer portal. |
+
+**The one dependency:** `customers.crm` requires `customers.basic_list`, because a profile is reached through the directory. It is declared in the registry, so the plan editor adds the list visibly (with a notice) and the server rejects a plan that has CRM without it. Nothing else is implied: CRM never grants Loyalty, Loyalty never grants CRM, and Loyalty needs no other feature (billing and settings do not go through the list; only the per-customer points history is on the profile, which needs the list to be reached).
+
+**Enforcement:** the directory and profile readers refuse without `customers.basic_list` and return only the sections the plan includes (`access` on the profile data), so the UI cannot show what the server did not load. Create-customer needs the list; note, tag and wallet top-up actions need CRM; the loyalty settings action needs Loyalty. Billing earns and redeems through one function, `loadLoyaltyRule`, which switches the programme off for a plan without Loyalty (no earning, no redeeming, no redeem control at the till); a voided invoice still returns redeemed points. The portal hides points, tiers and loyalty history likewise.
+
+**Compatibility:** 0204 copies every `module.customers` grant (plans and universal list) onto all three keys, and every earlier loyalty grant (`pricing.loyalty`, `module.pricing_offers`) onto `customers.loyalty`. Nothing is read or written in customer, note, wallet or loyalty tables; balances and history are untouched and show again when a feature returns. The old rows stay, unread. `pricing.loyalty` (added in 0203) is retired in favour of `customers.loyalty`, so the loyalty settings have one switch.
+
 ### Pricing & Offers (migration 0203)
 
-Four independent features, each one tab of the Pricing & Offers section: `pricing.tax_rates`, `pricing.happy_hours`, `pricing.promo_codes`, `pricing.loyalty` (shown with Weekday / weekend pricing under the **Pricing** group in the plan editor). The sidebar entry appears while at least one is included and links to the first; the tab strip lists only the included ones; `/dashboard/settings/pricing` opens the first included page. Each page has its own segment gate and each write action its own `requireEntitlement`. Only configuration is gated: tax-rate lists still feed menu, resource and invoice forms, and existing happy hours, promo codes and loyalty settings keep applying at billing, exactly as before. 0203 copies the old `module.pricing_offers` grant (plans and universal list) onto all four keys, so nothing changes until a plan un-ticks one; the legacy rows stay, unread.
+Four independent features, each one tab of the Pricing & Offers section: `pricing.tax_rates`, `pricing.happy_hours`, `pricing.promo_codes` (Loyalty, the fourth tab, is `customers.loyalty` since 0204; shown with Weekday / weekend pricing under the **Pricing** group in the plan editor). The sidebar entry appears while at least one is included and links to the first; the tab strip lists only the included ones; `/dashboard/settings/pricing` opens the first included page. Each page has its own segment gate and each write action its own `requireEntitlement`. Only configuration is gated: tax-rate lists still feed menu, resource and invoice forms, and existing happy hours, promo codes and loyalty settings keep applying at billing, exactly as before. 0203 copies the old `module.pricing_offers` grant (plans and universal list) onto all four keys, so nothing changes until a plan un-ticks one; the legacy rows stay, unread.
 
 ### Weekday / weekend pricing (`pricing.weekday_weekend`, migration 0202)
 

@@ -57,7 +57,7 @@ export const FEATURE_MODULES: readonly FeatureModule[] = [
 /** Weekday / weekend pricing: the feature the weekend rate and weekend-day settings need. */
 export const WEEKDAY_WEEKEND_KEY = 'pricing.weekday_weekend'
 
-export type FeatureGroupId = 'reports' | 'pricing'
+export type FeatureGroupId = 'customers' | 'reports' | 'pricing'
 
 /**
  * A parent heading for related features. It is NOT an entitlement: it grants
@@ -66,6 +66,7 @@ export type FeatureGroupId = 'reports' | 'pricing'
  */
 export const FEATURE_GROUPS: readonly { id: FeatureGroupId; label: string; description: string }[] = [
   { id: 'pricing', label: 'Pricing', description: 'What the business can set up to price its bookings.' },
+  { id: 'customers', label: 'Customer Management', description: 'Each level is its own feature; include any combination (CRM needs the customer list).' },
   { id: 'reports', label: 'Reports', description: 'Each report is its own feature; include any combination.' },
 ]
 
@@ -95,7 +96,10 @@ export type FeatureDef = {
 
 export const FEATURES: readonly FeatureDef[] = [
   // ── Dashboard ─────────────────────────────────────────────────────────────
-  { key: 'module.customers', label: 'Customers', description: 'Customer list, profiles, notes and history.', module: 'dashboard' },
+  // Customer Management is three separate features (migration 0204).
+  { key: 'customers.basic_list', label: 'Customer list', shortLabel: 'Basic list', description: 'See and search customers, add one, and open a basic profile (name and contact).', module: 'dashboard', group: 'customers' },
+  { key: 'customers.crm', label: 'Customer CRM', shortLabel: 'Full CRM', description: 'Full profiles: details, booking and wallet history, spending, notes and tags.', module: 'dashboard', group: 'customers', requires: ['customers.basic_list'], inPage: true },
+  { key: 'customers.loyalty', label: 'Customer loyalty', shortLabel: 'Loyalty', description: 'The points programme: settings, earning and redeeming on bills, and each customer’s points history.', module: 'dashboard', group: 'customers' },
   { key: 'module.expenses', label: 'Expenses', description: 'Record expenses, track vendors and categories.', module: 'dashboard' },
   { key: 'module.other_income', label: 'Other income', description: 'Record income that is not a sale, such as rent received or interest.', module: 'dashboard' },
 
@@ -150,7 +154,6 @@ export const FEATURES: readonly FeatureDef[] = [
   { key: 'pricing.tax_rates', label: 'Tax rates', description: 'Set up the tax rates charged on bookings, food and add-ons.', module: 'configuration', group: 'pricing' },
   { key: 'pricing.happy_hours', label: 'Happy hours', description: 'Discount the hourly rate during chosen days and times.', module: 'configuration', group: 'pricing' },
   { key: 'pricing.promo_codes', label: 'Promo codes', description: 'Create discount codes customers can apply to a booking.', module: 'configuration', group: 'pricing' },
-  { key: 'pricing.loyalty', label: 'Loyalty', description: 'Let customers earn and redeem points on what they spend.', module: 'configuration', group: 'pricing' },
   { key: WEEKDAY_WEEKEND_KEY, label: 'Weekday / weekend pricing', shortLabel: 'Weekday / weekend pricing', description: 'Charge a different hourly rate on weekends, on the days the business chooses.', module: 'configuration', group: 'pricing', inPage: true },
   { key: 'module.working_hours', label: 'Working hours', description: 'Opening hours and holidays.', module: 'configuration' },
   { key: 'module.memberships', label: 'Memberships', description: 'Sell membership plans with benefits to regular customers.', module: 'configuration' },
@@ -193,7 +196,7 @@ export const LIMITS: readonly LimitDef[] = [
  * left in the database on purpose (see migration 0201) and must not surface as
  * "unknown feature" rows in billing or pricing.
  */
-export const RETIRED_FEATURE_KEYS: ReadonlySet<string> = new Set(['module.reports', 'module.pricing_offers'])
+export const RETIRED_FEATURE_KEYS: ReadonlySet<string> = new Set(['module.reports', 'module.pricing_offers', 'module.customers', 'pricing.loyalty'])
 
 /** Where a refused page sends the user: the "not in your plan" screen. */
 export const UPGRADE_PATH = '/dashboard/upgrade'
