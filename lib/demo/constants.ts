@@ -20,6 +20,15 @@ export function windowLabel(key: string): string {
 type Option = { key: string; label: string }
 
 export const SURVEY_VENUES: Option[] = [
+  { key: 'gaming_cafe', label: 'Gaming Cafe' },
+  { key: 'restaurant', label: 'Restaurant' },
+  { key: 'recording_studio', label: 'Recording Studio' },
+  { key: 'podcast_studio', label: 'Podcast Studio' },
+  { key: 'dance_studio', label: 'Dance Studio' },
+  { key: 'vr_centre', label: 'VR Centre' },
+]
+/** Options an earlier survey offered. Not shown any more, but bookings already saved with them keep reading properly. */
+const LEGACY_VENUES: Option[] = [
   { key: 'cafe', label: 'Café' },
   { key: 'salon', label: 'Salons' },
   { key: 'gaming', label: 'Gaming / Arcade' },
@@ -49,7 +58,7 @@ function labelOf(options: Option[], key: string | undefined | null): string | nu
   if (!key) return null
   return options.find((o) => o.key === key)?.label ?? key
 }
-export const venueLabel = (k: string) => labelOf(SURVEY_VENUES, k) ?? k
+export const venueLabel = (k: string) => labelOf(SURVEY_VENUES, k) ?? labelOf(LEGACY_VENUES, k) ?? k
 export const problemLabel = (k?: string | null) => labelOf(SURVEY_PROBLEMS, k)
 export const systemLabel = (k?: string | null) => labelOf(SURVEY_SYSTEMS, k)
 export const automateLabel = (k?: string | null) => labelOf(SURVEY_AUTOMATE, k)

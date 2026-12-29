@@ -89,10 +89,10 @@ async function main() {
       const r = await a.createDemoBooking({
         ...valid,
         interest: 'KDS module',
-        survey: { venueTypes: ['cafe', 'gaming', 'cafe'], problem: 'double_booking', currentSystem: 'generic_pos', automateFirst: 'kds_tabs', scale: '12 stations, 2 branches' },
+        survey: { venueTypes: ['restaurant', 'gaming_cafe', 'restaurant'], problem: 'double_booking', currentSystem: 'generic_pos', automateFirst: 'kds_tabs', scale: '12 stations, 2 branches' },
       })
       const b = await row(r.reference!)
-      assert.deepEqual(b.survey, { venueTypes: ['cafe', 'gaming'], problem: 'double_booking', currentSystem: 'generic_pos', automateFirst: 'kds_tabs', scale: '12 stations, 2 branches' })
+      assert.deepEqual(b.survey, { venueTypes: ['restaurant', 'gaming_cafe'], problem: 'double_booking', currentSystem: 'generic_pos', automateFirst: 'kds_tabs', scale: '12 stations, 2 branches' })
       assert.equal(b.interest, 'KDS module')
     })
 

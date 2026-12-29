@@ -77,7 +77,7 @@ async function main() {
     const day2 = addDays(today, 4)
 
     console.log('creation')
-    const full = await mkBooking(alice, { venueTypes: ['gaming', 'cafe'], problem: 'billing_leaks', currentSystem: 'paper', automateFirst: 'timers_billing', scale: '12 PS5 bays' })
+    const full = await mkBooking(alice, { venueTypes: ['gaming_cafe', 'restaurant'], problem: 'billing_leaks', currentSystem: 'paper', automateFirst: 'timers_billing', scale: '12 PS5 bays' })
     const skipped = await mkBooking(alice, null)
     const partial = await mkBooking(bob, { problem: 'upi_advances' })
     await check('reference is DEMO-XXXXXX and unique', () => {
@@ -96,7 +96,7 @@ async function main() {
     })
     await check('a full survey is stored as structured data', async () => {
       const [b] = await ownerDb.select().from(demoBookings).where(eq(demoBookings.id, full.id))
-      assert.deepEqual(b.survey?.venueTypes, ['gaming', 'cafe'])
+      assert.deepEqual(b.survey?.venueTypes, ['gaming_cafe', 'restaurant'])
       assert.equal(b.survey?.scale, '12 PS5 bays')
     })
     await check('creation is recorded in the history', async () => {
