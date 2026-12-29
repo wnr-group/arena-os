@@ -211,7 +211,14 @@ export function PlanEditor({
     })
   }
 
-  const setMany = (features: FeatureDef[], on: boolean) =>
+  const setMany = (features: FeatureDef[], on: boolean) => {
+    if (on) {
+      // Say so when a selection brings in features it needs (a widget's report), as a single toggle does.
+      const wanted = new Set(features.map((f) => f.key))
+      const pulled = new Set<string>()
+      for (const f of features) for (const r of requiredKeys(f.key)) if (!isEffectiveHere(r) && !selected.has(r) && !wanted.has(r)) pulled.add(r)
+      if (pulled.size > 0) toast.info(`Also added ${[...pulled].map(featureLabel).join(', ')}, which the selection needs.`)
+    }
     setSelected((cur) => {
       const next = new Set(cur)
       for (const f of features) {
@@ -230,6 +237,7 @@ export function PlanEditor({
       }
       return next
     })
+  }
 
   // ── what saving would take away from businesses that are live today ───────
   const impact = () => {

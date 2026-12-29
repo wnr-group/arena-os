@@ -77,6 +77,29 @@ export const MONEY_KPI_KEYS = ['dashboard.kpi_revenue', 'dashboard.kpi_bookings'
 /** The operational strip: drawn only when no revenue figure is, as before. */
 export const TODAY_KPI_KEY = 'dashboard.kpi_today'
 
+// ── presets ──────────────────────────────────────────────────────────────────
+
+export type OverviewPreset = { id: string; label: string; description: string; keys: readonly OverviewWidgetKey[] }
+
+const BASIC = ['dashboard.kpi_today', 'dashboard.attention', 'dashboard.right_now'] as const
+const BUSINESS = [...BASIC, 'dashboard.kpi_revenue', 'dashboard.kpi_bookings', 'dashboard.kpi_occupancy', 'dashboard.trend', 'dashboard.team_today'] as const
+const ADVANCED = [...BUSINESS, 'dashboard.revenue_split', 'dashboard.peak_hours', 'dashboard.top_resources'] as const
+
+/**
+ * Starting points for the plan editor, nothing more. Applying one just ticks
+ * those widgets; the plan stores the widgets, never "which preset", so an admin
+ * can change any of them afterwards and nothing here can drift out of step with
+ * what the plan actually grants. Each is a superset of the one before, which is
+ * what lets tiered plans inherit them; a plan that needs a different mix simply
+ * ticks it (or sits off the ladder).
+ */
+export const OVERVIEW_PRESETS: readonly OverviewPreset[] = [
+  { id: 'basic', label: 'Basic', description: 'Today at a glance: bookings today, live now, what needs attention, and what is happening right now.', keys: BASIC },
+  { id: 'business', label: 'Business', description: 'Basic plus revenue, bookings and occupancy with a revenue trend, and who is on shift.', keys: BUSINESS },
+  { id: 'advanced', label: 'Advanced', description: 'Business plus revenue by source, peak hours and the most used resources.', keys: ADVANCED },
+  { id: 'executive', label: 'Executive', description: 'Everything, including month-to-date profit.', keys: OVERVIEW_WIDGETS.map((w) => w.key) },
+]
+
 // ── layout ───────────────────────────────────────────────────────────────────
 
 export type LayoutCell = {
@@ -120,10 +143,10 @@ export type PlanInput = {
   manager: boolean
 }
 
-/** Available = its own feature, the features it requires, and the role. */
+/** Available = its own plan feature, the features it requires, and the role. */
 export function isWidgetAvailable(w: OverviewWidget, { has, manager }: PlanInput): boolean {
   if (w.managerOnly && !manager) return false
-  return (w.requires ?? []).every(has)
+  return has(w.key) && (w.requires ?? []).every(has)
 }
 
 /** What the Overview shows for this plan and role, and what it needs loaded for that. */

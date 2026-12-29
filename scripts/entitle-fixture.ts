@@ -1,3 +1,4 @@
+import { OVERVIEW_WIDGET_KEYS } from '../lib/dashboard/widgets'
 /**
  * Test support (M16 #2): put a fixture tenant on a plan that enables everything.
  *
@@ -51,6 +52,7 @@ export async function entitleTenant(db: Queryable, tenantId: string): Promise<vo
     ['customers.basic_list', 'true'],
     ['customers.crm', 'true'],
     ['customers.loyalty', 'true'],
+    ...OVERVIEW_WIDGET_KEYS.map((k): [string, string] => [k, 'true']),
     ['module.events', 'true'],
     ['module.kitchen_display', 'true'],
     ['module.printing', 'true'],

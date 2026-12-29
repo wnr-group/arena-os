@@ -23,6 +23,8 @@
  * and upgrade) and My Payslips (an employee's own record).
  */
 
+import { OVERVIEW_PRESETS, OVERVIEW_WIDGETS } from '@/lib/dashboard/widgets'
+
 export type FeatureModuleId =
   | 'dashboard'
   | 'booking'
@@ -57,14 +59,21 @@ export const FEATURE_MODULES: readonly FeatureModule[] = [
 /** Weekday / weekend pricing: the feature the weekend rate and weekend-day settings need. */
 export const WEEKDAY_WEEKEND_KEY = 'pricing.weekday_weekend'
 
-export type FeatureGroupId = 'customers' | 'reports' | 'pricing'
+export type FeatureGroupId = 'overview' | 'customers' | 'reports' | 'pricing'
 
 /**
  * A parent heading for related features. It is NOT an entitlement: it grants
  * nothing and has no key, so there is no all-or-nothing switch to fall out of
  * step with its children. Add a feature to a group with `group: '<id>'`.
  */
-export const FEATURE_GROUPS: readonly { id: FeatureGroupId; label: string; description: string }[] = [
+export const FEATURE_GROUPS: readonly {
+  id: FeatureGroupId
+  label: string
+  description: string
+  /** Ready-made selections for the editor. Starting points only: they store nothing. */
+  presets?: readonly { id: string; label: string; description: string; keys: readonly string[] }[]
+}[] = [
+  { id: 'overview', label: 'Dashboard overview', description: 'Each widget is its own feature. Pick a preset as a starting point, then add or remove any widget.', presets: OVERVIEW_PRESETS },
   { id: 'pricing', label: 'Pricing', description: 'What the business can set up to price its bookings.' },
   { id: 'customers', label: 'Customer Management', description: 'Each level is its own feature; include any combination (CRM needs the customer list).' },
   { id: 'reports', label: 'Reports', description: 'Each report is its own feature; include any combination.' },
@@ -95,6 +104,20 @@ export type FeatureDef = {
 }
 
 export const FEATURES: readonly FeatureDef[] = [
+  // ── Dashboard overview: one feature per widget, derived from the widget catalogue ──
+  ...OVERVIEW_WIDGETS.map(
+    (w): FeatureDef => ({
+      key: w.key,
+      label: w.label,
+      description: w.description,
+      module: 'dashboard',
+      group: 'overview',
+      // The reports whose figures the widget shows: enforced by the editor and the server.
+      ...('requires' in w ? { requires: [...w.requires] } : {}),
+      inPage: true,
+    }),
+  ),
+
   // ── Dashboard ─────────────────────────────────────────────────────────────
   // Customer Management is three separate features (migration 0204).
   { key: 'customers.basic_list', label: 'Customer list', shortLabel: 'Basic list', description: 'See and search customers, add one, and open a basic profile (name and contact).', module: 'dashboard', group: 'customers' },

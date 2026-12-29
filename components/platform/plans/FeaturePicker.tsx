@@ -206,6 +206,9 @@ export function FeaturePicker({
                               </button>
                             )}
                           </div>
+                          {group.presets && group.presets.length > 0 && (
+                            <PresetBar group={group} rowState={rowState} onSetMany={onSetMany} />
+                          )}
                           <ul className="divide-y border-l-4 border-l-primary/20">
                             {kids.map(({ f, s }) => (
                               <li key={f.key}>
@@ -261,5 +264,59 @@ function FeatureRow({ f, s, onToggle, child }: { f: FeatureDef; s: RowState; onT
         <span className="mt-0.5 block text-xs text-muted-foreground">{f.description}</span>
       </span>
     </label>
+  )
+}
+
+/**
+ * Ready-made selections for a group. A preset is only a shortcut: it ticks the
+ * widgets it lists and unticks the rest of the group, then everything stays
+ * individually editable. Nothing records which preset was used; the button that
+ * matches the CURRENT selection is simply highlighted, and none is when the plan
+ * has been customised. Rows locked by inheritance or the universal list cannot be
+ * unticked here, so they remain whatever a preset does.
+ */
+function PresetBar({
+  group,
+  rowState,
+  onSetMany,
+}: {
+  group: (typeof FEATURE_GROUPS)[number]
+  rowState: (f: FeatureDef) => RowState
+  onSetMany: (features: FeatureDef[], on: boolean) => void
+}) {
+  // The whole group, not just what a search currently shows.
+  const all = FEATURES.filter((f) => f.group === group.id).map((f) => ({ f, s: rowState(f) }))
+  const checked = new Set(all.filter((x) => x.s.checked).map((x) => x.f.key))
+  const apply = (keys: readonly string[]) => {
+    const want = new Set(keys)
+    const editable = all.filter((x) => !x.s.locked)
+    // Off first, then on: turning a widget off takes anything that depended on it, and
+    // turning one on brings the reports it needs.
+    onSetMany(editable.filter((x) => !want.has(x.f.key) && x.s.checked).map((x) => x.f), false)
+    onSetMany(editable.filter((x) => want.has(x.f.key)).map((x) => x.f), true)
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t bg-muted/20 px-4 py-2" role="group" aria-label={`${group.label} presets`}>
+      <span className="text-xs font-medium text-muted-foreground">Start from</span>
+      {group.presets!.map((preset) => {
+        const active = preset.keys.length === checked.size && preset.keys.every((k) => checked.has(k))
+        return (
+          <button
+            key={preset.id}
+            type="button"
+            title={preset.description}
+            aria-pressed={active}
+            onClick={() => apply(preset.keys)}
+            className={cn(
+              'rounded-full border px-3 py-1 text-xs font-semibold transition-colors',
+              active ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-foreground hover:bg-muted',
+            )}
+          >
+            {preset.label}
+          </button>
+        )
+      })}
+      <span className="text-xs text-muted-foreground">{group.presets!.some((p) => p.keys.length === checked.size && p.keys.every((k) => checked.has(k))) ? '' : 'Custom selection'}</span>
+    </div>
   )
 }

@@ -30,6 +30,8 @@
  * and the admin UI are exercised against a false-valued module from day one.
  */
 
+import { OVERVIEW_WIDGET_KEYS } from '../../dashboard/widgets'
+
 /** number → a limit · null → unlimited · boolean → a module switch. */
 export type EntitlementSeedValue = number | boolean | null
 
@@ -80,6 +82,8 @@ const ENTRY_SIDEBAR_MODULES = [
   'reports.employees', 'reports.payroll_cost',
   // Weekday / weekend pricing (migration 0202): on wherever it was available before.
   'pricing.weekday_weekend',
+  // Every dashboard widget (migration 0205).
+  ...OVERVIEW_WIDGET_KEYS,
 ] as const
 
 export const DEFAULT_PLANS: readonly PlanSeed[] = [

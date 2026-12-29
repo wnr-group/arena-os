@@ -92,6 +92,16 @@ Enforcement, per report: the tab and sidebar entry are hidden (the Reports entry
 
 **Compatibility:** 0201 gives every plan (and the universal list) the matching new keys wherever it held `module.reports` (six reports), `module.events` (`reports.events`) or `module.expenses` (`module.other_income`), so nobody loses access. The legacy `module.reports` rows stay in place, unread (`RETIRED_FEATURE_KEYS`), so rolling the code back needs no data restore.
 
+### Dashboard Overview widgets (migration 0205)
+
+The Overview is one implementation driven by data. `lib/dashboard/widgets.ts` lists the 12 widgets (key, label, role, the reports it reads, the data it needs) and the row layout; `planOverview()` turns a plan and a role into what to draw; `lib/dashboard/plan.ts` supplies the plan from the entitlement system; the page renders that and loads only the data the visible widgets declare (`money.current`, `money.previous`, `money.month`, `ops.*`). The registry derives its `dashboard.*` features from the same list, so there is no second copy of the labels or dependencies.
+
+A widget shows when: its own feature is on, the features it `requires` are on (the revenue widgets need `reports.revenue_bookings`, Net this month needs `reports.profit_loss` — enforced by the plan editor, the server and again at render), and the role allows it (money, trend and Team today are owner/manager only). Hidden widgets leave no hole: empty cells collapse and the rest widen, and the key-figure strip is as wide as the cards it has. "Today at a glance" stands in for the revenue cards when none show, as the page always did.
+
+**Presets** (Basic ⊂ Business ⊂ Advanced ⊂ Executive) are buttons in the plan editor that tick a set of widgets; nothing records which was used. Admins can change any widget afterwards, the matching preset is highlighted only while the selection equals it, and "Custom selection" shows otherwise. Business and above add the reports their widgets need, with a notice. Basic = Today at a glance, Needs attention, Right now. Business adds the revenue, bookings and occupancy cards, Revenue trend and Team today. Advanced adds Revenue by source, Peak hours and Most used resources. Executive adds Net this month (everything).
+
+**Compatibility:** 0205 grants revenue widgets wherever a plan already holds `reports.revenue_bookings`, Net this month wherever it holds `reports.profit_loss`, and the operational widgets to the entry tier and off-ladder plans, so every business sees the dashboard it sees today. Presets only nest because modules only add up the tiers; a plan wanting an unrelated mix ticks it directly or sits off the ladder.
+
 ### Customer Management (migration 0204)
 
 Three independent features under a **Customer Management** group (a heading only; it has no key): `customers.basic_list`, `customers.crm`, `customers.loyalty` (`lib/customers/features.ts` names them).
