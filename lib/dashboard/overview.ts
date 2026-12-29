@@ -7,7 +7,6 @@ import { isManager } from '@/lib/auth/roles'
 import { addDays, todayInZone, zonedTimeToUtc } from '@/lib/booking/time'
 import { loadRevenueDashboard } from '@/lib/reports/revenue'
 import { loadPnlReport } from '@/lib/reports/pnl'
-import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 
 /**
  * The Overview page's data (first version).
@@ -32,32 +31,48 @@ export type Period = (typeof PERIODS)[number]
 
 export type TrendPoint = { day: string; net: number; bookings: number }
 
-export type MoneyKpis = {
-  period: Period
+/** The headline period: revenue, bookings, occupancy and what they are made of. */
+export type CurrentMoney = {
   /** Whole-period, oldest first. */
   days: TrendPoint[]
-  /** Same length, the period immediately before — for the dashed comparison line. */
-  prevDays: TrendPoint[]
   today: number
   yesterday: number
   total: number
-  prevTotal: number
   bookings: number
-  prevBookings: number
   /** Whole-period occupancy; null when nothing was bookable. */
   occupancyPercent: number | null
-  prevOccupancyPercent: number | null
   /** Net revenue of the period split by what it was for. */
   split: { booking: number; food: number; membership: number; serviceCharge: number }
   /** 24 entries, hour 0–23, bookings starting that hour. */
   peakHours: { hour: number; bookings: number }[]
   topResources: { name: string; type: string; hours: number; bookings: number }[]
-  /**
-   * Month-to-date P&L line, after expenses, other income and payroll. Null when
-   * the plan does not include the Profit & loss report.
-   */
-  month: { net: number; revenue: number; expenses: number; otherIncome: number } | null
 }
+
+/** The period immediately before, for the dashed line and the "vs previous" deltas. */
+export type PreviousMoney = {
+  /** Same length as the current period. */
+  prevDays: TrendPoint[]
+  prevTotal: number
+  prevBookings: number
+  prevOccupancyPercent: number | null
+}
+
+/** Month-to-date P&L line, after expenses, other income and payroll. */
+export type MonthMoney = { net: number; revenue: number; expenses: number; otherIncome: number }
+
+/**
+ * The money half of the Overview, in the parts widgets ask for separately. A part
+ * nobody asked for is null AND was never queried.
+ */
+export type MoneyData = {
+  period: Period
+  current: CurrentMoney | null
+  previous: PreviousMoney | null
+  month: MonthMoney | null
+}
+
+/** Which money parts to load. */
+export type MoneyNeeds = { current: boolean; previous: boolean; month: boolean }
 
 export type LiveRow = {
   id: string
@@ -96,29 +111,28 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 const MONEY_KPI_CACHE_SECONDS = 60
 
 /**
- * The money half, cached briefly. Building it runs five report queries (revenue
- * and bookings for this period and the one before, plus the month's P&L), and
- * every manager load, tab switch and refresh would repeat them for the same
- * answer. Keyed by tenant + user + period + the tenant's local day, so one
- * person's (RLS-scoped) figures can never answer for another and the "today"
- * column rolls over at local midnight. Figures can be up to a minute old.
+ * The money half, cached briefly. Building it runs up to five report queries
+ * (revenue and bookings for this period and the one before, plus the month's
+ * P&L), and every manager load, tab switch and refresh would repeat them for the
+ * same answer. Keyed by tenant + user + period + which parts were asked for + the
+ * tenant's local day, so one person's (RLS-scoped) figures can never answer for
+ * another, a lean plan never reuses a fuller plan's entry, and the "today" column
+ * rolls over at local midnight. Figures can be up to a minute old.
+ *
+ * Which parts to load comes from planOverview() (lib/dashboard/widgets.ts), which
+ * already applied the plan: this reads the report data and does not decide access.
  */
-export async function getMoneyKpis(ctx: ActiveContext, period: Period = 7): Promise<MoneyKpis | null> {
+export async function getMoneyData(ctx: ActiveContext, period: Period, needs: MoneyNeeds): Promise<MoneyData | null> {
   if (!isManager(ctx.role)) return null
-  // The Overview shows figures from two reports, so it needs the same plan
-  // features those reports do: no revenue report, no money section at all.
-  const [revenueOk, pnlOk] = await Promise.all([
-    hasEntitlement(ctx, 'reports.revenue_bookings'),
-    hasEntitlement(ctx, 'reports.profit_loss'),
-  ])
-  if (!revenueOk) return null
+  if (!needs.current && !needs.previous && !needs.month) return null
   const today = todayInZone(ctx.tenant.timezone)
-  return unstable_cache(() => computeMoneyKpis(ctx, period, pnlOk), ['dashboard-money-kpis', ctx.tenant.id, ctx.user.id, String(period), String(pnlOk), today], {
+  const parts = [needs.current, needs.previous, needs.month].map((n) => (n ? '1' : '0')).join('')
+  return unstable_cache(() => computeMoneyData(ctx, period, needs), ['dashboard-money', ctx.tenant.id, ctx.user.id, String(period), parts, today], {
     revalidate: MONEY_KPI_CACHE_SECONDS,
   })()
 }
 
-async function computeMoneyKpis(ctx: ActiveContext, period: Period, withPnl: boolean): Promise<MoneyKpis> {
+async function computeMoneyData(ctx: ActiveContext, period: Period, needs: MoneyNeeds): Promise<MoneyData> {
   const tz = ctx.tenant.timezone
   const today = todayInZone(tz)
   const start = addDays(today, -(period - 1))
@@ -126,48 +140,57 @@ async function computeMoneyKpis(ctx: ActiveContext, period: Period, withPnl: boo
   const prevStart = addDays(prevEnd, -(period - 1))
   const monthStart = `${today.slice(0, 7)}-01`
 
+  const pt = (d: { day: string; net: number; bookings: number }): TrendPoint => ({ day: d.day, net: d.net, bookings: d.bookings })
+
   // Sequential on purpose — each reader opens its own transaction on the small
   // shared pool (see getRevenueDashboard).
-  const cur = await loadRevenueDashboard(ctx, { range: { start, end: today } })
-  const prev = await loadRevenueDashboard(ctx, { range: { start: prevStart, end: prevEnd } })
-  const pnl = withPnl ? await loadPnlReport(ctx, { start: monthStart, end: today }) : null
-
-  const pt = (d: { day: string; net: number; bookings: number }): TrendPoint => ({ day: d.day, net: d.net, bookings: d.bookings })
-  const days = cur.days.map(pt)
-  const hours = new Map(cur.bookings.peakHours.map((h) => [h.hour, h.bookings]))
-  const t = cur.revenueTotals
-  return {
-    period,
-    days,
-    prevDays: prev.days.map(pt),
-    today: days[days.length - 1]?.net ?? 0,
-    yesterday: days[days.length - 2]?.net ?? 0,
-    total: round2(t.net),
-    prevTotal: round2(prev.revenueTotals.net),
-    bookings: cur.bookings.totals.bookings,
-    prevBookings: prev.bookings.totals.bookings,
-    occupancyPercent: cur.bookings.totals.occupancyPercent,
-    prevOccupancyPercent: prev.bookings.totals.occupancyPercent,
-    split: {
-      booking: round2(t.bookingRevenue),
-      food: round2(t.foodRevenue),
-      membership: round2(t.membershipRevenue),
-      serviceCharge: round2(t.serviceChargeRevenue),
-    },
-    peakHours: Array.from({ length: 24 }, (_, hour) => ({ hour, bookings: hours.get(hour) ?? 0 })),
-    topResources: cur.bookings.topResources.slice(0, 5).map((r) => ({
-      name: r.resourceName,
-      type: r.resourceTypeName,
-      hours: Math.round((r.minutes / 60) * 10) / 10,
-      bookings: r.bookings,
-    })),
-    month: pnl && {
-      net: pnl.netProfit,
-      revenue: pnl.revenue.net,
-      expenses: pnl.expenses.total,
-      otherIncome: pnl.otherIncome.total,
-    },
+  let current: CurrentMoney | null = null
+  if (needs.current) {
+    const cur = await loadRevenueDashboard(ctx, { range: { start, end: today } })
+    const days = cur.days.map(pt)
+    const hours = new Map(cur.bookings.peakHours.map((h) => [h.hour, h.bookings]))
+    const t = cur.revenueTotals
+    current = {
+      days,
+      today: days[days.length - 1]?.net ?? 0,
+      yesterday: days[days.length - 2]?.net ?? 0,
+      total: round2(t.net),
+      bookings: cur.bookings.totals.bookings,
+      occupancyPercent: cur.bookings.totals.occupancyPercent,
+      split: {
+        booking: round2(t.bookingRevenue),
+        food: round2(t.foodRevenue),
+        membership: round2(t.membershipRevenue),
+        serviceCharge: round2(t.serviceChargeRevenue),
+      },
+      peakHours: Array.from({ length: 24 }, (_, hour) => ({ hour, bookings: hours.get(hour) ?? 0 })),
+      topResources: cur.bookings.topResources.slice(0, 5).map((r) => ({
+        name: r.resourceName,
+        type: r.resourceTypeName,
+        hours: Math.round((r.minutes / 60) * 10) / 10,
+        bookings: r.bookings,
+      })),
+    }
   }
+
+  let previous: PreviousMoney | null = null
+  if (needs.previous) {
+    const prev = await loadRevenueDashboard(ctx, { range: { start: prevStart, end: prevEnd } })
+    previous = {
+      prevDays: prev.days.map(pt),
+      prevTotal: round2(prev.revenueTotals.net),
+      prevBookings: prev.bookings.totals.bookings,
+      prevOccupancyPercent: prev.bookings.totals.occupancyPercent,
+    }
+  }
+
+  let month: MonthMoney | null = null
+  if (needs.month) {
+    const pnl = await loadPnlReport(ctx, { start: monthStart, end: today })
+    month = { net: pnl.netProfit, revenue: pnl.revenue.net, expenses: pnl.expenses.total, otherIncome: pnl.otherIncome.total }
+  }
+
+  return { period, current, previous, month }
 }
 
 type RawLive = {
@@ -189,9 +212,16 @@ const toRow = (r: RawLive): LiveRow => ({
   endsAt: r.ends_at ? iso(r.ends_at) : null,
 })
 
+/** Which operational parts to load. Attention needs the counts, so it loads them itself. */
+export type OpsNeeds = { counts: boolean; live: boolean; upcoming: boolean; attention: boolean; staff: boolean }
+
+/** Everything — the default, so a caller that does not narrow gets the full overview. */
+export const ALL_OPS_NEEDS: OpsNeeds = { counts: true, live: true, upcoming: true, attention: true, staff: true }
+
 export async function getOperationalOverview(
   ctx: ActiveContext,
   enabledModules: string[],
+  needs: OpsNeeds = ALL_OPS_NEEDS,
 ): Promise<OperationalOverview> {
   const tz = ctx.tenant.timezone
   const tenantId = ctx.tenant.id
@@ -224,30 +254,33 @@ export async function getOperationalOverview(
   return withUser(ctx.user.id, async (tx) => {
     const one = async <T>(q: ReturnType<typeof sql>) => (await tx.execute(q)).rows as T[]
 
-    const [counts] = await one<{ today: number; live: number; upcoming: number; late: number; pending: number }>(sql`
+    const wantCounts = needs.counts || needs.attention
+    const [counts] = wantCounts ? await one<{ today: number; live: number; upcoming: number; late: number; pending: number }>(sql`
       select count(*) filter (where status in ('confirmed','checked_in','completed','pending_payment')
                                 and at >= ${dayStart} and at < ${dayEnd})::int as today,
              count(*) filter (where status = 'checked_in')::int as live,
              count(*) filter (where status = 'confirmed' and at >= ${now} and at < ${soon})::int as upcoming,
              count(*) filter (where status = 'confirmed' and at < ${lateCutoff} and at >= ${dayStart})::int as late,
              count(*) filter (where status = 'pending_payment')::int as pending
-        from (${withStart}) x`)
+        from (${withStart}) x`) : []
 
-    const live = await one<RawLive>(sql`
-      select * from (${withStart}) x where status = 'checked_in' order by at limit 6`)
-    const upcoming = await one<RawLive>(sql`
+    const live = needs.live ? await one<RawLive>(sql`
+      select * from (${withStart}) x where status = 'checked_in' order by at limit 6`) : []
+    const upcoming = needs.upcoming ? await one<RawLive>(sql`
       select * from (${withStart}) x
-       where status = 'confirmed' and at >= ${now} and at < ${soon} order by at limit 6`)
+       where status = 'confirmed' and at >= ${now} and at < ${soon} order by at limit 6`) : []
 
     const attention: AttentionItem[] = []
     const push = (key: string, label: string, count: number, href: string, hint: string) => {
       if (count > 0) attention.push({ key, label, count, href, hint })
     }
-    push('late', 'Late arrivals', counts?.late ?? 0, '/dashboard/bookings', 'Confirmed, started 15+ min ago, not checked in')
-    push('pending', 'Awaiting payment', counts?.pending ?? 0, '/dashboard/bookings', 'Bookings held until paid')
+    if (needs.attention) {
+      push('late', 'Late arrivals', counts?.late ?? 0, '/dashboard/bookings', 'Confirmed, started 15+ min ago, not checked in')
+      push('pending', 'Awaiting payment', counts?.pending ?? 0, '/dashboard/bookings', 'Bookings held until paid')
+    }
 
     let staff: OperationalOverview['staff'] = null
-    if (manager) {
+    if (manager && needs.attention) {
       const [dep] = await one<{ n: number }>(sql`
         select count(*)::int as n from bookings
          where tenant_id = ${tenantId} and deposit_review_required ${inBranch('branch_id')}`)
@@ -274,7 +307,9 @@ export async function getOperationalOverview(
                                           where oi.id = v.order_item_id and o.branch_id = ${branchId}::uuid)` : sql``}`)
         push('voids', 'Void/comp requests', vr?.n ?? 0, '/dashboard/orders/void-requests', 'Waiting for your decision')
       }
+    }
 
+    if (manager && needs.staff) {
       const [att] = await one<{ clocked: number; on_shift: number }>(sql`
         select count(*)::int as clocked,
                count(*) filter (where clock_out is null)::int as on_shift

@@ -6,6 +6,7 @@ import { getOnboardingProgress } from '@/lib/onboarding/checklist'
 import { OnboardingChecklist } from '@/components/onboarding/OnboardingChecklist'
 import { PERIODS, type Period } from '@/lib/dashboard/overview'
 import { getEnabledNavModules } from '@/lib/nav/enabled-modules'
+import { getOverviewPlan } from '@/lib/dashboard/plan'
 import { OverviewWidgets, PeriodTabs } from '@/components/dashboard/OverviewWidgets'
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
@@ -23,6 +24,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   // Plan modules gate which "needs attention" items are worth showing.
   const enabledModules = await getEnabledNavModules(ctx)
+
+  // Which widgets this plan and role show, and so what data to load.
+  const plan = await getOverviewPlan(ctx)
 
   return (
     <div className="page-enter px-4 pb-12 pt-6 sm:px-6 sm:pt-8 lg:px-8">
@@ -51,13 +55,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <OnboardingChecklist progress={onboarding} />
 
-      {isManager(role) && (
+      {plan.usesPeriod && (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-muted-foreground">Performance</h2>
           <PeriodTabs period={period} />
         </div>
       )}
-      <OverviewWidgets ctx={ctx} enabledModules={enabledModules} period={period} />
+      <OverviewWidgets ctx={ctx} enabledModules={enabledModules} period={period} plan={plan} />
     </div>
   )
 }

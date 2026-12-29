@@ -1,9 +1,18 @@
 import Link from 'next/link'
-import { Suspense } from 'react'
+import { Fragment, Suspense } from 'react'
 import { Activity, AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, Clock, Gauge, IndianRupee, PieChart, Radio, TrendingUp, Trophy, UserCheck } from 'lucide-react'
 import type { ActiveContext } from '@/lib/tenant/context'
-import { isManager } from '@/lib/auth/roles'
-import { getMoneyKpis, getOperationalOverview, PERIODS, type LiveRow, type MoneyKpis, type Period } from '@/lib/dashboard/overview'
+import {
+  getMoneyData,
+  getOperationalOverview,
+  PERIODS,
+  type CurrentMoney,
+  type LiveRow,
+  type MoneyData,
+  type OperationalOverview,
+  type Period,
+} from '@/lib/dashboard/overview'
+import { kpiCardCount, type OverviewPlan, type OverviewWidgetKey } from '@/lib/dashboard/widgets'
 import { formatMoney, timeInZone } from '@/lib/format'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/utils/cn'
@@ -50,9 +59,17 @@ export function PeriodTabs({ period }: { period: Period }) {
   )
 }
 
+/** Grid columns for a row of `n` key-figure cards: the strip fills its row whatever the plan shows. */
+const KPI_GRID: Record<number, string> = {
+  1: '',
+  2: 'sm:grid-cols-2',
+  3: 'sm:grid-cols-2 lg:grid-cols-3',
+  4: 'sm:grid-cols-2 lg:grid-cols-4',
+}
+
 function KpiSkeleton({ n }: { n: number }) {
   return (
-    <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+    <div className={cn('mt-6 grid gap-4', KPI_GRID[n] ?? KPI_GRID[4])} aria-busy="true">
       {Array.from({ length: n }, (_, i) => (
         <Skeleton key={i} className="h-[132px] rounded-2xl" />
       ))}
@@ -71,19 +88,24 @@ function PanelSkeleton() {
   )
 }
 
-/** Everything the Overview adds above the quick links: one load, one streamed block. */
-export function OverviewWidgets({ ctx, enabledModules, period }: { ctx: ActiveContext; enabledModules: string[]; period: Period }) {
+/**
+ * Everything the Overview adds above the quick links: one load, one streamed
+ * block. `plan` (lib/dashboard/plan.ts) says which widgets render and what data
+ * they need; nothing else is queried.
+ */
+export function OverviewWidgets({ ctx, enabledModules, period, plan }: { ctx: ActiveContext; enabledModules: string[]; period: Period; plan: OverviewPlan }) {
+  const n = kpiCardCount(plan)
   return (
     <Suspense
       key={period}
       fallback={
         <>
-          <KpiSkeleton n={isManager(ctx.role) ? 4 : 3} />
-          <PanelSkeleton />
+          {n > 0 && <KpiSkeleton n={n} />}
+          {plan.rows.length > 0 && <PanelSkeleton />}
         </>
       }
     >
-      <Content ctx={ctx} enabledModules={enabledModules} period={period} />
+      <Content ctx={ctx} enabledModules={enabledModules} period={period} plan={plan} />
     </Suspense>
   )
 }
@@ -129,113 +151,220 @@ function Kpi({
   )
 }
 
-async function Content({ ctx, enabledModules, period }: { ctx: ActiveContext; enabledModules: string[]; period: Period }) {
-  const [kpis, ops] = await Promise.all([getMoneyKpis(ctx, period), getOperationalOverview(ctx, enabledModules)])
-  const money = (n: number) => formatMoney(n, ctx.tenant.currency)
-  // Headline figures drop the paise so they never truncate next to a sparkline.
-  const money0 = (n: number) =>
-    new Intl.NumberFormat('en-IN', { style: 'currency', currency: ctx.tenant.currency, maximumFractionDigits: 0 }).format(n)
-  const tz = ctx.tenant.timezone
-  const vs = `vs previous ${period} days`
+/** What every widget renderer may read. */
+type Ctx = {
+  ctx: ActiveContext
+  period: Period
+  money: MoneyData | null
+  ops: OperationalOverview
+  /** Money to the paise, and headline figures without them so they never truncate next to a sparkline. */
+  fmt: { money: (n: number) => string; money0: (n: number) => string }
+  tz: string
+  /** "vs previous 7 days" */
+  vs: string
+}
 
+const EMPTY_OPS: OperationalOverview = {
+  bookingsToday: 0,
+  liveCount: 0,
+  upcomingCount: 0,
+  live: [],
+  upcoming: [],
+  attention: [],
+  staff: null,
+}
+
+/** Widget key → how it draws. Exhaustive over the catalogue: a new widget does not compile until it has one. */
+const RENDER: Record<OverviewWidgetKey, (r: Ctx, className?: string) => React.ReactNode> = {
+  'dashboard.kpi_revenue': (r) => {
+    const cur = r.money?.current
+    if (!cur) return null
+    const prev = r.money?.previous
+    return (
+      <Kpi
+        key="revenue"
+        icon={<IndianRupee size={18} aria-hidden />}
+        label={`Revenue · ${PERIOD_LABEL[r.period]}`}
+        value={r.fmt.money0(cur.total)}
+        delta={prev ? pctDelta(cur.total, prev.prevTotal) : null}
+        hint={`${r.vs} · today ${r.fmt.money(cur.today)}`}
+        spark={cur.days.slice(-12).map((d) => d.net)}
+      />
+    )
+  },
+  'dashboard.kpi_bookings': (r) => {
+    const cur = r.money?.current
+    if (!cur) return null
+    const prev = r.money?.previous
+    return (
+      <Kpi
+        key="bookings"
+        icon={<CalendarDays size={18} aria-hidden />}
+        label="Bookings"
+        value={String(cur.bookings)}
+        delta={prev ? pctDelta(cur.bookings, prev.prevBookings) : null}
+        hint={`${r.vs} · ${r.ops.liveCount} live now`}
+        spark={cur.days.slice(-12).map((d) => d.bookings)}
+      />
+    )
+  },
+  'dashboard.kpi_occupancy': (r) => {
+    const cur = r.money?.current
+    if (!cur) return null
+    const prev = r.money?.previous
+    return (
+      <Kpi
+        key="occupancy"
+        icon={<Gauge size={18} aria-hidden />}
+        label="Occupancy"
+        value={cur.occupancyPercent === null ? '—' : `${cur.occupancyPercent}%`}
+        delta={prev ? ptsDelta(cur.occupancyPercent, prev.prevOccupancyPercent) : null}
+        hint={cur.occupancyPercent === null ? 'No bookable hours in this period' : r.vs}
+        tint="mint"
+      />
+    )
+  },
+  'dashboard.kpi_net': (r) => {
+    const m = r.money?.month
+    if (!m) return null
+    return (
+      <Kpi
+        key="net"
+        icon={<TrendingUp size={18} aria-hidden />}
+        label="Net this month"
+        value={r.fmt.money0(m.net)}
+        hint={`${r.fmt.money(m.revenue)} in + ${r.fmt.money(m.otherIncome)} other − ${r.fmt.money(m.expenses)} expenses, after payroll`}
+        tint={m.net >= 0 ? 'mint' : 'amber'}
+      />
+    )
+  },
+  // The operational strip: three cards, drawn only when the revenue cards are not.
+  'dashboard.kpi_today': (r) => (
+    <>
+      <Kpi icon={<CalendarDays size={18} aria-hidden />} label="Bookings today" value={String(r.ops.bookingsToday)} hint={`${r.ops.upcomingCount} starting in the next 2 hours`} />
+      <Kpi icon={<Radio size={18} aria-hidden />} label="Live now" value={String(r.ops.liveCount)} hint="Sessions and tables in use" tint="mint" />
+      <Kpi
+        icon={<AlertTriangle size={18} aria-hidden />}
+        label="Needs attention"
+        value={String(r.ops.attention.reduce((a, i) => a + i.count, 0))}
+        hint="Items waiting on someone"
+        tint="amber"
+      />
+    </>
+  ),
+  'dashboard.trend': (r, className) => {
+    const cur = r.money?.current
+    if (!cur) return null
+    return (
+      <Card title={`Revenue trend · ${PERIOD_LABEL[r.period]}`} icon={<Activity size={15} aria-hidden />} className={className}>
+        <TrendChart days={cur.days} prevDays={r.money?.previous?.prevDays ?? []} currency={r.ctx.tenant.currency} />
+      </Card>
+    )
+  },
+  'dashboard.attention': (r) => <Attention items={r.ops.attention} />,
+  'dashboard.team_today': (r) =>
+    r.ops.staff && (
+      <Card title="Team today" icon={<UserCheck size={15} aria-hidden />}>
+        <p className="text-2xl font-bold tabular-nums">{r.ops.staff.onShiftNow}</p>
+        <p className="text-xs text-muted-foreground">on shift now · {r.ops.staff.clockedInToday} clocked in today</p>
+        <Link href="/dashboard/attendance" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+          Open attendance <ArrowRight size={12} aria-hidden />
+        </Link>
+      </Card>
+    ),
+  'dashboard.right_now': (r, className) => <RightNow live={r.ops.live} upcoming={r.ops.upcoming} tz={r.tz} className={className} />,
+  'dashboard.revenue_split': (r) => (r.money?.current ? <Split cur={r.money.current} money={r.fmt.money} /> : null),
+  'dashboard.peak_hours': (r, className) =>
+    r.money?.current && (
+      <Card title="Peak hours" icon={<Clock size={15} aria-hidden />} className={className}>
+        <HourColumns hours={r.money.current.peakHours} />
+      </Card>
+    ),
+  'dashboard.top_resources': (r) =>
+    r.money?.current && (
+      <Card title="Most used resources" icon={<Trophy size={15} aria-hidden />}>
+        <RankedBars
+          rows={r.money.current.topResources.map((x) => ({ label: x.name, sub: x.type, value: x.hours, display: String(x.hours) }))}
+          unit="hrs"
+        />
+      </Card>
+    ),
+}
+
+const render = (key: string, r: Ctx, className?: string) => RENDER[key as OverviewWidgetKey](r, className)
+
+async function Content({ ctx, enabledModules, period, plan }: { ctx: ActiveContext; enabledModules: string[]; period: Period; plan: OverviewPlan }) {
+  const has = (need: string) => (plan.needs as ReadonlySet<string>).has(need)
+  const wantsOps = has('ops.counts') || has('ops.live') || has('ops.upcoming') || has('ops.attention') || has('ops.staff')
+  // Only what the visible widgets need is queried; a part nobody asked for is never loaded.
+  const [money, ops] = await Promise.all([
+    getMoneyData(ctx, period, { current: has('money.current'), previous: has('money.previous'), month: has('money.month') }),
+    wantsOps
+      ? getOperationalOverview(ctx, enabledModules, {
+          counts: has('ops.counts'),
+          live: has('ops.live'),
+          upcoming: has('ops.upcoming'),
+          attention: has('ops.attention'),
+          staff: has('ops.staff'),
+        })
+      : Promise.resolve(EMPTY_OPS),
+  ])
+  const r: Ctx = {
+    ctx,
+    period,
+    money,
+    ops,
+    fmt: {
+      money: (n) => formatMoney(n, ctx.tenant.currency),
+      money0: (n) =>
+        new Intl.NumberFormat('en-IN', { style: 'currency', currency: ctx.tenant.currency, maximumFractionDigits: 0 }).format(n),
+    },
+    tz: ctx.tenant.timezone,
+    vs: `vs previous ${period} days`,
+  }
+
+  const kpiCount = kpiCardCount(plan)
   return (
     <>
-      {kpis ? (
-        <section aria-label="Key figures" className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Kpi
-            icon={<IndianRupee size={18} aria-hidden />}
-            label={`Revenue · ${PERIOD_LABEL[period]}`}
-            value={money0(kpis.total)}
-            delta={pctDelta(kpis.total, kpis.prevTotal)}
-            hint={`${vs} · today ${money(kpis.today)}`}
-            spark={kpis.days.slice(-12).map((d) => d.net)}
-          />
-          <Kpi
-            icon={<CalendarDays size={18} aria-hidden />}
-            label="Bookings"
-            value={String(kpis.bookings)}
-            delta={pctDelta(kpis.bookings, kpis.prevBookings)}
-            hint={`${vs} · ${ops.liveCount} live now`}
-            spark={kpis.days.slice(-12).map((d) => d.bookings)}
-          />
-          <Kpi
-            icon={<Gauge size={18} aria-hidden />}
-            label="Occupancy"
-            value={kpis.occupancyPercent === null ? '—' : `${kpis.occupancyPercent}%`}
-            delta={ptsDelta(kpis.occupancyPercent, kpis.prevOccupancyPercent)}
-            hint={kpis.occupancyPercent === null ? 'No bookable hours in this period' : vs}
-            tint="mint"
-          />
-          {kpis.month && (
-            <Kpi
-              icon={<TrendingUp size={18} aria-hidden />}
-              label="Net this month"
-              value={money0(kpis.month.net)}
-              hint={`${money(kpis.month.revenue)} in + ${money(kpis.month.otherIncome)} other − ${money(kpis.month.expenses)} expenses, after payroll`}
-              tint={kpis.month.net >= 0 ? 'mint' : 'amber'}
-            />
-          )}
-        </section>
-      ) : (
-        <section aria-label="Key figures" className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Kpi icon={<CalendarDays size={18} aria-hidden />} label="Bookings today" value={String(ops.bookingsToday)} hint={`${ops.upcomingCount} starting in the next 2 hours`} />
-          <Kpi icon={<Radio size={18} aria-hidden />} label="Live now" value={String(ops.liveCount)} hint="Sessions and tables in use" tint="mint" />
-          <Kpi
-            icon={<AlertTriangle size={18} aria-hidden />}
-            label="Needs attention"
-            value={String(ops.attention.reduce((a, i) => a + i.count, 0))}
-            hint="Items waiting on someone"
-            tint="amber"
-          />
+      {kpiCount > 0 && (
+        <section aria-label="Key figures" className={cn('mt-6 grid gap-4', KPI_GRID[kpiCount] ?? KPI_GRID[4])}>
+          {plan.kpis.keys.map((k) => (
+            <Fragment key={k}>{render(k, r)}</Fragment>
+          ))}
         </section>
       )}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        {kpis && (
-          <Card title={`Revenue trend · ${PERIOD_LABEL[period]}`} icon={<Activity size={15} aria-hidden />} className="lg:col-span-2">
-            <TrendChart days={kpis.days} prevDays={kpis.prevDays} currency={ctx.tenant.currency} />
-          </Card>
-        )}
-        <div className={cn('flex min-w-0 flex-col gap-4', !kpis && 'lg:col-span-3 lg:grid lg:grid-cols-2')}>
-          <Attention items={ops.attention} />
-          {ops.staff && (
-            <Card title="Team today" icon={<UserCheck size={15} aria-hidden />}>
-              <p className="text-2xl font-bold tabular-nums">{ops.staff.onShiftNow}</p>
-              <p className="text-xs text-muted-foreground">on shift now · {ops.staff.clockedInToday} clocked in today</p>
-              <Link href="/dashboard/attendance" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
-                Open attendance <ArrowRight size={12} aria-hidden />
-              </Link>
-            </Card>
+      {plan.rows.length > 0 && (
+        <div className="mt-4 grid gap-4 lg:grid-cols-3">
+          {plan.rows.flatMap((row) =>
+            row.cells.map((cell, i) => {
+              // A lone cell takes the whole row; beside another, a wide one takes two thirds.
+              const sole = row.cells.length === 1
+              const span = sole ? 'lg:col-span-3' : cell.width === 'wide' ? 'lg:col-span-2' : undefined
+              if (cell.stack) {
+                return (
+                  <div key={`${row.id}-${i}`} className={cn('flex min-w-0 flex-col gap-4', sole && 'lg:col-span-3 lg:grid lg:grid-cols-2')}>
+                    {cell.widgets.map((k) => (
+                      <Fragment key={k}>{render(k, r)}</Fragment>
+                    ))}
+                  </div>
+                )
+              }
+              return cell.widgets.map((k) => <Fragment key={k}>{render(k, r, span)}</Fragment>)
+            }),
           )}
         </div>
-
-        <RightNow live={ops.live} upcoming={ops.upcoming} tz={tz} className={kpis ? 'lg:col-span-2' : 'lg:col-span-3'} />
-        {kpis && <Split kpis={kpis} money={money} />}
-
-        {kpis && (
-          <>
-            <Card title="Peak hours" icon={<Clock size={15} aria-hidden />} className="lg:col-span-2">
-              <HourColumns hours={kpis.peakHours} />
-            </Card>
-            <Card title="Most used resources" icon={<Trophy size={15} aria-hidden />}>
-              <RankedBars
-                rows={kpis.topResources.map((r) => ({ label: r.name, sub: r.type, value: r.hours, display: String(r.hours) }))}
-                unit="hrs"
-              />
-            </Card>
-          </>
-        )}
-      </div>
+      )}
     </>
   )
 }
 
-function Split({ kpis, money }: { kpis: MoneyKpis; money: (n: number) => string }) {
+function Split({ cur, money }: { cur: CurrentMoney; money: (n: number) => string }) {
   const slices = [
-    { label: 'Bookings', value: kpis.split.booking, color: 'var(--chart-1)' },
-    { label: 'Food & drinks', value: kpis.split.food, color: 'var(--chart-2)' },
-    { label: 'Memberships', value: kpis.split.membership, color: 'var(--chart-3)' },
-    { label: 'Service charge', value: kpis.split.serviceCharge, color: 'var(--chart-4)' },
+    { label: 'Bookings', value: cur.split.booking, color: 'var(--chart-1)' },
+    { label: 'Food & drinks', value: cur.split.food, color: 'var(--chart-2)' },
+    { label: 'Memberships', value: cur.split.membership, color: 'var(--chart-3)' },
+    { label: 'Service charge', value: cur.split.serviceCharge, color: 'var(--chart-4)' },
   ]
   const total = slices.reduce((a, s) => a + s.value, 0)
   return (
