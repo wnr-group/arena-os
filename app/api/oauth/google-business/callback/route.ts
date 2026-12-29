@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { ownerDb } from '@/db'
 import { requireOwner } from '@/lib/auth/guard'
+import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { saveGoogleRefreshToken } from '@/lib/reviews/google-credentials'
 import {
   exchangeAuthCode,
@@ -62,6 +63,7 @@ export async function GET(req: NextRequest) {
   try {
     const ctx = await requireOwner()
     if (ctx.tenant.id !== verified.tenantId) return fail('bad_state')
+    if (!(await hasEntitlement(ctx, 'module.google_reviews'))) return fail('not_in_plan')
   } catch {
     return fail('bad_state')
   }

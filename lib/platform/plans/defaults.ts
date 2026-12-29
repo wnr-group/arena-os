@@ -74,7 +74,7 @@ const ENTRY_SIDEBAR_MODULES = [
   'module.checkin_scan', 'module.staff', 'module.attendance', 'module.roster', 'module.tasks',
   'module.performance', 'module.menu', 'module.kitchen', 'module.incoming_orders', 'module.take_order',
   'module.void_requests', 'module.pricing_offers', 'module.working_hours', 'module.payments_setup',
-  'module.website', 'module.messaging', 'module.memberships',
+  'module.website', 'module.messaging', 'module.memberships', 'module.google_reviews',
 ] as const
 
 export const DEFAULT_PLANS: readonly PlanSeed[] = [

@@ -4,12 +4,17 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { ownerDb, withUser } from '@/db'
 import { requireOwner, AuthError } from '@/lib/auth/guard'
+import { requireEntitlement, EntitlementError } from '@/lib/platform/entitlement-guard'
 import { zodErrorMessage } from '@/lib/utils/errors'
 import { saveGoogleOAuthClient, deleteGoogleConnection } from '@/lib/reviews/google-credentials'
 import { syncGoogleReviewsForTenant, deleteCachedGoogleReviews } from '@/lib/reviews/sync'
 import { createGoogleReviewFetcher } from '@/lib/reviews/google-business-api'
 
 type Result = { error?: string; success?: true }
+
+// Plan feature (0200). Disconnecting is deliberately NOT gated: a business that
+// loses the feature must still be able to remove its stored credentials.
+const GOOGLE_REVIEWS_KEY = 'module.google_reviews'
 
 /**
  * Connect or disconnect a venue's Google Business Profile (0142).
@@ -64,6 +69,7 @@ export async function saveGoogleOAuthClientAction(
 ): Promise<Result> {
   try {
     const ctx = await requireOwner()
+    await requireEntitlement(ctx, GOOGLE_REVIEWS_KEY)
     const v = connectionInput.parse(input)
 
     await withUser(ctx.user.id, (tx) => saveGoogleOAuthClient(ctx.tenant.id, v, tx))
@@ -103,7 +109,7 @@ export async function disconnectGoogleBusiness(): Promise<Result> {
 }
 
 function fail(e: unknown): Result {
-  if (e instanceof AuthError) return { error: e.message }
+  if (e instanceof AuthError || e instanceof EntitlementError) return { error: e.message }
   if (e instanceof z.ZodError) return { error: zodErrorMessage(e) }
   // Never echo the exception: it may carry a token or a client secret from a
   // failed encryption or a driver error quoting the statement.
@@ -144,6 +150,7 @@ export async function syncGoogleReviewsNow(): Promise<
 > {
   try {
     const ctx = await requireOwner()
+    await requireEntitlement(ctx, GOOGLE_REVIEWS_KEY)
     const r = await syncGoogleReviewsForTenant(
       ctx.tenant.id,
       createGoogleReviewFetcher(),

@@ -111,6 +111,8 @@ export const FEATURES: readonly FeatureDef[] = [
 
   // ── Website Management ────────────────────────────────────────────────────
   { key: 'module.website', label: 'Website', description: 'Design and publish the venue’s own booking website.', module: 'website' },
+  // Lives on Business Profile (always on), so it is an in-page capability, not a sidebar entry.
+  { key: 'module.google_reviews', label: 'Google Reviews', description: 'Connect the venue’s Google Business Profile and show its reviews on the website.', module: 'website', inPage: true },
 
   // ── Configuration ─────────────────────────────────────────────────────────
   { key: 'module.pricing_offers', label: 'Pricing & offers', description: 'Tax rates, happy hours, promo codes and loyalty.', module: 'configuration' },

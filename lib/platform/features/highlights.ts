@@ -40,6 +40,7 @@ const ALIASES: Record<string, string[]> = {
   'module.counter_orders': ['counter order'],
   'module.inventory': ['inventory', 'stock'],
   'module.website': ['website'],
+  'module.google_reviews': ['google review'],
   'module.pricing_offers': ['happy hour', 'promo', 'loyalty', 'weekend pricing', 'tax rate', 'offers'],
   'module.working_hours': ['working hours', 'opening hours'],
   'module.memberships': ['membership', 'prepaid'],

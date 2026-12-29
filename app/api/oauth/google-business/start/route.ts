@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { AuthError, requireOwner } from '@/lib/auth/guard'
+import { hasEntitlement } from '@/lib/platform/entitlement-guard'
 import { getGoogleConnectionStatus } from '@/lib/reviews/google-credentials'
 import {
   consentUrl,
@@ -44,6 +45,11 @@ export async function GET(req: NextRequest) {
     // throws when there is no session at all — must propagate untouched.
     if (!(e instanceof AuthError)) throw e
     settings.searchParams.set('google', 'forbidden')
+    return NextResponse.redirect(settings)
+  }
+
+  if (!(await hasEntitlement(ctx, 'module.google_reviews'))) {
+    settings.searchParams.set('google', 'not_in_plan')
     return NextResponse.redirect(settings)
   }
 

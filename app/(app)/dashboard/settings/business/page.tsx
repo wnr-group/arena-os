@@ -1,13 +1,17 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { Star } from 'lucide-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { getActiveContext } from '@/lib/tenant/context'
 import { isOwner } from '@/lib/auth/roles'
 import { getBusinessProfile, getPrimaryBranchCity } from '@/lib/settings/business'
 import { DEFAULT_INVOICE_PREFIX } from '@/lib/settings/business-profile'
 import { listTaxRates } from '@/lib/tax-rates/data'
-import { BusinessProfileForm } from '@/components/settings/BusinessProfileForm'
+import { BusinessProfileForm, Section } from '@/components/settings/BusinessProfileForm'
 import { GoogleBusinessForm } from '@/components/settings/GoogleBusinessForm'
 import { getGoogleConnectionStatus } from '@/lib/reviews/google-credentials'
+import { hasEntitlement } from '@/lib/platform/entitlement-guard'
+import { upgradeHref } from '@/lib/platform/features/registry'
 
 // "Sync now" (lib/actions/google-business.ts) runs as a server action on this
 // route, so this is its time limit; the fetcher caps itself below it.
@@ -31,7 +35,9 @@ export default async function BusinessSettingsPage() {
     isRestaurant ? listTaxRates(ctx) : Promise.resolve([]),
   ])
   // Never carries the client secret or refresh token — see the status type.
-  const googleConnection = await getGoogleConnectionStatus(ctx.tenant.id)
+  // Business Profile itself is always on; only the Google Reviews section is a plan feature.
+  const googleReviewsIncluded = await hasEntitlement(ctx, 'module.google_reviews')
+  const googleConnection = googleReviewsIncluded ? await getGoogleConnectionStatus(ctx.tenant.id) : null
 
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-8">
@@ -60,22 +66,37 @@ export default async function BusinessSettingsPage() {
         isRestaurant={isRestaurant}
       />
 
-      <GoogleBusinessForm
-        timeZone={ctx.tenant.timezone}
-        status={
-          googleConnection
-            ? {
-                accountId: googleConnection.accountId,
-                locationId: googleConnection.locationId,
-                clientId: googleConnection.clientId,
-                authorised: googleConnection.authorised,
-                connectedAt: googleConnection.connectedAt.toISOString(),
-                lastSyncedAt: googleConnection.lastSyncedAt?.toISOString() ?? null,
-                lastSyncError: googleConnection.lastSyncError,
-              }
-            : null
-        }
-      />
+      {googleReviewsIncluded ? (
+        <GoogleBusinessForm
+          timeZone={ctx.tenant.timezone}
+          status={
+            googleConnection
+              ? {
+                  accountId: googleConnection.accountId,
+                  locationId: googleConnection.locationId,
+                  clientId: googleConnection.clientId,
+                  authorised: googleConnection.authorised,
+                  connectedAt: googleConnection.connectedAt.toISOString(),
+                  lastSyncedAt: googleConnection.lastSyncedAt?.toISOString() ?? null,
+                  lastSyncError: googleConnection.lastSyncError,
+                }
+              : null
+          }
+        />
+      ) : (
+        <Section
+          icon={<Star className="size-5" />}
+          title="Google Reviews"
+          description="Show your Google reviews on your website."
+        >
+          <p className="text-sm text-muted-foreground">
+            Google Reviews is not included in your plan.{' '}
+            <Link href={upgradeHref('module.google_reviews')} className="font-medium text-primary underline">
+              See plans
+            </Link>
+          </p>
+        </Section>
+      )}
     </div>
   )
 }

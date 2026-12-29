@@ -280,7 +280,7 @@ export async function syncAllGoogleReviews(
 export async function syncGoogleReviewsBatch(
   fetchReviews: FetchGoogleReviews,
   db: DB = ownerDb,
-  opts: { deadline?: number; /** Called before each tenant, e.g. to renew the sweep's lease. */ beforeTenant?: () => Promise<void> } = {},
+  opts: { deadline?: number; /** Skip tenants for which this is false (e.g. plan entitlement). */ canSync?: (tenantId: string) => Promise<boolean>; /** Called before each tenant, e.g. to renew the sweep's lease. */ beforeTenant?: () => Promise<void> } = {},
 ): Promise<{ results: SyncResult[]; deferred: number }> {
   const tenants = await db
     .select({ tenantId: googleBusinessCredentials.tenantId })
@@ -298,6 +298,8 @@ export async function syncGoogleReviewsBatch(
     // recorded as this tenant's failure and repeated for every tenant after it.
     await opts.beforeTenant?.()
     try {
+      // Not entitled: no Google call, no quota spent, no attempt stamp.
+      if (opts.canSync && !(await opts.canSync(t.tenantId))) continue
       results.push(await syncGoogleReviewsForTenant(t.tenantId, fetchReviews, db))
     } catch (e) {
       // syncGoogleReviewsForTenant records its own failures and should not

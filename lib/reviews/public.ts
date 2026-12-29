@@ -3,6 +3,7 @@ import { cache } from 'react'
 import { desc, eq, sql } from 'drizzle-orm'
 import { withPublicTenant } from '@/db'
 import { googleReviews } from '@/db/schema'
+import { hasPublicEntitlement } from '@/lib/platform/entitlement-guard'
 
 /**
  * The homepage's read of the Google review cache (0142).
@@ -75,6 +76,11 @@ const HOMEPAGE_LIMIT = 6
 export const getPublicGoogleReviews = cache(async function getPublicGoogleReviews(
   tenantId: string,
 ): Promise<PublicGoogleReviews> {
+  // Plan feature (0200). Cached rows stay in the database, so re-enabling the
+  // feature brings the section back; until then the homepage shows nothing.
+  if (!(await hasPublicEntitlement(tenantId, 'module.google_reviews'))) {
+    return { reviews: [], averageRating: 0, count: 0 }
+  }
   const { rows, totals } = await withPublicTenant(tenantId, async (tx) => {
     const rows = await tx
       .select({
